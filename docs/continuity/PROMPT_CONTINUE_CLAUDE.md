@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY340 (sigue de DAY339)
+# aRGus NDR — prompt de continuidad DAY341 (sigue de DAY340)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,35 +12,44 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
-- **DAY339** (detalle en `docs/BACKLOG.md`, sección DAY339): main en `30d6603c`. Entraron:
-  - **#202** (DEBT-SNIFFER-IS-EXTERNAL-IP-BYTE-ORDER-001, CERRADA): medido en el bronce que `evt.dst_ip` llega a
-    `is_external_ip` en el orden que espera (el del eBPF, `sniffer.bpf.c:315`); sin cambio de lógica, comentario
-    corregido y `sniffer/tests/test_is_external_ip.cpp` (oráculo externo y control de que discrimina el orden).
-  - **#203** (DEBT-SNIFFER-IS-EXTERNAL-IP-MULTICAST-001, nueva y CERRADA): `224.0.0.0/4` y `255.255.255.255` ya no
-    cuentan como IP externa (opción (a) de Alonso: solo lo medido; 111 259 filas `argus` a `224.0.x.x` lo eran).
-  - El PR de docs de DAY339.
-- EMECAS+++ desde cero de la pila #202+#203: **VERDE en 4h16m** (`emecas_20261127_090132.log`); `git diff --stat` entre
-  su punta y main, vacío.
-- Deudas nuevas abiertas DAY339 (aviso de datos): DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 (el bronce modificado
-  antes del 24-jul tiene parte de las IPs invertidas en el texto) y DEBT-BRONCE-SINTETICO-EN-LAB-001 (una fila
-  `synthetic-97` en `logs/correlation/argus-2026-09-04-062100.csv.tmp`; no se sabe qué la escribió).
-- Ramas: `fix/d339-*` borradas. Archivo: `archivo/parcheadores-d339` (parcheadores, scripts de medida y el de docs).
-- Lab al cerrar DAY339: el del EMECAS verde.
+- **DAY340** (detalle en `docs/BACKLOG.md`, sección DAY340): main en `e7849156` (merge del #205). Entraron:
+  - **#205** (lente pip **D** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001): semgrep 1.187.0 fuera de la base, en el
+    venv opcional `/opt/argus/semgrep` (`make audit-semgrep`; lo usa solo `make audit`), desde
+    `provisioning/semgrep/requirements.txt` (67 wheels cp311 con sha256, comprobados por tres caminos: 67/67).
+    `test-semgrep-instalar`, paso nuevo del EMECAS.
+  - El PR de docs de DAY340 (BACKLOG, esta continuidad y la línea 87 del README).
+- EMECAS+++ desde cero de `be637966`: la primera corrida cayó en el A8 (`FALLA linea 158`; 2 de 19 corridas guardadas);
+  la segunda, **VERDE en 4h41m** (`emecas_20261128_103851.log`). `git diff --stat be637966 main`, vacío. En el lab del
+  verde: en `/usr/local` solo pyarrow 26.0.1; urllib3 1.26.12 y requests 2.28.1, de apt.
+- **Dependabot**: 8 alertas abiertas el 28-nov, todas sobre el lock de semgrep (mcp 1.29.0 ×5, una high;
+  opentelemetry-api 1.37.0 ×2; wcmatch 8.5.2 ×1). Sin arreglo en el lock: semgrep 1.187.0, la última, fija esas tres
+  (DEBT-AUDIT-SEMGREP-DEPENDABOT-001). Cerrarlas o no en GitHub, decisión de Alonso.
+- La deuda madre de terceros sigue ABIERTA con tres lentes nuevas (decisión DAY340): **E** reglas de `suricata-update`,
+  **F** caja de Vagrant sin `box_download_checksum`, **G** reglas `p/c` de `make audit` (y `--metrics off`).
+- Siguen abiertas de DAY339: DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 y DEBT-BRONCE-SINTETICO-EN-LAB-001.
+- Ramas: `fix/d340-semgrep-venv`, borrada. Archivo: `archivo/parcheadores-d340` (parcheador del #205, el de docs y
+  `semgrep_cierre_d340.py`).
+- Lab al cerrar DAY340: el del EMECAS verde.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338 y DAY339)
-1. **Lente pip D** (lo último de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001): semgrep 1.186.0 fuera de la base, a un
-   target opcional con venv y lock de hashes, como `ml-entreno` (solo lo usa `make audit`). Antes, medir su cierre
-   entero (57 dependencias en DAY336) y, después, a qué resuelven urllib3 y protobuf en el Python del sistema. Con D, el
-   PR de README de la línea 87 («All third-party software…»).
-2. **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001**: caché de descargas opcional (apagada por defecto), autoridad el hash del
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338, DAY339 y DAY340)
+1. **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001**: caché de descargas opcional (apagada por defecto), autoridad el hash del
    repo, por producto empezando por Falco; partir de `dist/vendor/` (su `CHECKSUMS` hoy es circular). DAY337 midió lo
    que cuesta no tenerla: 28 min de apt más lento en una corrida.
+2. **Lentes E, F y G** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (nuevas DAY340; el orden entre ellas, por
+   decidir): E, las reglas de `suricata-update` (`Vagrantfile:1238`; hoy, las del día en cada provisión); F,
+   `box_download_checksum` para `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian); G, las reglas
+   `p/c` de `audit-taint`, fijadas, y `--metrics off`. Una lente por PR, con su EMECAS (G, sin él: no toca el lab).
+   Al cerrar E y F, el README de la línea 87 (hoy las nombra como excepciones).
 3. Menores: DEBT-EMECAS-RESUMEN-APT-001, DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 (partir el CHECK de la línea 158),
    DEBT-LAB-APT-DEBIAN-UPDATE-SIN-COMPROBAR-001, DEBT-LAB-PROVISION-SCRIPT-MUERTO-001, DEBT-TERCEROS-DESCARGA-COMUN-001,
    DEBT-LAB-CURL-NODOS-001, DEBT-LAB-HARDENED-VAULT-CLAVE-001, DEBT-MAKE-CHECK-LIBBPF-001,
    DEBT-SNIFFER-LIBBPF-ORDEN-LDCONFIG-001 (RUNPATH o `libbpf.a`; medir con `/proc/<pid>/maps`),
-   DEBT-BRONCE-SINTETICO-EN-LAB-001 (medir qué generador escribe `synthetic-*` en el bronce real).
+   DEBT-BRONCE-SINTETICO-EN-LAB-001 (medir qué generador escribe `synthetic-*` en el bronce real),
+   DEBT-TERCEROS-PIP-COMUN-001 (`me_*`, `pya_*`, `sg_*` a una biblioteca), DEBT-AUDIT-SEMGREP-DEPENDABOT-001 (vigilar
+   cada semgrep nuevo), DEBT-CI-DOCS-PIP-SIN-VERSION-001. En DEBT-LAB-PROVISION-SCRIPT-MUERTO-001 entran también
+   `scripts/install-ml-detector-deps.sh` y `setup_zeek_experiment.py`. En DEBT-LAB-VERSIONES-TERCEROS-001, Jenkins (se
+   instala la última de pkg.jenkins.io; clave por huella, versión sin fijar; medido DAY340).
 4. **DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001**: medir cuántos paquetes lleva cada flujo partido en el bronce (un número fijo
    apunta al tope de DEBT-SNIFFER-FLOW-PACKET-CAP-200; un tiempo fijo, a la caducidad de DAY307).
 5. **PR2c** (Vault en clúster Raft; se borran `disco-sin-vault.json` y `VIGILANCIA_DISCO_JSON`): épico, partido si se
@@ -74,7 +83,19 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     `6.1.0-55` mientras el #1154153 siga abierto.
 11. **2-dic-2026**: caduca la clave de OBS de Zeek; comprobar que OBS la ha prorrogado con la misma huella.
 
-## Lecciones medidas (DAY334-339)
+## Lecciones medidas (DAY334-340)
+- **Un `pip install` sin versión: dos corridas no prueban lo mismo** (DAY340: 1.186.0 en DAY336, 1.187.0 en DAY339).
+- **El cierre de un paquete incluye sus extras** (DAY340: `mcp` → `pyjwt[crypto]` → cryptography): el cierre real, el de
+  `pip download` en un entorno limpio, no un recorrido de `Requires-Dist` sin extras.
+- **El hash del lock, el del fichero que elige el pip de destino** (DAY340: cryptography `manylinux_2_34` en el
+  defender, `manylinux2014` fuera; los dos en PyPI).
+- **Un lock nuevo trae las alertas de Dependabot de su cierre**: antes de prometer un arreglo, leer en el METADATA del
+  paquete raíz si fija sus dependencias (`mcp==1.29.0` en semgrep 1.187.0).
+- **Inventariar descargas por canal** (apt, fichero, git, pip, reglas, cajas): `git grep -e wget -e curl` no ve
+  `suricata-update`, la caja de Vagrant ni las reglas de un registro.
+- **Un fallo conocido en el EMECAS**: contar `FALLA linea N` en todos los logs guardados y repetir el EMECAS entero
+  (DAY340: A8, 2 de 19, siempre la 158; la repetición, verde).
+- **`git pull` enseña el stat del fast-forward**: no es la salida del `git diff --stat` que va detrás.
 - **Las cuentas se ejecutan** (DAY339): una resta de cabeza dio 41 430 272 donde eran 39 430 272.
 - **Un criterio de «sospechoso» ancho da cifras sin significado** (DAY339: toda IP acabada en `.10` o `.127` contaba
   como «privada al revés»). Antes de contar, calcular lo que daría el azar.
@@ -155,14 +176,16 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   Arrow/Parquet 24.0.0-1 (las 25 claves de `downloads.apache.org/arrow/KEYS`), etcd 3.6.16 (SHA256 `c8c0d96d…`),
   libbpf 1.4.6 (commit `fdf402b3…`), cpp-httplib 0.67.0 (commit `7800c3dc…`), etcd-cpp-apiv3 0.15.3 (commit
   `e31ac4d4…`), Kuzu 0.11.3 (SHA256 `e99f9671…`), Temurin `21.0.7.0.0+6-0` (clave `3B04D753…F8F04B`), pyarrow 26.0.1
-  (`provisioning/pyarrow/requirements.txt`, wheel cp311 con sha256) y el entorno de entrenamiento ML
-  (`provisioning/ml-entreno/requirements.txt`, 10 wheels cp311 con sha256). Los de git, con
+  (`provisioning/pyarrow/requirements.txt`, wheel cp311 con sha256), el entorno de entrenamiento ML
+  (`provisioning/ml-entreno/requirements.txt`, 10 wheels cp311 con sha256) y semgrep 1.187.0
+  (`provisioning/semgrep/requirements.txt`, 67 wheels cp311 con sha256; venv `/opt/argus/semgrep`). Los de git, con
   `scripts/terceros/lib_git_fijado.sh`; los de apt, con `scripts/vigilancia/lib_apt_oficial.sh` (`repo_oficial`,
   `actualizar_indices`, `instalar_fijado`; usa `curl` para la clave). Esperas de apt en `provisioning/apt-oficial/`.
 - Python del defender (Python 3.11.2, `python3-venv` en el `apt-get` de Python del `Vagrantfile`): jinja2,
-  cryptography y six de apt; de pip, el inventario de DAY336 menos el entorno ML: pyarrow 26.0.1 en `/usr/local`, de la
-  provisión con su hash (`pyarrow_instalar.sh`; `parquet-convert` solo comprueba) y semgrep 1.186.0 con 57
-  dependencias (urllib3 2.8.0 y protobuf 6.33.6 tapan a los de apt).
+  cryptography, six, requests 2.28.1 y urllib3 1.26.12 de apt; de pip, en `/usr/local`, solo pyarrow 26.0.1, de la
+  provisión con su hash (`pyarrow_instalar.sh`; `parquet-convert` solo comprueba), medido DAY340. protobuf no está en
+  apt ni hace falta (nadie importa `network_security_pb2.py`). semgrep, solo en su venv opcional
+  `/opt/argus/semgrep` (`make audit-semgrep`); `make audit` usa `/opt/argus/semgrep/bin/semgrep`.
   numpy, pandas y scikit-learn, solo en el venv opcional `/opt/argus/ml-entreno` (`make ml-entreno`; pip 23.0.1 de
   Debian; uso: `/opt/argus/ml-entreno/bin/python3 <script>`). La v2 de DDoS se entrenó con sklearn 1.9.0
   (`ddos_v2_fact_rf@day293-f3d6b261`); su consolidado está en `logs/lab/day292/`, fuera del repo (en el Mac).
@@ -188,7 +211,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- Duraciones EMECAS+++ (verdes): DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
+- Duraciones EMECAS+++ (verdes): DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
   DAY333 Vault 4h25m, Arrow 4h37m; DAY332 4h29m; DAY331 4h27m. DAY336 por pasos: vagrant-up 27m, reload 6m, provision
   43m, bootstrap 29m, test-all 14m, lab-e2e 1h48m, mitre-check 10m.

@@ -10024,7 +10024,7 @@ de bookworm-backports y experimental, justo lo contrario de DEBT-LAB-KERNEL-HOMO
 ### DEBT-LAB-GRUB-INSTALL-DEVICES-001 — CERRADA DAY330 (#167)
 Ver arriba. Queda sin medir de dónde salió el valor el DAY329; ya no se depende de él.
 
-### DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 — ABIERTA (nueva DAY330; hechos ONNX Runtime #168, libsodium DAY331, Vault #177 y Arrow #178 DAY333, etcd #180 y libbpf #181 DAY334; inventario y siete lentes DAY335, #183 y #190: el Vagrantfile, sin descargas sin verificar; lente pip partida en A-D DAY336: A hecho (#192, jinja2 y cryptography de Debian), B hecho DAY337 (#196 validate_roundtrip.py sin numpy y #198 el entorno de entrenamiento ML a un venv opcional con hashes), C hecho DAY338 (#200 pyarrow 26.0.1 con su hash, instalado por la provisión), queda D semgrep; ver DAY336 a DAY338)
+### DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 — ABIERTA (nueva DAY330; hechos ONNX Runtime #168, libsodium DAY331, Vault #177 y Arrow #178 DAY333, etcd #180 y libbpf #181 DAY334; inventario y siete lentes DAY335, #183 y #190: el Vagrantfile, sin descargas sin verificar; lente pip partida en A-D DAY336: A hecho (#192, jinja2 y cryptography de Debian), B hecho DAY337 (#196 validate_roundtrip.py sin numpy y #198 el entorno de entrenamiento ML a un venv opcional con hashes), C hecho DAY338 (#200 pyarrow 26.0.1 con su hash, instalado por la provisión), D hecho DAY340 (#205 semgrep 1.187.0 a un venv opcional con el lock de su cierre); quedan E (reglas de suricata-update), F (caja de Vagrant sin checksum) y G (reglas p/c de make audit), DAY340; ver DAY336 a DAY340)
 Descargas de terceros en los aprovisionadores sin el sha256/SHA512 o la firma que publica su mantenedor y sin comprobar
 que terminaron, en bloques sin `set -e`. Hecho: ONNX Runtime. Quedan, al menos: libsodium 1.0.19 y XGBoost 3.2.0 (en el
 mismo bloque `all-dependencies`, junto al de ONNX) y lo que se baje con `wget`/`curl` en el `Vagrantfile` y los
@@ -10832,3 +10832,120 @@ una rama de archivo; EMECAS+++ verde desde cero.
   estar en GitHub antes: «Head ref must be a branch» es que falta el push.
 - **En este Mac, un fichero descargado con el mismo nombre sustituye al anterior en Descargas** (no hay `(1)`):
   comprobar el nombre con `shasum`, no suponerlo.
+
+## DAY340 — semgrep en su venv con lock de hashes (lente pip D); inventario de lo que aún baja sin verificar [SEMGREP-D340]
+
+### Hecho DAY340
+- **#205, `fix/d340-semgrep-venv`** (`94ca3f83`, `ac8ce134`, `be637966`; merge `e7849156`): semgrep sale de la
+  provisión base. `provisioning/semgrep/requirements.txt` fija semgrep 1.187.0 y su cierre entero, extras incluidos: 67
+  wheels cp311 con su sha256. `scripts/terceros/semgrep_instalar.sh` lo instala como root en el venv
+  `/opt/argus/semgrep` con `--require-hashes --no-deps --only-binary=:all:` y comprueba `pip check`, que `pip freeze` es
+  exactamente el lock y que la primera línea de `semgrep --version` es la del lock; si ya lo es, no baja nada.
+  `contrib/audit/audit.mk`: `SEMGREP_VENV := /opt/argus/semgrep`, target `audit-semgrep` (opcional, fuera del EMECAS) y
+  `$(SEMGREP_VENV)/bin/semgrep` en `audit-tools` y en los dos `semgrep scan` de `audit-taint`. `Vagrantfile`: fuera el
+  bloque `pip3 install semgrep --break-system-packages`. Test `test-semgrep-instalar` (Mac, sin VMs ni red), paso nuevo
+  del EMECAS tras `test-pyarrow-instalar`: 46 casos; los 27 de rechazo fallan contra funciones que lo aceptan todo; antes
+  del parcheador fallaban exactamente los 4 de estructura; también con `mawk` 1.3.4.
+- **Hashes por tres caminos**: `pip download --only-binary=:all: semgrep==1.187.0` en el defender (venv desechable en
+  `/tmp`, 67 wheels), el mismo fuera del lab (67) y la API JSON de PyPI: 67 de 67 iguales. Los dos `pip download` solo
+  difieren en el fichero de cryptography 50.0.2 (`manylinux_2_34` en el defender, `manylinux2014` fuera); los dos
+  coinciden con PyPI. El lock lleva el del defender, el que elige su pip.
+- **En el defender, antes del EMECAS**: `make audit-semgrep` instaló las 67 wheels, `pip check` limpio («No broken
+  requirements found»), semgrep 1.187.0; la segunda pasada no bajó nada; `make audit-tools` verde con el venv; `semgrep
+  scan --metrics off --config contrib/audit/argus-taint.yml` sobre `firewall-acl-agent/src/core/autonomy_reactor.cpp`:
+  2 reglas, 1 fichero, 0 hallazgos.
+- **EMECAS+++ production desde cero sobre `be637966`**: la primera corrida (`emecas_20261128_080529.log`) cayó a las
+  2h06m en `test-firewall-e2e` (paso 39): `FALLA linea 158` de `test_protegidos_antispoof_root`, 15/16 comprobaciones
+  (el A8 intermitente, ver Deudas); `test-semgrep-instalar` había pasado (3 s). La segunda, **VERDE en 4h41m**
+  (`emecas_20261128_103851.log`, hito 28/28); el A8, 16/16. `git diff --stat be637966 main` tras el merge, vacío.
+- Rama `fix/d340-semgrep-venv` borrada en local y en GitHub (`git merge-base --is-ancestor be637966 main` antes).
+
+### Medido DAY340
+- **El cierre de semgrep en el Python del sistema del defender** (lab del EMECAS de DAY339, antes del #205): 63
+  paquetes con la raíz; 57 de pip en `/usr/local/lib/python3.11/dist-packages` (la cifra de DAY336) y 6 de apt en
+  `/usr/lib/python3/dist-packages`: colorama 0.4.6, idna 3.3, mdurl 0.1.2, packaging 23.0, pygments 2.14.0 y requests
+  2.28.1. El recorrido (`semgrep_cierre_d340.py`, en el archivo) no seguía los extras: `mcp` pide `pyjwt[crypto]`, que
+  trae cryptography (en el defender, de apt). El cierre real lo da `pip download`: 67 wheels, que añaden cffi 2.1.1,
+  charset-normalizer 3.5.3, cryptography 50.0.2 y pycparser 3.12, y traen sus propias idna 3.20, packaging 26.4,
+  pygments 2.21.0 y requests 2.34.2.
+- **La versión instalada era 1.187.0, no la 1.186.0 de DAY336**: el `pip install semgrep` sin versión bajaba la última
+  de PyPI en cada VM nueva (1.187.0 es del 24-nov-2026); dos EMECAS no probaban el mismo código.
+- **urllib3 y protobuf**: el `import` resolvía a urllib3 2.8.0 y protobuf 6.33.6 en `/usr/local`. urllib3 tapaba al
+  `python3-urllib3` 1.26.12-1+deb12u4 de apt, del que depende (instalado) `python3-requests`, del que dependen a su vez
+  python3-dnspython, python3-reportbug, python3-winrm, python3-requests-toolbelt, python3-requests-ntlm,
+  python3-requests-kerberos y python3-libcloud. **protobuf no está en apt** (`dpkg-query`: no existe
+  `python3-protobuf`): solo existía porque lo traía semgrep. En el repo, nada carga en el Python del sistema un paquete
+  que solo traiga semgrep: `protobuf/network_security_pb2.py` es lo único con `google.protobuf` y nadie lo importa
+  (`protobuf/generate.sh` solo cuenta sus líneas); cryptography y requests llegan de apt.
+- **Después del #205, en el lab del EMECAS verde**: en `/usr/local/lib/python3.11/dist-packages`, solo pyarrow 26.0.1;
+  semgrep, fuera del PATH; `/opt/argus/semgrep` no existe (es opcional); urllib3 1.26.12 y requests 2.28.1 de
+  `/usr/lib/python3/dist-packages`; `import google.protobuf`, `ModuleNotFoundError`; «Instalando semgrep», 0 veces en el
+  log.
+- **Dependabot** (`gh api …/dependabot/alerts`, 8 abiertas, todas creadas el 28-nov-2026 y todas sobre
+  `provisioning/semgrep/requirements.txt`): mcp 1.29.0, 5 (1 high y 4 medium; parcheada en 1.30.0); opentelemetry-api
+  1.37.0, 2 medium (parcheadas en 1.45.1 y 1.45.2); wcmatch 8.5.2, 1 medium (parcheada en 11.2). No se arreglan en el
+  lock: semgrep 1.187.0, la última en PyPI, declara `mcp==1.29.0`, `opentelemetry-api~=1.37.0` y `wcmatch~=8.3`. Las
+  mismas versiones estaban antes del #205 en `/usr/local` de cada VM; ahora, solo en el venv opcional, que nadie
+  instala si no se pide.
+- **Inventario de lo que se sigue bajando sin verificar** (en la copia de Claude, main `e7849156`; `git grep` de
+  `wget`/`curl`, `git clone`, `pip install`, repositorios apt y `suricata-update`, más `box_*` en el `Vagrantfile`):
+  - en lo que corre el lab: **`suricata-update`** (`Vagrantfile:1238`) baja las reglas ET Open en cada provisión de la VM
+    `suricata`, sin versión ni hash; **la caja** `debian/bookworm64` tiene `box_version` (`12.20240905.1`) pero no
+    `box_download_checksum`;
+  - en `make audit`: las reglas `--config p/c`, del registro de semgrep.dev en cada ejecución, sin hash (y, sin medir,
+    las métricas que semgrep envía por defecto con reglas del registro);
+  - en scripts que no llama nadie: `scripts/install-ml-detector-deps.sh` (CMake 3.25.0 y ONNX Runtime con `wget`),
+    `scripts/vagrant-provision.sh` (docker, docker-compose `latest`, backports y experimental) y
+    `setup_zeek_experiment.py` (el repositorio apt de Zeek, con la clave por `curl` sin huella);
+  - fuera del lab: `.github/workflows/docs.yml` hace `pip install mkdocs-material` sin versión.
+  Y una versión sin fijar con el origen verificado: **Jenkins** (`Vagrantfile:675` → `scripts/jenkins/jenkins_instalar.sh`)
+  se instala con `apt-get install jenkins`, la última de pkg.jenkins.io; la clave sí va por huella
+  (`provisioning/jenkins/` solo tiene `CLAVE`). El README decía «with a pinned version» también para Jenkins: corregido.
+  Lo demás que instala el lab llega verificado: apt de terceros con huella de la clave y versión fijada
+  (`lib_apt_oficial.sh`), Debian de `snapshot.debian.org` a la fecha del lab, etcd, Kuzu, ONNX Runtime y libsodium por
+  SHA256, SHA512 o minisign, libbpf, cpp-httplib y etcd-cpp-apiv3 por commit, y pyarrow, `ml-entreno` y semgrep por lock
+  con hashes. El «Vagrantfile, sin descargas sin verificar» de DAY335 se quedaba corto: aquellos `git grep` no veían
+  `suricata-update` ni la caja.
+
+### Deudas
+- **DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001**: avanza. Lente pip **D** hecha (#205). Sigue ABIERTA con tres lentes
+  nuevas (decisión de Alonso DAY340): **E**, las reglas de `suricata-update` (versión y hash, o una copia fijada y
+  verificada); **F**, la caja de Vagrant (`box_download_checksum` con el hash que publica Debian para la versión
+  fijada); **G**, las reglas `p/c` de `make audit` (una copia fijada en el repo, o fuera, y `--metrics off`). Una lente
+  por PR.
+- **DEBT-AUDIT-SEMGREP-DEPENDABOT-001 — ABIERTA (nueva DAY340)**: las 8 alertas de Dependabot sobre el lock de semgrep
+  (ver Medido). No hay arreglo dentro del lock mientras semgrep fije `mcp==1.29.0`, `opentelemetry-api~=1.37.0` y
+  `wcmatch~=8.3`. Vigilar cada versión nueva de semgrep; cuando las suelte, subir el lock con los hashes medidos otra
+  vez por los tres caminos y su EMECAS. Si se cierran las alertas en GitHub mientras tanto, lo decide Alonso, y con
+  la razón escrita (semgrep solo en el venv opcional de `make audit`; nunca se ejecuta `semgrep mcp`).
+- **DEBT-TERCEROS-PIP-COMUN-001 — ABIERTA (nueva DAY340, menor)**: `ml_entreno_instalar.sh` (`me_*`),
+  `pyarrow_instalar.sh` (`pya_*`) y `semgrep_instalar.sh` (`sg_*`) repiten las funciones de lock (validarlo,
+  normalizar nombres como pip, comparar con `pip freeze`, que el `Vagrantfile` no instale con pip). Llevarlas a una
+  biblioteca, como `lib_git_fijado.sh`, sin cambiar lo que hacen; un PR con su EMECAS.
+- **DEBT-CI-DOCS-PIP-SIN-VERSION-001 — ABIERTA (nueva DAY340, menor)**: `.github/workflows/docs.yml` instala
+  `mkdocs-material` sin versión ni hashes (GitHub Actions; no toca el lab).
+- **DEBT-LAB-PROVISION-SCRIPT-MUERTO-001**: se añade `setup_zeek_experiment.py` (raíz del repo; añade el repositorio apt
+  de Zeek con la clave por `curl`, sin huella; no lo llama nadie).
+- **DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001**: en los logs de corrida guardados (`logs/lab/emecas/emecas_2026*.log`),
+  el test aparece en 19 y falla en 2, las dos con `FALLA linea 158`: `emecas_20261124_074510.log` y
+  `emecas_20261128_080529.log`.
+- **DEBT-LAB-VERSIONES-TERCEROS-001**: se añade Jenkins (sin `provisioning/jenkins/VERSION`; `apt-get install jenkins`
+  sin versión), con su EMECAS.
+- **DEBT-SEMGREP-CPP-HANG-001**: su «pendiente asociado» (semgrep con pipx en `/home/vagrant/.local/bin`) queda
+  sustituido por el venv del #205; el `--metrics off`, con la lente G.
+
+### Lecciones DAY340
+- **Un `pip install` sin versión hace que dos corridas no prueben lo mismo** (1.186.0 en DAY336, 1.187.0 en el lab de
+  DAY339): fijar es también poder repetir.
+- **El cierre de un paquete incluye lo que piden sus extras** (`pyjwt[crypto]` → cryptography): recorrer
+  `Requires-Dist` sin extras se queda corto; el cierre real, el de `pip download` en un entorno limpio.
+- **El mismo paquete y versión puede bajar otro fichero según el pip y la plataforma** (cryptography `manylinux_2_34`
+  frente a `manylinux2014`): el hash del lock, el del fichero que elige el pip donde se instala.
+- **Un lock nuevo trae las alertas de Dependabot de su cierre**. Antes de prometer un arreglo, leer en el METADATA del
+  paquete raíz si fija sus dependencias por arriba.
+- **`git grep` de `wget`/`curl` no ve todas las descargas**: tampoco `suricata-update`, la caja de Vagrant ni las reglas
+  de un registro. Inventariar por canal (apt, fichero, git, pip, reglas, cajas).
+- **Un fallo conocido en un EMECAS se cuenta antes de repetir** (`FALLA linea N` en todos los logs guardados) y se
+  repite el EMECAS entero: el método exige un verde de punta a punta sobre la rama.
+- **`git pull` enseña el stat del fast-forward**: no confundirlo con la salida (vacía) del `git diff --stat` que va
+  detrás.
