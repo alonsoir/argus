@@ -1288,6 +1288,9 @@ emecas:
 	@echo "║  🏛️  EMECAS — OSS gate (destroy → up → bootstrap → test)  ║"
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@$(EMECAS_PASO) vagrant-destroy -- vagrant destroy -f
+	@# [CACHE-DESCARGAS-D341] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 (decisión de Alonso DAY341): con las VMs destruidas,
+	@# dist/vendor/ vacío; en esta corrida el defender baja cada .deb de terceros una sola vez, de su mantenedor
+	@$(EMECAS_PASO) cache-descargas-vaciar -- $(MAKE) cache-descargas-vaciar
 	@$(EMECAS_PASO) clean-host-builds -- $(MAKE) clean-host-builds
 	@# [RECURSOS-ANFITRION-D327] con las VMs ya destruidas (el Mac sin el lab): si faltan recursos no se sigue
 	@$(EMECAS_PASO) anfitrion-recursos -- $(MAKE) anfitrion-recursos RECURSOS_PERFIL=emecas
@@ -1329,6 +1332,7 @@ emecas:
 	@$(EMECAS_PASO) test-temurin-instalar -- $(MAKE) test-temurin-instalar
 	@$(EMECAS_PASO) test-python-apt -- $(MAKE) test-python-apt
 	@$(EMECAS_PASO) test-apt-oficial-reintento -- $(MAKE) test-apt-oficial-reintento
+	@$(EMECAS_PASO) test-apt-deb-fijado -- $(MAKE) test-apt-deb-fijado
 	@$(EMECAS_PASO) test-ml-entreno -- $(MAKE) test-ml-entreno
 	@$(EMECAS_PASO) test-pyarrow-instalar -- $(MAKE) test-pyarrow-instalar
 	@$(EMECAS_PASO) test-semgrep-instalar -- $(MAKE) test-semgrep-instalar
@@ -1486,6 +1490,25 @@ test-python-apt:
 .PHONY: test-apt-oficial-reintento
 test-apt-oficial-reintento:
 	@bash scripts/vigilancia/test_apt_oficial_reintento.sh
+
+# [CACHE-DESCARGAS-D341] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 (decisión de Alonso DAY336 y DAY341).
+# cache-descargas-vaciar (Mac, paso del EMECAS tras vagrant-destroy): escribe el valor aplicado de
+# argus_lab_cache_descargas (all.yml, validado por scripts/emecas/lab_comun.rb) y su descripción, y vacía dist/vendor/
+# (dice cada fichero que borra). Así, en cada corrida el defender baja cada .deb de terceros una sola vez, de su
+# mantenedor, y lo comprueba con provisioning/<producto>/SHA256; con la caché encendida, las demás VMs lo toman de ahí.
+# test-apt-deb-fijado (Mac, sin VMs ni red): ao_sha256_esperado, ao_deb_comprobado, ao_deb_obtener (descarga, cache y
+# directo) y ao_instalar_deb_fijado de scripts/vigilancia/lib_apt_oficial.sh con apt-get, apt-cache, apt-mark,
+# dpkg-deb y dpkg-query de juguete; provisioning/falco/SHA256 y quién usa todo esto; también contra funciones que lo
+# aceptan todo.
+.PHONY: cache-descargas-vaciar test-apt-deb-fijado
+cache-descargas-vaciar:
+	@ruby scripts/emecas/lab_comun.rb cache ansible/inventory/group_vars/all.yml > /dev/null
+	@mkdir -p dist/vendor
+	@find dist/vendor -mindepth 1 -maxdepth 1 -print -delete
+	@echo "[CACHE-DESCARGAS-D341] dist/vendor/ vacío"
+
+test-apt-deb-fijado:
+	@bash scripts/vigilancia/test_apt_deb_fijado.sh
 
 # [ML-ENTRENO-D337] ml-entreno (opcional, fuera del EMECAS): el entorno de entrenamiento de las cabezas ML en el
 # defender, en el venv /opt/argus/ml-entreno, desde provisioning/ml-entreno/requirements.txt (el cierre entero, con
@@ -3069,22 +3092,23 @@ check-prod-all: check-prod-no-compiler check-prod-apparmor check-prod-capabiliti
 hardened-verify: check-prod-all
 # ─────────────────────────────────────────────────────────────────────────────
 # vendor-download — verifica Falco .deb en dist/vendor/ (producido por EMECAS dev)
-# El .deb lo descarga el Vagrantfile dev durante provisioning. Este target solo verifica.
+# [CACHE-DESCARGAS-D341] el .deb lo baja el aprovisionador falco del defender (falco_instalar.sh descarga); este target
+# solo verifica, contra provisioning/falco/SHA256 (la autoridad; ya no hay un fichero de hashes en dist/vendor/).
 # ─────────────────────────────────────────────────────────────────────────────
 vendor-download:
-	@if ! ls dist/vendor/falco_*.deb 1>/dev/null 2>&1; then \
-		echo "FAIL: dist/vendor/falco_*.deb no encontrado."; \
-		echo "      Ejecuta EMECAS dev primero: vagrant destroy -f && vagrant up && make bootstrap && make test-all"; \
+	@V=$$(tr -d '[:space:]' < provisioning/falco/VERSION); N=falco_$${V}_amd64.deb; D=dist/vendor/$$N; \
+	if [ ! -f "$$D" ]; then \
+		echo "FAIL: $$D no encontrado."; \
+		echo "      Lo baja el defender al aprovisionarse (aprovisionador falco): vagrant provision defender"; \
 		exit 1; \
-	fi
-	@EXPECTED=$$(grep falco dist/vendor/CHECKSUMS 2>/dev/null | cut -d' ' -f1); \
-	ACTUAL=$$(sha256sum dist/vendor/falco_*.deb | cut -d' ' -f1); \
-	if [ "$$ACTUAL" != "$$EXPECTED" ]; then \
-		echo "FAIL: hash de dist/vendor/falco_*.deb no coincide con CHECKSUMS"; \
-		echo "      Ejecuta EMECAS dev para regenerar"; \
+	fi; \
+	EXPECTED=$$(grep -v '^[[:space:]]*#' provisioning/falco/SHA256 | awk -v n="$$N" 'NF == 2 && $$2 == n {print $$1}'); \
+	ACTUAL=$$(shasum -a 256 "$$D" | cut -d' ' -f1); \
+	if [ -z "$$EXPECTED" ] || [ "$$ACTUAL" != "$$EXPECTED" ]; then \
+		echo "FAIL: sha256 de $$D ($$ACTUAL) no es el de provisioning/falco/SHA256 ($${EXPECTED:-sin línea para $$N})"; \
 		exit 1; \
-	fi
-	@echo "✅ dist/vendor/falco_*.deb verificado (SHA-256 OK)"
+	fi; \
+	echo "✅ $$D verificado contra provisioning/falco/SHA256"
 
 
 # ─────────────────────────────────────────────────────────────────────────────

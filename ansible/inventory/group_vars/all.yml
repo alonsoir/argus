@@ -20,3 +20,14 @@ argus_debian_snapshot: "20261115T000000Z"
 # (make kernel-homogeneo). Una VM que no contesta da ❌ en vez de colgar la corrida (lección DAY328). Entero [10, 600].
 # Ausente o mal: 60, avisando.
 argus_lab_llamada_vm_limite_s: 60
+
+# [CACHE-DESCARGAS-D341] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 (decisión de Alonso DAY336 y DAY341): caché de descargas
+# de software de terceros. Una sola VM descarga, el defender, una vez por corrida (el EMECAS vacía dist/vendor/ al
+# empezar: make cache-descargas-vaciar). La autoridad es el sha256 del repo (provisioning/<producto>/SHA256), comprobado
+# en cada VM antes de instalar; la caché solo transporta. Lo valida scripts/emecas/lab_comun.rb.
+# argus_lab_cache_descargas: true o false (sin comillas). Falta o mal: true, avisando (decisión de Alonso DAY341: una
+# sola descarga por corrida, encendida en el fichero y en el código).
+# argus_lab_cache_descargas_descripcion: qué hace el interruptor; va al log con su valor. Texto de una línea, de 1 a 500
+# caracteres. Falta o mal: la del código (la misma que esta), avisando.
+argus_lab_cache_descargas: true
+argus_lab_cache_descargas_descripcion: "true: el defender baja cada .deb de terceros una vez por corrida a dist/vendor/ (el EMECAS la vacía al empezar) y las demás VMs lo toman de ahí; si no está, FALLAN. false: cada VM lo baja de su mantenedor. En los dos casos cada VM comprueba el sha256 de provisioning/<producto>/SHA256 antes de instalar. Hoy: Falco."

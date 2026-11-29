@@ -112,3 +112,106 @@ actualizar_indices() {
 ao_version_visible() {
   apt-cache madison "$1" 2>/dev/null | awk -F'|' -v v="$2" '{gsub(/[ \t]/, "", $2)} $2 == v {f = 1} END {exit !f}'
 }
+
+# [CACHE-DESCARGAS-D341] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 (decisión de Alonso DAY341): el .deb de un tercero se baja
+# UNA vez por corrida, en el defender, a la caché (dist/vendor/, por /vagrant), se comprueba con el sha256 del repo
+# (provisioning/<producto>/SHA256) y se instala desde el fichero. Con argus_lab_cache_descargas encendido (all.yml) las
+# demás VMs lo toman de la caché; apagado, cada una lo baja de su mantenedor. La caché solo transporta: la autoridad es
+# el hash del repo, comprobado en CADA VM antes de instalar. Versiones sin época y paquetes amd64 (el laboratorio).
+
+# ao_sha256_esperado FICHERO NOMBRE — escribe el sha256 de NOMBRE según FICHERO (líneas "<64 hex>  <nombre>"; # es
+# comentario). Devuelve 1 si no hay exactamente una línea para NOMBRE o si su hash no son 64 hexadecimales en minúscula.
+ao_sha256_esperado() {
+  local f=$1 nombre=$2 h n
+  [ -r "$f" ] || { echo "[APT-OFICIAL] FALLA: no leo $f" >&2; return 1; }
+  h=$(grep -v '^[[:space:]]*#' "$f" | awk -v n="$nombre" 'NF == 2 && $2 == n {print $1}')
+  n=$(printf '%s' "$h" | grep -c .)
+  [ "$n" = 1 ] || { echo "[APT-OFICIAL] FALLA: $f tiene $n líneas para $nombre (se exige 1: \"<sha256>  $nombre\")" >&2; return 1; }
+  [[ "$h" =~ ^[0-9a-f]{64}$ ]] || { echo "[APT-OFICIAL] FALLA: $f: sha256 de $nombre mal formado ('$h'; 64 hexadecimales en minúscula)" >&2; return 1; }
+  echo "$h"
+}
+
+# ao_deb_comprobado DEB ESPERADO — 0 si el sha256 de DEB es ESPERADO; 1 si no existe o es otro.
+ao_deb_comprobado() {
+  local deb=$1 quiero=$2 tengo
+  [ -f "$deb" ] || { echo "[APT-OFICIAL] FALLA: no existe $deb"; return 1; }
+  tengo=$(sha256sum "$deb" | awk '{print $1}')
+  if [ "$tengo" = "$quiero" ]; then
+    echo "[APT-OFICIAL] $(basename "$deb"): sha256 $tengo, el del repo"; return 0
+  fi
+  echo "[APT-OFICIAL] FALLA: $(basename "$deb"): sha256 ${tengo:-?}; el repo exige $quiero"; return 1
+}
+
+# ao_descargar_fijado PAQUETE VERSION DIR — apt-get download de esa versión exacta a DIR (índices ya al día).
+ao_descargar_fijado() {
+  local paquete=$1 version=$2 dir=$3
+  ao_version_visible "$paquete" "$version" \
+    || { echo "[APT-OFICIAL] FALLA: $paquete $version no está en los índices de apt (¿repositorio no disponible o versión retirada?)"; return 1; }
+  (cd "$dir" && apt-get download "$paquete=$version") \
+    || { echo "[APT-OFICIAL] FALLA: apt-get download $paquete=$version en $dir"; return 1; }
+}
+
+# ao_deb_obtener ORIGEN PAQUETE VERSION FICHERO_SHA256 CACHE PREPARAR — deja en AO_DEB la ruta absoluta de
+# <PAQUETE>_<VERSION>_amd64.deb ya comprobado con FICHERO_SHA256, o devuelve 1 con AO_DEB vacío. PREPARAR es una función
+# de quien llama que pone el repositorio oficial y actualiza los índices; solo se llama si hay que bajar el fichero.
+#   descarga  (el defender) CACHE es la caché: si ya tiene el .deb y su hash es el del repo, se usa sin bajar nada; si
+#             no, se baja ahí del mantenedor (el EMECAS vacía dist/vendor/ al empezar: una descarga por corrida). Un .deb
+#             con otro hash se borra; los del paquete de otra versión, también.
+#   cache     solo de CACHE, sin tocarla. Sin el .deb, o con otro hash, FALLA: no se baja (una sola VM descarga).
+#   directo   se baja a un directorio temporal, AO_DEB_TMP, que borra quien llama.
+ao_deb_obtener() {
+  local origen=$1 paquete=$2 version=$3 fsha=$4 cache=$5 preparar=$6 nombre quiero
+  AO_DEB=""; AO_DEB_TMP=""
+  nombre="${paquete}_${version}_amd64.deb"
+  quiero=$(ao_sha256_esperado "$fsha" "$nombre") || return 1
+  case "$origen" in
+    descarga)
+      mkdir -p "$cache" || { echo "[APT-OFICIAL] FALLA: no puedo crear la caché $cache"; return 1; }
+      find "$cache" -maxdepth 1 -name "${paquete}_*.deb" ! -name "$nombre" -print -delete
+      if [ -f "$cache/$nombre" ]; then
+        if ao_deb_comprobado "$cache/$nombre" "$quiero"; then
+          AO_DEB=$cache/$nombre; echo "[APT-OFICIAL] $nombre: de la caché $cache (no se baja)"; return 0
+        fi
+        rm -f "$cache/$nombre"; echo "[APT-OFICIAL] $nombre de la caché con otro sha256: borrado; se baja del mantenedor"
+      fi
+      "$preparar" || return 1
+      ao_descargar_fijado "$paquete" "$version" "$cache" || return 1
+      ao_deb_comprobado "$cache/$nombre" "$quiero" || { rm -f "$cache/$nombre"; return 1; }
+      AO_DEB=$cache/$nombre; echo "[APT-OFICIAL] $nombre: bajado del mantenedor a la caché $cache"
+      ;;
+    cache)
+      [ -f "$cache/$nombre" ] || {
+        echo "[APT-OFICIAL] FALLA: caché de descargas encendida (argus_lab_cache_descargas) y sin $nombre en $cache: lo baja el defender (vagrant provision defender) o se apaga la caché en ansible/inventory/group_vars/all.yml"
+        return 1; }
+      ao_deb_comprobado "$cache/$nombre" "$quiero" || return 1
+      AO_DEB=$cache/$nombre; echo "[APT-OFICIAL] $nombre: de la caché $cache (no se baja)"
+      ;;
+    directo)
+      AO_DEB_TMP=$(mktemp -d) || { echo "[APT-OFICIAL] FALLA: mktemp"; return 1; }
+      "$preparar" || return 1
+      ao_descargar_fijado "$paquete" "$version" "$AO_DEB_TMP" || return 1
+      ao_deb_comprobado "$AO_DEB_TMP/$nombre" "$quiero" || return 1
+      AO_DEB=$AO_DEB_TMP/$nombre; echo "[APT-OFICIAL] $nombre: bajado del mantenedor (sin caché)"
+      ;;
+    *) echo "[APT-OFICIAL] FALLA: origen del .deb '$origen' (descarga, cache o directo)"; return 1 ;;
+  esac
+}
+
+# ao_instalar_deb_fijado PAQUETE VERSION DEB — instala DEB (ruta absoluta, ya comprobado) y deja PAQUETE en hold.
+# Antes comprueba que DEB es PAQUETE VERSION (dpkg-deb -f); después, que está instalada esa versión. Las variables de
+# entorno del paquete las pone quien llama.
+ao_instalar_deb_fijado() {
+  local paquete=$1 version=$2 deb=$3 p v got
+  case "$deb" in /*) ;; *) echo "[APT-OFICIAL] FALLA: '$deb' no es una ruta absoluta"; return 1 ;; esac
+  p=$(dpkg-deb -f "$deb" Package 2>/dev/null); v=$(dpkg-deb -f "$deb" Version 2>/dev/null)
+  if [ "$p" != "$paquete" ] || [ "$v" != "$version" ]; then
+    echo "[APT-OFICIAL] FALLA: $deb es '$p' '$v'; se exige $paquete $version"; return 1
+  fi
+  apt-mark unhold "$paquete" >/dev/null 2>&1 || true
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$deb" \
+    || { echo "[APT-OFICIAL] FALLA: apt-get install $deb"; return 1; }
+  apt-mark hold "$paquete" >/dev/null
+  got=$(dpkg-query -W -f='${Version}' "$paquete" 2>/dev/null)
+  [ "$got" = "$version" ] || { echo "[APT-OFICIAL] FALLA: instalado $paquete '$got', se exige '$version'"; return 1; }
+  echo "[APT-OFICIAL] $paquete $got instalado desde $deb y fijado (apt-mark hold)"
+}

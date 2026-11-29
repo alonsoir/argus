@@ -5,12 +5,18 @@
 #   argus_debian_snapshot          AAAAMMDDTHHMMSSZ (UTC), fecha real, de 20240905T000000Z al momento actual.
 #                                  Sin defecto: falta o mal -> error (de fabricante); quien lo use para.
 #   argus_lab_llamada_vm_limite_s  entero [10, 600]. Falta o mal -> 60, con aviso.
+#   argus_lab_cache_descargas      [CACHE-DESCARGAS-D341] true o false (booleano de YAML, sin comillas). Falta o mal ->
+#                                  true (una sola descarga, en el defender), con aviso.
+#   argus_lab_cache_descargas_descripcion  texto de una línea, de 1 a 500 caracteres: qué hace el interruptor encendido
+#                                  y apagado (va al log con su valor). Falta o mal -> el de DESCRIPCION_DEFECTO, con aviso.
 #
 # Ningún valor se lee en silencio: cargar devuelve, además de errores y avisos, una línea por campo con el valor
 # aplicado y de dónde sale.
 #
 # Uso (anfitrión): ruby lab_comun.rb fecha <all.yml>   -> imprime la fecha; errores y avisos a stderr; rc 1 si error
 #                  ruby lab_comun.rb limite <all.yml>  -> imprime el límite; la línea de origen a stderr
+#                  ruby lab_comun.rb cache <all.yml>   -> imprime true o false; a stderr, el valor aplicado, de dónde
+#                                                         sale y la descripción
 require "yaml"
 
 module ArgusLabComun
@@ -19,9 +25,16 @@ module ArgusLabComun
   LIMITE_DEFECTO = 60
   LIMITE_MIN = 10
   LIMITE_MAX = 600
+  CACHE_DEFECTO = true  # el mismo valor que trae all.yml (decisión de Alonso DAY341)
+  DESCRIPCION_MAX = 500
+  # La misma que trae all.yml (DAY308: los defectos del código son los valores del fichero).
+  DESCRIPCION_DEFECTO = "true: el defender baja cada .deb de terceros una vez por corrida a dist/vendor/ (el EMECAS la " \
+                        "vacía al empezar) y las demás VMs lo toman de ahí; si no está, FALLAN. false: cada VM lo baja " \
+                        "de su mantenedor. En los dos casos cada VM comprueba el sha256 de provisioning/<producto>/SHA256 " \
+                        "antes de instalar. Hoy: Falco."
   FABRICANTE = "ERROR DE FABRICANTE: avisar a aRGus (el laboratorio debió verlo antes); no es un fallo del despliegue"
 
-  # -> [fecha_o_nil, limite, errores, avisos, aplicados]
+  # -> [fecha_o_nil, limite, errores, avisos, aplicados, cache, descripcion]
   def self.cargar(ruta, ahora = Time.now.utc)
     errores = []
     avisos = []
@@ -29,7 +42,8 @@ module ArgusLabComun
     datos = begin
       YAML.safe_load(File.read(ruta)) || {}
     rescue StandardError => e
-      return [nil, LIMITE_DEFECTO, ["#{ruta}: no se puede leer (#{e.class}: #{e.message}). #{FABRICANTE}"], [], []]
+      return [nil, LIMITE_DEFECTO, ["#{ruta}: no se puede leer (#{e.class}: #{e.message}). #{FABRICANTE}"], [], [],
+              CACHE_DEFECTO, DESCRIPCION_DEFECTO]
     end
     datos = {} unless datos.is_a?(Hash)
 
@@ -70,17 +84,45 @@ module ArgusLabComun
       aplicados << "argus_lab_llamada_vm_limite_s=#{l} (de #{ruta})"
     end
 
-    [fecha, limite, errores, avisos, aplicados]
+    cache = CACHE_DEFECTO
+    c = datos["argus_lab_cache_descargas"]
+    tipo = "true o false, sin comillas"
+    if c.nil?
+      avisos << "argus_lab_cache_descargas: falta en #{ruta} (#{tipo}); se aplica #{CACHE_DEFECTO}"
+      aplicados << "argus_lab_cache_descargas=#{CACHE_DEFECTO} (defecto del código: falta en #{ruta})"
+    elsif c != true && c != false
+      avisos << "argus_lab_cache_descargas: #{c.inspect} mal en #{ruta} (#{tipo}); se aplica #{CACHE_DEFECTO}"
+      aplicados << "argus_lab_cache_descargas=#{CACHE_DEFECTO} (defecto del código: #{c.inspect} mal formado)"
+    else
+      cache = c
+      aplicados << "argus_lab_cache_descargas=#{c} (de #{ruta})"
+    end
+
+    descripcion = DESCRIPCION_DEFECTO
+    d = datos["argus_lab_cache_descargas_descripcion"]
+    texto = "texto de una línea, de 1 a #{DESCRIPCION_MAX} caracteres"
+    if d.nil?
+      avisos << "argus_lab_cache_descargas_descripcion: falta en #{ruta} (#{texto}); se aplica la del código"
+      aplicados << "argus_lab_cache_descargas_descripcion (defecto del código: falta en #{ruta})"
+    elsif !d.is_a?(String) || d.strip.empty? || d.length > DESCRIPCION_MAX || d.include?("\n")
+      avisos << "argus_lab_cache_descargas_descripcion: mal en #{ruta} (#{texto}); se aplica la del código"
+      aplicados << "argus_lab_cache_descargas_descripcion (defecto del código: mal formada)"
+    else
+      descripcion = d
+      aplicados << "argus_lab_cache_descargas_descripcion (de #{ruta})"
+    end
+
+    [fecha, limite, errores, avisos, aplicados, cache, descripcion]
   end
 end
 
 if $PROGRAM_NAME == __FILE__
   campo, ruta = ARGV
-  unless %w[fecha limite].include?(campo) && ruta
-    warn "uso: ruby #{File.basename(__FILE__)} fecha|limite <all.yml>"
+  unless %w[fecha limite cache].include?(campo) && ruta
+    warn "uso: ruby #{File.basename(__FILE__)} fecha|limite|cache <all.yml>"
     exit 2
   end
-  fecha, limite, errores, avisos, aplicados = ArgusLabComun.cargar(ruta)
+  fecha, limite, errores, avisos, aplicados, cache, descripcion = ArgusLabComun.cargar(ruta)
   avisos.each { |a| warn "[DEBIAN-FECHA-D329] ⚠️  AVISO #{a}" }
   if campo == "fecha"
     unless errores.empty?
@@ -89,8 +131,12 @@ if $PROGRAM_NAME == __FILE__
     end
     aplicados.grep(/\Aargus_debian_snapshot=/).each { |a| warn "[DEBIAN-FECHA-D329] aplicado #{a}" }
     puts fecha
-  else
+  elsif campo == "limite"
     aplicados.grep(/\Aargus_lab_llamada_vm_limite_s=/).each { |a| warn "[DEBIAN-FECHA-D329] aplicado #{a}" }
     puts limite
+  else
+    aplicados.grep(/\Aargus_lab_cache_descargas/).each { |a| warn "[CACHE-DESCARGAS-D341] aplicado #{a}" }
+    warn "[CACHE-DESCARGAS-D341] #{descripcion}"
+    puts cache
   end
 end

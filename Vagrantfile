@@ -132,7 +132,12 @@ end
 # Sin fecha de Debian válida Vagrant para aquí: es un error de fabricante (de aRGus), no del despliegue.
 require File.join(__dir__, "scripts", "emecas", "lab_comun")
 ARGUS_GROUP_VARS_TODOS = File.expand_path(File.join("ansible", "inventory", "group_vars", "all.yml"), __dir__)
-ARGUS_DEBIAN_SNAPSHOT, _limite_vm, errores_comun, avisos_comun, _aplicados_comun = ArgusLabComun.cargar(ARGUS_GROUP_VARS_TODOS)
+# [CACHE-DESCARGAS-D341] y la caché de descargas (argus_lab_cache_descargas y su descripción; falta o mal: true, con
+# aviso). Su valor, de dónde sale y su descripción van al log del aprovisionador falco de cada VM (ARGUS_LAB_CACHE_NOTA).
+ARGUS_DEBIAN_SNAPSHOT, _limite_vm, errores_comun, avisos_comun, aplicados_comun, ARGUS_LAB_CACHE_DESCARGAS,
+  ARGUS_LAB_CACHE_DESCARGAS_DESCRIPCION = ArgusLabComun.cargar(ARGUS_GROUP_VARS_TODOS)
+ARGUS_LAB_CACHE_NOTA = "[CACHE-DESCARGAS-D341] " +
+  aplicados_comun.grep(/\Aargus_lab_cache_descargas=/).join("; ") + ": " + ARGUS_LAB_CACHE_DESCARGAS_DESCRIPCION
 avisos_comun.each { |a| warn "[DEBIAN-FECHA-D329] AVISO #{a}" }
 unless errores_comun.empty?
   abort "[DEBIAN-FECHA-D329] #{ARGUS_GROUP_VARS_TODOS}:\n  " + errores_comun.join("\n  ")
@@ -608,26 +613,8 @@ BASHRC_EOF
       fi
 
       echo "✅ PROVISIONING COMPLETED SUCCESSFULLY!"
-      # Falco .deb — descargado en dev VM → dist/vendor/ para instalar offline en hardened VM (ADR-030 BSR)
-      # dist/vendor/ es la fuente de verdad. CHECKSUMS generado aquí y committeado. .deb gitignored.
-      # [VIGILANCIA-D321] la versión de provisioning/falco/VERSION (la misma que instala falco_instalar.sh) y el repositorio
-      # con la clave comprobada por huella (provisioning/falco/CLAVE); un .deb de otra versión se borra.
-      mkdir -p /vagrant/dist/vendor
-      FV=$(tr -d '[:space:]' < /vagrant/provisioning/falco/VERSION)
-      find /vagrant/dist/vendor -maxdepth 1 -name 'falco_*.deb' ! -name "falco_${FV}_amd64.deb" -print -delete
-      if [ -f "/vagrant/dist/vendor/falco_${FV}_amd64.deb" ]; then
-        echo "✅ Falco ${FV} .deb ya presente en /vagrant/dist/vendor/"
-      else
-        echo "📦 Descargando Falco ${FV} .deb → dist/vendor/..."
-        . /vagrant/scripts/vigilancia/lib_apt_oficial.sh
-        repo_oficial falcosecurity https://falco.org/repo/falcosecurity-packages.asc /vagrant/provisioning/falco/CLAVE \
-          https://download.falco.org/packages/deb "stable main" || { echo "❌ repositorio de Falco"; exit 1; }
-        actualizar_indices || { echo "❌ apt-get update (repositorio de Falco)"; exit 1; }
-        (cd /vagrant/dist/vendor && apt-get download "falco=${FV}") || { echo "❌ apt-get download falco=${FV}"; exit 1; }
-        echo "✅ Falco ${FV} .deb descargado en /vagrant/dist/vendor/"
-      fi
-      sha256sum /vagrant/dist/vendor/falco_*.deb > /vagrant/dist/vendor/CHECKSUMS
-      echo "✅ dist/vendor/CHECKSUMS actualizado"
+      # [CACHE-DESCARGAS-D341] el .deb de Falco para la VM hardened (ADR-030) ya no se baja aquí: lo deja en dist/vendor/
+      # el aprovisionador falco del defender (falco_instalar.sh descarga), comprobado con provisioning/falco/SHA256.
 
 
       # ── Ansible + Jinja2 (DEBT-VAULT-PROVISION-PROD-001) ─────────────────
@@ -1094,7 +1081,10 @@ BASHRC_EOF
 
     # [VIGILANCIA-D321] ADR-060 8e.4d (H-I): Falco desde su apt firmado (provisioning/falco/VERSION) con las reglas de
     # aRGus; todo o nada y run: always (con todo ya puesto no cambia nada). El agente de Wazuh es el primer aprovisionador.
-    defender.vm.provision "shell", name: "falco", run: "always", inline: "bash /vagrant/scripts/vigilancia/falco_instalar.sh"
+    # [CACHE-DESCARGAS-D341] el defender es la VM que descarga: baja el .deb una vez por corrida a dist/vendor/ (o lo
+    # usa si ya está con el sha256 de provisioning/falco/SHA256) e instala desde él.
+    defender.vm.provision "shell", name: "falco", run: "always", args: ["descarga", ARGUS_LAB_CACHE_NOTA],
+      inline: 'bash /vagrant/scripts/vigilancia/falco_instalar.sh "$@"'
 
   end  # End defender VM
 
@@ -1947,7 +1937,11 @@ UNIT
     # provisioning/wazuh/argus/grupos.tsv. [DISCO-RUTAS-D324] Hasta el PR2c solo control-1 tiene Vault: los demás usan
     # disco-sin-vault.json (solo /var/lib/etcd; con el estricto, /var/log/vault inexistente sería ARGUS-DISCO-ERROR).
     # En el PR2c (Vault en todos los nodos) se borran ese fichero y esta elección.
-    etcd.vm.provision "shell", name: "falco", run: "always", inline: "bash /vagrant/scripts/vigilancia/falco_instalar.sh"
+    # [CACHE-DESCARGAS-D341] con argus_lab_cache_descargas encendido, el .deb de dist/vendor/ que dejó el defender (sin
+    # él, FALLA: no se baja); apagado, del repositorio de Falco. En los dos casos, comprobado con provisioning/falco/SHA256.
+    etcd.vm.provision "shell", name: "falco", run: "always",
+      args: [(ARGUS_LAB_CACHE_DESCARGAS ? "cache" : "directo"), ARGUS_LAB_CACHE_NOTA],
+      inline: 'bash /vagrant/scripts/vigilancia/falco_instalar.sh "$@"'
     etcd.vm.provision "shell", name: "argus-disco", run: "always",
       env: { "VIGILANCIA_DISCO_JSON" => (primero ? "disco.json" : "disco-sin-vault.json") },
       inline: "bash /vagrant/scripts/vigilancia/argus_disco_instalar.sh"

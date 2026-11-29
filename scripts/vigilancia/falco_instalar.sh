@@ -2,14 +2,22 @@
 # scripts/vigilancia/falco_instalar.sh — [VIGILANCIA-D321] ADR-060 8e.4d: Falco y las reglas de aRGus, desde el repositorio
 # apt firmado de Falco (download.falco.org) y en la versión fija de provisioning/falco/VERSION.
 # Se ejecuta EN la VM etcd y en el defender, como root: aprovisionador "falco" del Vagrantfile (run: always).
+# Uso: falco_instalar.sh ORIGEN [NOTA]
+#   ORIGEN  de dónde sale el .deb ([CACHE-DESCARGAS-D341] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, ao_deb_obtener de
+#           lib_apt_oficial.sh): descarga en el defender (lo baja una vez por corrida a la caché dist/vendor/, que el
+#           EMECAS vacía al empezar); en los nodos, cache con argus_lab_cache_descargas encendido (all.yml; sin el .deb
+#           en la caché, FALLA) y directo apagado (cada nodo lo baja del repositorio de Falco).
+#   NOTA    línea para el log: el valor aplicado de argus_lab_cache_descargas y de dónde sale (la pone el Vagrantfile).
 # Lee de provisioning/falco/ (nada en el código):
 #   VERSION            versión exacta del paquete falco
+#   SHA256             sha256 del .deb de esa versión: no se instala otro, venga de donde venga
 #   CLAVE              huella de la clave de firma de Falco (lib_apt_oficial.sh)
 #   argus_lab.yaml     reglas de aRGus           -> /etc/falco/rules.d/argus_lab.yaml
 #   argus_salida.yaml  motor, salida y reglas activas -> /etc/falco/config.d/argus_salida.yaml
 # Driver modern_ebpf (medido DAY321 en las dos VMs: BTF presente) y SIN falcoctl-artifact-follow: las reglas solo cambian
 # con un despliegue (el paquete lo enmascara con FALCOCTL_ENABLED=no; aquí se comprueba). Servicio: falco-modern-bpf.
-# Pasos: 1 instala (o actualiza/baja) a VERSION y hold, solo si hace falta; 2 pone los dos ficheros si cambian (con copia
+# Pasos: 1 consigue el .deb de VERSION comprobado con SHA256 (en el defender, siempre: la caché sirve a los nodos y a la
+# VM hardened; en los nodos, solo si hay que instalar) y lo instala con hold, solo si hace falta; 2 pone los dos ficheros si cambian (con copia
 # de lo anterior) y valida con falco --dry-run: tiene que cargar argus_lab.yaml UNA vez y quedar activas exactamente sus
 # reglas (las "- rule:" del fichero); si no, se restaura lo anterior y rc 1 (todo o nada); 3 /var/log/falco, el fichero
 # de eventos (lo lee el agente de Wazuh: sin él, el agente da ERROR 1103 hasta el primer evento) y su logrotate;
@@ -27,7 +35,14 @@ log() { echo "[VIGILANCIA-FALCO] $*"; }
 fallo() { echo "[VIGILANCIA-FALCO] FALLA: $*"; exit 1; }
 
 [ "$(id -u)" = 0 ] || fallo "hay que ejecutarlo como root"
-for f in VERSION CLAVE argus_lab.yaml argus_salida.yaml; do [ -r "$SRC/$f" ] || fallo "no leo $SRC/$f"; done
+ORIGEN=${1:-}
+NOTA=${2:-}
+case "$ORIGEN" in
+  descarga|cache|directo) ;;
+  *) fallo "origen del .deb '$ORIGEN' (descarga en el defender; cache o directo en los nodos, según argus_lab_cache_descargas)" ;;
+esac
+CACHE=${VIGILANCIA_FALCO_CACHE:-/vagrant/dist/vendor}
+for f in VERSION SHA256 CLAVE argus_lab.yaml argus_salida.yaml; do [ -r "$SRC/$f" ] || fallo "no leo $SRC/$f"; done
 V=$(tr -d '[:space:]' < "$SRC/VERSION")
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fallo "$SRC/VERSION mal formado ('$V'; formato X.Y.Z)"
 N_REGLAS=$(grep -c '^- rule:' "$SRC/argus_lab.yaml")
@@ -37,20 +52,34 @@ N_REGLAS=$(grep -c '^- rule:' "$SRC/argus_lab.yaml")
 CAMBIOS=0
 
 # 1 paquete
+log "origen del .deb: $ORIGEN; caché $CACHE"
+[ -z "$NOTA" ] || log "$NOTA"
+# Solo si hay que bajar el .deb: el repositorio de Falco con su clave comprobada y los índices al día.
+preparar_repo() {
+  repo_oficial falcosecurity https://falco.org/repo/falcosecurity-packages.asc "$SRC/CLAVE" \
+    https://download.falco.org/packages/deb "stable main" || { log "FALLA: repositorio de Falco"; return 1; }
+  actualizar_indices || { log "FALLA: apt-get update"; return 1; }
+}
 TENGO=$(dpkg-query -W -f='${Version}' falco 2>/dev/null || true)
 FIJADO=$(apt-mark showhold falco 2>/dev/null)
 if [ "$TENGO" = "$V" ] && [ "$FIJADO" = falco ]; then
-  log "falco $V ya instalado y fijado"
+  INSTALAR=0; log "falco $V ya instalado y fijado"
 else
-  log "estado: instalado '${TENGO:-ninguno}', hold '${FIJADO:-no}'; se instala falco $V"
-  repo_oficial falcosecurity https://falco.org/repo/falcosecurity-packages.asc "$SRC/CLAVE" \
-    https://download.falco.org/packages/deb "stable main" || fallo "repositorio de Falco"
-  actualizar_indices || fallo "apt-get update"
+  INSTALAR=1; log "estado: instalado '${TENGO:-ninguno}', hold '${FIJADO:-no}'; se instala falco $V"
+fi
+AO_DEB_TMP=""
+if [ "$ORIGEN" = descarga ] || [ "$INSTALAR" = 1 ]; then
+  ao_deb_obtener "$ORIGEN" falco "$V" "$SRC/SHA256" "$CACHE" preparar_repo \
+    || { [ -z "$AO_DEB_TMP" ] || rm -rf "$AO_DEB_TMP"; fallo "sin .deb de falco $V comprobado con $SRC/SHA256 (origen $ORIGEN)"; }
+fi
+if [ "$INSTALAR" = 1 ]; then
   # Sin diálogos: driver modern_ebpf y sin seguimiento automático de reglas (postinst del paquete 0.43.1).
   FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOICE=modern_ebpf FALCOCTL_ENABLED=no \
-    instalar_fijado falco "$V" || fallo "instalación de falco $V"
+    ao_instalar_deb_fijado falco "$V" "$AO_DEB" \
+    || { [ -z "$AO_DEB_TMP" ] || rm -rf "$AO_DEB_TMP"; fallo "instalación de falco $V desde $AO_DEB"; }
   CAMBIOS=$((CAMBIOS + 1))
 fi
+[ -z "$AO_DEB_TMP" ] || rm -rf "$AO_DEB_TMP"
 [ "$(systemctl is-enabled falcoctl-artifact-follow.service 2>/dev/null)" = masked ] \
   || fallo "falcoctl-artifact-follow no está enmascarado: las reglas se actualizarían solas desde Internet"
 

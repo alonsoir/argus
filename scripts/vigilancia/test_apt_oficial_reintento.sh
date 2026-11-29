@@ -86,7 +86,8 @@ estaticos() {
     acepta "$f llama una vez a actualizar_indices" test "$c" = 1
   done
   c=$(grep -c '^[[:space:]]*actualizar_indices || ' "$raiz/Vagrantfile")
-  acepta "el Vagrantfile llama dos veces a actualizar_indices (dist/vendor de Falco y wazuh-manager)" test "$c" = 2
+  # [CACHE-DESCARGAS-D341] el bloque de dist/vendor de Falco salió del Vagrantfile: lo hace falco_instalar.sh descarga
+  acepta "el Vagrantfile llama una vez a actualizar_indices (wazuh-manager)" test "$c" = 1
   c=$(grep -c -A2 'ao_version_visible "\$paquete" "\$version"' "$raiz/scripts/vigilancia/lib_apt_oficial.sh")
   acepta "instalar_fijado comprueba la versión antes de instalar" test "$c" -ge 1
 }
