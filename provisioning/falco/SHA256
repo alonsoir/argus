@@ -1,0 +1,9 @@
+# provisioning/falco/SHA256 — [CACHE-DESCARGAS-D341] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001: sha256 del .deb de Falco de
+# provisioning/falco/VERSION. Es la autoridad: scripts/vigilancia/falco_instalar.sh no instala un .deb cuyo sha256 no
+# sea este, venga de la caché (dist/vendor/) o del repositorio de Falco. Formato: una línea por fichero,
+# "<64 hexadecimales en minúscula>  <nombre del .deb>"; las que empiezan por # son comentarios.
+# Origen: el campo SHA256 del índice Packages de download.falco.org (stable main amd64), firmado con la clave de
+# provisioning/falco/CLAVE; Falco no publica el hash por otro canal. Medido DAY341 (Filename stable/falco-0.43.1-x86_64.deb):
+# el índice, el .deb de dist/vendor/ y su CHECKSUMS de entonces dan el mismo valor.
+# Al subir VERSION: el SHA256 de la versión nueva, de apt-cache show falco=<V> en una VM con el repositorio de Falco.
+7b89e29493d95da681247a66e7d4e428a26a155e81bd4bf21bfe35323ea6e3cb  falco_0.43.1_amd64.deb

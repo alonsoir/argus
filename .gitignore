@@ -191,7 +191,6 @@ firewall-acl-agent/fuzz/fuzz_validate_filepath
 dist/*
 !dist/vendor/
 dist/vendor/*
-!dist/vendor/CHECKSUMS
 *.deb
 */build-prod/
 firewall-acl-agent/fuzz/corpus/

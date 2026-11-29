@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# scripts/vigilancia/test_apt_deb_fijado.sh — [CACHE-DESCARGAS-D341] tests de ao_sha256_esperado, ao_deb_comprobado,
+# ao_deb_obtener (descarga, cache, directo) y ao_instalar_deb_fijado (lib_apt_oficial.sh), y de quién los usa (Mac, sin
+# VMs ni red; bash 3.2). apt-get, apt-cache, apt-mark, dpkg-deb y dpkg-query son de juguete, en un PATH propio; el .deb
+# de juguete es texto ("Package:", "Version:" y una carga) y su sha256 es real. Cada caso de rechazo se vuelve a correr
+# contra funciones que lo aceptan todo, y tiene que fallar ahí.
+set -u
+LC_ALL=C; export LC_ALL
+aqui=$(cd "$(dirname "$0")" && pwd)
+raiz=$aqui/../..
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin"
+export AO_TEST_DIR="$tmp/estado"
+
+# apt-get download PAQ=VER escribe <PAQ>_<VER>_amd64.deb en el directorio actual con el contenido de AO_TEST_CARGA;
+# apt-get install ... RUTA lo "instala": deja en el estado la versión que diga AO_TEST_INSTALA (o la del .deb).
+cat > "$tmp/bin/apt-get" <<'APTGET'
+#!/usr/bin/env bash
+d=$AO_TEST_DIR
+echo "$*" >> "$d/args"
+case "$1" in
+  download)
+    p=${2%%=*}; v=${2#*=}
+    echo x >> "$d/descargas"
+    printf 'Package: %s\nVersion: %s\n%s\n' "$p" "$v" "${AO_TEST_CARGA:-carga-buena}" > "${p}_${v}_amd64.deb"
+    exit 0 ;;
+  install)
+    eval "deb=\${$#}"
+    [ "${AO_TEST_INSTALL_RC:-0}" = 0 ] || exit 100
+    echo "${AO_TEST_INSTALA:-$(sed -n 's/^Version: //p' "$deb")}" > "$d/instalado"
+    exit 0 ;;
+esac
+exit 0
+APTGET
+cat > "$tmp/bin/apt-cache" <<'APTCACHE'
+#!/usr/bin/env bash
+[ "$1" = madison ] && [ "$2" = falco ] || exit 0
+printf '     falco |     0.45.2 | https://download.falco.org/packages/deb stable/main amd64 Packages\n'
+printf '     falco |     0.43.1 | https://download.falco.org/packages/deb stable/main amd64 Packages\n'
+APTCACHE
+cat > "$tmp/bin/apt-mark" <<'APTMARK'
+#!/usr/bin/env bash
+echo "$*" >> "$AO_TEST_DIR/marcas"
+APTMARK
+cat > "$tmp/bin/dpkg-deb" <<'DPKGDEB'
+#!/usr/bin/env bash
+[ "$1" = -f ] || exit 2
+sed -n "s/^$3: //p" "$2"
+DPKGDEB
+cat > "$tmp/bin/dpkg-query" <<'DPKGQUERY'
+#!/usr/bin/env bash
+cat "$AO_TEST_DIR/instalado" 2>/dev/null
+DPKGQUERY
+if ! command -v sha256sum > /dev/null; then
+  printf '#!/usr/bin/env bash\nexec shasum -a 256 "$@"\n' > "$tmp/bin/sha256sum"
+fi
+chmod +x "$tmp/bin/"*
+PATH="$tmp/bin:$PATH"; export PATH
+. "$aqui/lib_apt_oficial.sh"
+
+# El sha256 del .deb de juguete "bueno", calculado aquí; y un SHA256 de prueba con él.
+mkdir -p "$tmp/x"; (cd "$tmp/x" && apt-get download falco=0.43.1 > /dev/null 2>&1)
+BUENO=$(sha256sum "$tmp/x/falco_0.43.1_amd64.deb" | awk '{print $1}')
+rm -rf "$tmp/x"
+FSHA="$tmp/SHA256"
+printf '# comentario\n%s  falco_0.43.1_amd64.deb\n%s  zeek_9.0.1-0_amd64.deb\n' "$BUENO" "$BUENO" > "$FSHA"
+
+casos=0; fallos=0; rechazos=0; rechazos_vistos=0
+acepta() { local n=$1; shift; casos=$((casos + 1)); if "$@" >/dev/null 2>&1; then echo "✅ $n"; else echo "❌ $n"; fallos=$((fallos + 1)); fi; }
+rechaza() { local n=$1; shift; casos=$((casos + 1)); rechazos=$((rechazos + 1)); if "$@" >/dev/null 2>&1; then echo "❌ $n"; fallos=$((fallos + 1)); rechazos_vistos=$((rechazos_vistos + 1)); else echo "✅ $n"; fi; }
+
+limpio() { rm -rf "$AO_TEST_DIR" "$tmp/cache"; mkdir -p "$AO_TEST_DIR" "$tmp/cache"; AO_DEB=""; AO_DEB_TMP=""; }
+cuenta() { if [ -f "$AO_TEST_DIR/$1" ]; then grep -c . "$AO_TEST_DIR/$1"; else echo 0; fi; }
+preparar_ok() { echo x >> "$AO_TEST_DIR/preparar"; }
+preparar_falla() { echo x >> "$AO_TEST_DIR/preparar"; return 1; }
+en_cache() { printf 'Package: falco\nVersion: 0.43.1\n%s\n' "$1" > "$tmp/cache/falco_0.43.1_amd64.deb"; }
+obtener() { ao_deb_obtener "$1" falco "${2:-0.43.1}" "$FSHA" "$tmp/cache" "${3:-preparar_ok}" > "$tmp/salida" 2>&1; }
+sha_de() { printf '%b' "$1" > "$tmp/sha_caso"; ao_sha256_esperado "$tmp/sha_caso" falco_0.43.1_amd64.deb; }
+
+# Los casos que acaban bien comprueban también lo que pasó (descargas, repositorio, dónde queda el .deb).
+sha_del_repo() {
+  local v; v=$(tr -d '[:space:]' < "$raiz/provisioning/falco/VERSION")
+  [ "$(ao_sha256_esperado "$raiz/provisioning/falco/SHA256" "falco_${v}_amd64.deb")" = \
+    7b89e29493d95da681247a66e7d4e428a26a155e81bd4bf21bfe35323ea6e3cb ]
+}
+descarga_vacia() { limpio; obtener descarga && [ "$(cuenta descargas)" = 1 ] && [ "$(cuenta preparar)" = 1 ] \
+  && [ "$AO_DEB" = "$tmp/cache/falco_0.43.1_amd64.deb" ] && [ "$(sha256sum "$AO_DEB" | awk '{print $1}')" = "$BUENO" ]; }
+descarga_ya_esta() { limpio; en_cache carga-buena; obtener descarga && [ "$(cuenta descargas)" = 0 ] \
+  && [ "$(cuenta preparar)" = 0 ] && [ "$AO_DEB" = "$tmp/cache/falco_0.43.1_amd64.deb" ]; }
+descarga_mala_en_cache() { limpio; en_cache carga-mala; obtener descarga && [ "$(cuenta descargas)" = 1 ] \
+  && [ "$(sha256sum "$AO_DEB" | awk '{print $1}')" = "$BUENO" ]; }
+descarga_otra_version() { limpio; echo v > "$tmp/cache/falco_0.42.0_amd64.deb"; echo z > "$tmp/cache/zeek_9.0.1-0_amd64.deb"
+  obtener descarga && [ ! -e "$tmp/cache/falco_0.42.0_amd64.deb" ] && [ -e "$tmp/cache/zeek_9.0.1-0_amd64.deb" ]; }
+cache_buena() { limpio; en_cache carga-buena; obtener cache && [ "$(cuenta descargas)" = 0 ] && [ "$(cuenta preparar)" = 0 ] \
+  && [ "$AO_DEB" = "$tmp/cache/falco_0.43.1_amd64.deb" ]; }
+directo_bien() { limpio; obtener directo && [ "$(cuenta descargas)" = 1 ] && [ -n "$AO_DEB_TMP" ] \
+  && [ "$AO_DEB" = "$AO_DEB_TMP/falco_0.43.1_amd64.deb" ] && [ -z "$(ls -A "$tmp/cache")" ]; }
+cache_vacia_ni_baja() { limpio; obtener cache; [ "$(cuenta descargas)" = 0 ] && [ "$(cuenta preparar)" = 0 ] \
+  && grep -q 'lo baja el defender' "$tmp/salida"; }
+descarga_mala_la_borra() { limpio; AO_TEST_CARGA=carga-mala obtener descarga; [ ! -e "$tmp/cache/falco_0.43.1_amd64.deb" ] \
+  && grep -q 'el repo exige' "$tmp/salida"; }
+instalar_bien() { limpio; en_cache carga-buena
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > "$tmp/salida" 2>&1 \
+    && grep -q -- "install -y --allow-downgrades $tmp/cache/falco_0.43.1_amd64.deb" "$AO_TEST_DIR/args" \
+    && ! grep -q 'falco=' "$AO_TEST_DIR/args" && grep -qx 'hold falco' "$AO_TEST_DIR/marcas"; }
+
+# Rechazos: solo el código de salida (lo que pasó se comprueba arriba).
+r_cache_vacia() { limpio; obtener cache; }
+r_cache_mala() { limpio; en_cache carga-mala; obtener cache; }
+r_descarga_mala() { limpio; AO_TEST_CARGA=carga-mala obtener descarga; }
+r_directo_malo() { limpio; AO_TEST_CARGA=carga-mala obtener directo; }
+r_preparar_falla() { limpio; obtener descarga 0.43.1 preparar_falla; }
+r_no_visible() { limpio; printf '%s  falco_0.44.0_amd64.deb\n' "$BUENO" >> "$FSHA"; obtener descarga 0.44.0; }
+r_origen() { limpio; obtener bajar; }
+r_instalar_otra_version() { limpio; printf 'Package: falco\nVersion: 0.42.0\ncarga-buena\n' > "$tmp/cache/f.deb"
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/f.deb"; }
+r_instalar_relativa() { limpio; en_cache carga-buena; (cd "$tmp" && ao_instalar_deb_fijado falco 0.43.1 cache/falco_0.43.1_amd64.deb); }
+r_instalar_queda_otra() { limpio; en_cache carga-buena; AO_TEST_INSTALA=0.45.2 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
+r_instalar_apt_falla() { limpio; en_cache carga-buena; AO_TEST_INSTALL_RC=100 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
+
+H=7b89e29493d95da681247a66e7d4e428a26a155e81bd4bf21bfe35323ea6e3cb
+los_casos() {
+  acepta "provisioning/falco/SHA256: falco de VERSION, 7b89e294…" sha_del_repo
+  acepta "SHA256 con comentarios y otros ficheros" sha_de "# x\n$H  falco_0.43.1_amd64.deb\n$H  otro.deb\n"
+  rechaza "SHA256 sin línea para el .deb" sha_de "$H  falco_0.43.0_amd64.deb\n"
+  rechaza "SHA256 con dos líneas para el .deb" sha_de "$H  falco_0.43.1_amd64.deb\n$H  falco_0.43.1_amd64.deb\n"
+  rechaza "SHA256 en mayúsculas" sha_de "$(echo "$H" | tr a-f A-F)  falco_0.43.1_amd64.deb\n"
+  rechaza "SHA256 de 63 hexadecimales" sha_de "${H%?}  falco_0.43.1_amd64.deb\n"
+  rechaza "SHA256 ausente" ao_sha256_esperado "$tmp/no-existe" falco_0.43.1_amd64.deb
+  acepta "descarga, caché vacía: baja una vez, a la caché, con el hash del repo" descarga_vacia
+  acepta "descarga, ya en la caché con su hash: no baja ni pone el repositorio" descarga_ya_esta
+  acepta "descarga, en la caché con otro hash: lo borra y lo baja" descarga_mala_en_cache
+  acepta "descarga borra el .deb de otra versión y deja los de otros paquetes" descarga_otra_version
+  acepta "cache con el .deb bueno: no baja ni pone el repositorio" cache_buena
+  acepta "directo: baja a un temporal y no toca la caché" directo_bien
+  rechaza "cache, caché vacía: falla" r_cache_vacia
+  acepta "cache, caché vacía: ni baja ni pone el repositorio, y dice quién lo baja" cache_vacia_ni_baja
+  rechaza "cache con otro hash: falla" r_cache_mala
+  rechaza "descarga, el mantenedor da otros bytes: falla" r_descarga_mala
+  acepta "descarga con otros bytes: los borra de la caché y lo dice" descarga_mala_la_borra
+  rechaza "directo, otros bytes: falla" r_directo_malo
+  rechaza "descarga sin repositorio (PREPARAR falla): falla" r_preparar_falla
+  rechaza "versión que no está en los índices: falla" r_no_visible
+  rechaza "origen desconocido: falla" r_origen
+  acepta "instalar: desde la ruta del .deb (no paquete=versión) y con hold" instalar_bien
+  rechaza "instalar un .deb de otra versión: falla" r_instalar_otra_version
+  rechaza "instalar con ruta relativa: falla" r_instalar_relativa
+  rechaza "instalar y queda otra versión: falla" r_instalar_queda_otra
+  rechaza "instalar con apt-get install fallando: falla" r_instalar_apt_falla
+}
+
+# Quién lo usa: falco_instalar.sh instala desde el .deb comprobado, el Vagrantfile le da su origen y nadie usa ya
+# dist/vendor/CHECKSUMS.
+estaticos() {
+  local c v
+  c=$(grep -c '^[[:space:]]*ao_deb_obtener "\$ORIGEN" falco "\$V" "\$SRC/SHA256"' "$raiz/scripts/vigilancia/falco_instalar.sh")
+  acepta "falco_instalar.sh consigue el .deb con ao_deb_obtener y provisioning/falco/SHA256" test "$c" = 1
+  c=$(grep -c 'ao_instalar_deb_fijado falco' "$raiz/scripts/vigilancia/falco_instalar.sh")
+  acepta "falco_instalar.sh instala con ao_instalar_deb_fijado" test "$c" = 1
+  c=$(grep -c 'instalar_fijado falco' "$raiz/scripts/vigilancia/falco_instalar.sh")
+  acepta "falco_instalar.sh ya no instala con instalar_fijado (del repositorio)" test "$c" = 0
+  c=$(grep -c 'name: "falco", run: "always", args: \["descarga", ARGUS_LAB_CACHE_NOTA\]' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: el defender descarga" test "$c" = 1
+  c=$(grep -c 'args: \[(ARGUS_LAB_CACHE_DESCARGAS ? "cache" : "directo"), ARGUS_LAB_CACHE_NOTA\]' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: los nodos, cache o directo según argus_lab_cache_descargas" test "$c" = 1
+  c=$(grep -c "falco_instalar.sh \"\\\$@\"'" "$raiz/Vagrantfile")
+  acepta "el Vagrantfile pasa los argumentos a falco_instalar.sh en los dos aprovisionadores" test "$c" = 2
+  for f in Vagrantfile Makefile .gitignore; do
+    c=$(grep -c 'CHECKSUMS' "$raiz/$f")
+    acepta "$f sin dist/vendor/CHECKSUMS" test "$c" = 0
+  done
+  c=$(grep -c "provisioning/falco/SHA256 | awk" "$raiz/Makefile")
+  acepta "vendor-download compara con provisioning/falco/SHA256" test "$c" = 1
+  c=$(grep -A3 'EMECAS_PASO) vagrant-destroy --' "$raiz/Makefile" | grep -c 'EMECAS_PASO) cache-descargas-vaciar --')
+  acepta "el EMECAS vacía la caché justo tras vagrant-destroy" test "$c" = 1
+  v=$(tr -d '[:space:]' < "$raiz/provisioning/falco/VERSION")
+  c=$(grep -c "  falco_${v}_amd64.deb\$" "$raiz/provisioning/falco/SHA256")
+  acepta "provisioning/falco/SHA256 tiene la línea de la versión de VERSION" test "$c" = 1
+}
+
+los_casos
+estaticos
+echo "$((casos - fallos))/$casos casos"
+total=$fallos
+esperados=$rechazos
+
+# Contra funciones que lo aceptan todo: los rechazos tienen que dejar de serlo.
+ao_sha256_esperado() { echo "$H"; }
+ao_deb_comprobado() { return 0; }
+ao_deb_obtener() { AO_DEB=$5/x.deb; return 0; }
+ao_instalar_deb_fijado() { return 0; }
+casos=0; fallos=0; rechazos=0; rechazos_vistos=0
+los_casos > /dev/null
+if [ "$rechazos_vistos" = "$esperados" ]; then
+  echo "✅ contra funciones que lo aceptan todo fallan los $esperados casos de rechazo"
+else
+  echo "❌ contra funciones que lo aceptan todo fallan $rechazos_vistos de los $esperados casos de rechazo"; total=$((total + 1))
+fi
+[ "$total" = 0 ] && echo "✅ test-apt-deb-fijado" || { echo "❌ test-apt-deb-fijado: $total fallos"; exit 1; }
