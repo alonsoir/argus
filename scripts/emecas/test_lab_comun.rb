@@ -5,6 +5,9 @@ require "tmpdir"
 require_relative "lab_comun"
 
 AHORA = Time.utc(2026, 11, 17, 6, 0, 0)
+# [CACHE-DESCARGAS-D341] los dos campos de la caché de descargas, válidos: los casos de fecha y límite los llevan para
+# que sus avisos no se cuenten.
+CACHE_OK = "argus_lab_cache_descargas: false\nargus_lab_cache_descargas_descripcion: \"una línea\"\n"
 $fallos = 0
 $casos = 0
 
@@ -20,8 +23,8 @@ def caso(nombre, contenido)
   end
 end
 
-caso("fecha y límite válidos", "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 30\n") do |f, l, e, a, ap|
-  f == "20261115T000000Z" && l == 30 && e.empty? && a.empty? && ap.size == 2
+caso("fecha y límite válidos", "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 30\n" + CACHE_OK) do |f, l, e, a, ap|
+  f == "20261115T000000Z" && l == 30 && e.empty? && a.empty? && ap.size == 4
 end
 caso("fecha ausente -> error de fabricante", "argus_lab_llamada_vm_limite_s: 30\n") do |f, _l, e, _a, _ap|
   f.nil? && e.size == 1 && e[0].include?("falta") && e[0].include?("ERROR DE FABRICANTE")
@@ -42,18 +45,70 @@ end
 caso("fecha futura", "argus_debian_snapshot: \"20261118T000000Z\"\n") do |f, _l, e, _a, _ap|
   f.nil? && e.size == 1 && e[0].include?("fuera de límites")
 end
-caso("límite ausente -> 60 con aviso", "argus_debian_snapshot: \"20261115T000000Z\"\n") do |f, l, e, a, ap|
+caso("límite ausente -> 60 con aviso", "argus_debian_snapshot: \"20261115T000000Z\"\n" + CACHE_OK) do |f, l, e, a, ap|
   f && l == 60 && e.empty? && a.size == 1 && a[0].include?("falta") && ap.any? { |x| x.include?("defecto del código") }
 end
-caso("límite fuera de rango -> 60 con aviso", "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 5\n") do |_f, l, e, a, _ap|
+caso("límite fuera de rango -> 60 con aviso", "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 5\n" + CACHE_OK) do |_f, l, e, a, _ap|
   l == 60 && e.empty? && a.size == 1 && a[0].include?("mal")
 end
-caso("límite de tipo erróneo -> 60 con aviso", "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: \"30\"\n") do |_f, l, _e, a, _ap|
+caso("límite de tipo erróneo -> 60 con aviso", "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: \"30\"\n" + CACHE_OK) do |_f, l, _e, a, _ap|
   l == 60 && a.size == 1
 end
 caso("fichero que no es un mapa", "- uno\n- dos\n") do |f, _l, e, _a, _ap|
   f.nil? && e.size == 1 && e[0].include?("falta")
 end
+
+# [CACHE-DESCARGAS-D341] argus_lab_cache_descargas y su descripción
+BASE = "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 30\n"
+DESC = "argus_lab_cache_descargas_descripcion: \"una línea\"\n"
+caso("caché true", BASE + "argus_lab_cache_descargas: true\n" + DESC) do |_f, _l, e, a, ap, c, d|
+  c == true && d == "una línea" && e.empty? && a.empty? && ap.include?("argus_lab_cache_descargas=true (de #{ap[0][/\(de (.*)\)/, 1]})")
+end
+caso("caché false", BASE + "argus_lab_cache_descargas: false\n" + DESC) do |_f, _l, e, a, _ap, c, _d|
+  c == false && e.empty? && a.empty?
+end
+# El defecto es true (DAY341): los casos mal formados dicen «false» de otra manera, para que caer en el defecto se vea.
+caso("caché ausente -> true con aviso", BASE + DESC) do |_f, _l, e, a, ap, c, _d|
+  c == true && e.empty? && a.size == 1 && a[0].include?("argus_lab_cache_descargas: falta") &&
+    ap.any? { |x| x.start_with?("argus_lab_cache_descargas=true (defecto del código") }
+end
+caso("caché entre comillas (\"false\") -> true con aviso", BASE + "argus_lab_cache_descargas: \"false\"\n" + DESC) do |_f, _l, e, a, _ap, c, _d|
+  c == true && e.empty? && a.size == 1 && a[0].include?("mal")
+end
+caso("caché 0 -> true con aviso", BASE + "argus_lab_cache_descargas: 0\n" + DESC) do |_f, _l, _e, a, _ap, c, _d|
+  c == true && a.size == 1 && a[0].include?("mal")
+end
+# Medido DAY341: Psych (YAML 1.1) lee yes como el booleano true, no como texto.
+caso("caché yes (booleano en el YAML de Ruby) -> true", BASE + "argus_lab_cache_descargas: yes\n" + DESC) do |_f, _l, _e, a, _ap, c, _d|
+  c == true && a.empty?
+end
+caso("caché \"no\" entre comillas -> true con aviso", BASE + "argus_lab_cache_descargas: \"no\"\n" + DESC) do |_f, _l, _e, a, _ap, c, _d|
+  c == true && a.size == 1 && a[0].include?("mal")
+end
+caso("descripción ausente -> la del código con aviso", BASE + "argus_lab_cache_descargas: false\n") do |_f, _l, e, a, _ap, c, d|
+  c == false && d == ArgusLabComun::DESCRIPCION_DEFECTO && e.empty? && a.size == 1 && a[0].include?("descripcion: falta")
+end
+caso("descripción vacía -> la del código con aviso", BASE + "argus_lab_cache_descargas: true\nargus_lab_cache_descargas_descripcion: \"  \"\n") do |_f, _l, _e, a, _ap, _c, d|
+  d == ArgusLabComun::DESCRIPCION_DEFECTO && a.size == 1 && a[0].include?("mal")
+end
+caso("descripción de 501 caracteres -> la del código con aviso",
+     BASE + "argus_lab_cache_descargas: true\nargus_lab_cache_descargas_descripcion: \"#{'x' * 501}\"\n") do |_f, _l, _e, a, _ap, _c, d|
+  d == ArgusLabComun::DESCRIPCION_DEFECTO && a.size == 1
+end
+caso("descripción de dos líneas -> la del código con aviso",
+     BASE + "argus_lab_cache_descargas: true\nargus_lab_cache_descargas_descripcion: \"uno\\ndos\"\n") do |_f, _l, _e, a, _ap, _c, d|
+  d == ArgusLabComun::DESCRIPCION_DEFECTO && a.size == 1
+end
+caso("descripción numérica -> la del código con aviso", BASE + "argus_lab_cache_descargas: true\nargus_lab_cache_descargas_descripcion: 5\n") do |_f, _l, _e, a, _ap, _c, d|
+  d == ArgusLabComun::DESCRIPCION_DEFECTO && a.size == 1
+end
+
+# El all.yml del repo: sin avisos ni errores, y su descripción es la del código.
+r = ArgusLabComun.cargar(File.expand_path(File.join(__dir__, "..", "..", "ansible", "inventory", "group_vars", "all.yml")), AHORA)
+ok = r[2].empty? && r[3].empty? && r[6] == ArgusLabComun::DESCRIPCION_DEFECTO && r[5] == ArgusLabComun::CACHE_DEFECTO
+$casos += 1
+$fallos += 1 unless ok
+puts "#{ok ? '✅' : '❌'} all.yml del repo: sin avisos, con la descripción y el valor que trae el código"
 
 puts "#{$casos - $fallos}/#{$casos} casos"
 exit($fallos.zero? ? 0 : 1)
