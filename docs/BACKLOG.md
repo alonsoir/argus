@@ -10576,7 +10576,8 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 — ABIERTA (nueva DAY336)**: A8 de `test_protegidos_antispoof_root`
   (línea 158, modo descarta). Primero partir el CHECK en dos para saber qué condición falla; hipótesis sin medir: los
   300 ms de `usleep` o el `DROP` de raw aún no aplicado.
-- **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 — ABIERTA (nueva DAY336)**: bajar cada artefacto una vez y copiarlo a las VMs
+- **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 — ABIERTA (nueva DAY336; Falco hecho DAY341, #207, encendida por decisión de
+  Alonso DAY341; ver DAY341)**: bajar cada artefacto una vez y copiarlo a las VMs
   que lo usan (Falco en 4, wazuh-agent en varias, etcd en 3). Opcional, apagada por defecto, encendida desde el JSON del
   lab. La autoridad es el hash del repo (`provisioning/<producto>/`), comprobado en cada VM; la caché solo transporta.
   Los de apt, con `apt-get download` en la primera VM y `apt-get install ./<deb>` en las demás. Partir de
@@ -10949,3 +10950,81 @@ una rama de archivo; EMECAS+++ verde desde cero.
   repite el EMECAS entero: el método exige un verde de punta a punta sobre la rama.
 - **`git pull` enseña el stat del fast-forward**: no confundirlo con la salida (vacía) del `git diff --stat` que va
   detrás.
+
+## DAY341 — caché de descargas por corrida: Falco, una sola descarga y el hash en el repo [CACHE-DESCARGAS-D341]
+
+### Hecho DAY341
+- **#207, `fix/d341-cache-falco`** (`7b897900`, `e286c7e7`; merge `d3f2847d`), primer producto de
+  DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 (decisiones de Alonso DAY336 y DAY341):
+  - `provisioning/falco/SHA256`: el sha256 de `falco_0.43.1_amd64.deb`, `7b89e294…6e3cb`, del índice `Packages` firmado
+    de download.falco.org (clave de `provisioning/falco/CLAVE`). Falco no lo publica por otro canal; la firma del índice
+    basta (decisión de Alonso DAY341).
+  - `lib_apt_oficial.sh`, funciones genéricas para los demás productos: `ao_sha256_esperado`, `ao_deb_comprobado`,
+    `ao_descargar_fijado`, `ao_deb_obtener` (orígenes `descarga`, `cache` y `directo`) y `ao_instalar_deb_fijado`
+    (instala desde la ruta del .deb, comprueba antes con `dpkg-deb -f` que es el paquete y la versión, y lo deja en
+    hold).
+  - `falco_instalar.sh ORIGEN [NOTA]`: el defender (`descarga`, la VM de desarrollo, decisión de Alonso DAY341) deja el
+    .deb en `dist/vendor/`, y lo reutiliza si ya está con el hash del repo; los nodos, `cache` con la caché encendida
+    (sin el .deb, FALLAN: no descargan; decisión de Alonso DAY341, opción a) o `directo` apagada. En todos los casos se
+    comprueba el hash antes de instalar.
+  - `all.yml`: `argus_lab_cache_descargas: true` y, al lado, `argus_lab_cache_descargas_descripcion`, que dice qué hace
+    encendido y apagado (lo pidió Alonso); los valida `lab_comun.rb`. Falta o mal: `true` y la descripción del código,
+    con aviso. El defecto del código es el valor del fichero (regla DAY308; decisión de Alonso DAY341, que sustituye el
+    «apagada por defecto» de DAY336). El valor aplicado, de dónde sale y la descripción van al log de cada aprovisionador
+    `falco` y al paso nuevo del EMECAS.
+  - Makefile: `cache-descargas-vaciar`, paso nuevo del EMECAS justo tras `vagrant-destroy` (vacía `dist/vendor/` y dice
+    cada fichero que borra: cada corrida baja Falco una vez de su mantenedor); `vendor-download` compara con
+    `provisioning/falco/SHA256`; `test-apt-deb-fijado`, paso nuevo del EMECAS tras `test-apt-oficial-reintento`.
+  - Fuera: el bloque de `dist/vendor/` del `Vagrantfile` (bajaba el .deb una segunda vez en el defender y regeneraba
+    `CHECKSUMS` con el `sha256sum` de lo bajado: un hash circular) y `dist/vendor/CHECKSUMS`. Su borrado entró en
+    `7b897900`, el commit del `all.yml`, porque el `git rm` se hizo antes del primer commit; no se reescribe.
+- **Tests**: `test-apt-deb-fijado` 39/39 en el Mac (bash 3.2); sus 16 rechazos fallan contra funciones que lo aceptan
+  todo; contra main, 23 fallos (todos los casos que acaban bien y los estáticos). `test_lab_comun.rb` 24/24; contra un
+  validador que lo acepta todo fallan exactamente los 7 rechazos nuevos. `falco_instalar.sh` entero, en la copia de
+  Claude con apt, dpkg, systemctl y falco de juguete: sin origen, con la caché vacía y con otro hash, falla; con el .deb
+  bueno, instala desde su ruta y con hold; la segunda pasada, 0 `apt-get install`.
+- **EMECAS+++ production desde cero sobre `e286c7e7`: VERDE en 4h33m35s** (`emecas_20261129_090438.log`, hito 28/28).
+  `cache-descargas-vaciar` borró `dist/vendor/falco_0.43.1_amd64.deb` (línea 28); `origen del .deb`: `descarga` en el
+  defender y `cache` en control-1/2/3; **una sola descarga**, la del defender (línea 9366); los tres control, «de la
+  caché (no se baja)» (12962, 13089, 13217). `git diff --stat e286c7e7 main` tras el merge, vacío.
+- Rama `fix/d341-cache-falco` borrada en local y en GitHub (`git merge-base --is-ancestor e286c7e7 main` antes).
+- Archivo: `archivo/parcheadores-d341` (`fdd740b3`, `d341_cache_falco.py`). El mensaje de su commit dice «#PR» en vez de
+  «#207»; no se reescribe.
+
+### Medido DAY341
+- **El .deb de Falco 0.43.1 no declara dependencias**: `apt-cache show falco=0.43.1` y `dpkg-deb -f` del .deb, sin
+  `Depends`, `Pre-Depends` ni `Recommends`. Se instala desde el fichero sin el repositorio de Falco en la VM.
+- **Los tres sha256 coinciden** (`sort -u`, una línea): el del .deb de `dist/vendor/`, el de su `CHECKSUMS` y el campo
+  `SHA256` del índice firmado (`Filename: stable/falco-0.43.1-x86_64.deb`).
+- **El orden de provisión** (log del verde de DAY340): el defender (8418, 9352) antes que control-1, control-2 y
+  control-3 (12945, 13071, 13198). La caché depende de ese orden.
+- **El EMECAS «desde cero» no bajaba Falco**: en el verde de DAY340, «Falco 0.43.1 .deb ya presente en
+  /vagrant/dist/vendor/» (línea 8418). El .deb de corridas anteriores sobrevivía en el Mac y el `CHECKSUMS` se rehacía
+  con él. Desde el #207, cada corrida lo baja una vez.
+- **El YAML de Ruby (Psych, YAML 1.1) lee `yes` como `true`**: `argus_lab_cache_descargas: yes` es válido; `"false"`
+  entre comillas, `0` o `"no"` son mal formados.
+
+### Deudas
+- **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001**: avanza. Falco hecho (#207). Sigue ABIERTA para los demás productos, cada uno
+  con su `provisioning/<producto>/SHA256` y con `ao_deb_obtener`: wazuh-agent (varias VMs), etcd (3 nodos) y los
+  demás. El orden, por decidir.
+- **DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001 — ABIERTA (nueva DAY341, menor)**: `ao_descargar_fijado` hace un solo
+  `apt-get download`. `actualizar_indices` reintenta el `apt-get update`, pero un 503 de download.falco.org (DAY336)
+  justo en la descarga para la corrida. Antes, la caché que sobrevivía entre corridas lo escondía.
+- **DEBT-HARDENED-FALCO-DEB-SIN-HASH-001 — ABIERTA (nueva DAY341)**: `vagrant/hardened-x86/scripts/setup-falco.sh`
+  instala el `falco_*.deb` que haya en `dist/vendor/` sin comprobar su hash; solo lo comprueba `make vendor-download`,
+  si se llama antes. Que compruebe `provisioning/falco/SHA256` él mismo.
+
+### Lecciones DAY341
+- **Una caché que sobrevive entre corridas esconde la descarga**: «desde cero» tiene que incluir la caché. Antes de
+  diseñar, mirar en el log si el artefacto se bajó o ya estaba.
+- **Antes de instalar desde el fichero, leer sus dependencias** (`dpkg-deb -f <deb> Depends Pre-Depends Recommends`):
+  si alguna solo está en el repositorio del tercero, `apt-get install ./<deb>` sin ese repositorio falla.
+- **El defecto del código, el valor del fichero** (DAY308): un «apagado por defecto» que el fichero enciende deja dos
+  verdades. Si cambia lo decidido, cambian los dos.
+- **Un mensaje con un comando también se prueba**: `test_provision_with.sh` cazó un `--provision-with falco` escrito en
+  el mensaje de `vendor-download` (con solo `name:`, «is not a known provisioner»).
+- **Un `git rm` deja el borrado en el índice**: entra en el siguiente commit, aunque el `git add` nombre otros
+  ficheros. Para separar commits, el `git rm` justo antes del commit al que pertenece.
+- **Un YAML booleano se prueba con el parser que lo lee**: Psych acepta `yes` como `true`; no suponer YAML 1.2.
+- **`gh pr create` con un 504**: repetirlo y comprobar después con `gh pr view` que hay un solo PR (DAY341: #207, uno).
