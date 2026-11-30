@@ -10577,7 +10577,7 @@ una rama de archivo; EMECAS+++ verde desde cero.
   (línea 158, modo descarta). Primero partir el CHECK en dos para saber qué condición falla; hipótesis sin medir: los
   300 ms de `usleep` o el `DROP` de raw aún no aplicado.
 - **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 — ABIERTA (nueva DAY336; Falco hecho DAY341, #207, encendida por decisión de
-  Alonso DAY341; ver DAY341)**: bajar cada artefacto una vez y copiarlo a las VMs
+  Alonso DAY341; el agente de Wazuh, DAY342, #209; ver DAY341 y DAY342)**: bajar cada artefacto una vez y copiarlo a las VMs
   que lo usan (Falco en 4, wazuh-agent en varias, etcd en 3). Opcional, apagada por defecto, encendida desde el JSON del
   lab. La autoridad es el hash del repo (`provisioning/<producto>/`), comprobado en cada VM; la caché solo transporta.
   Los de apt, con `apt-get download` en la primera VM y `apt-get install ./<deb>` en las demás. Partir de
@@ -10986,7 +10986,9 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **EMECAS+++ production desde cero sobre `e286c7e7`: VERDE en 4h33m35s** (`emecas_20261129_090438.log`, hito 28/28).
   `cache-descargas-vaciar` borró `dist/vendor/falco_0.43.1_amd64.deb` (línea 28); `origen del .deb`: `descarga` en el
   defender y `cache` en control-1/2/3; **una sola descarga**, la del defender (línea 9366); los tres control, «de la
-  caché (no se baja)» (12962, 13089, 13217). `git diff --stat e286c7e7 main` tras el merge, vacío.
+  caché (no se baja)» (12962, 13089, 13217). `git diff --stat e286c7e7 main` tras el merge, vacío. **Corregido
+  DAY342**: no era una sola; el defender volvía a bajar Falco en el `apt-get install` (líneas 9362 y 9377 son los dos
+  `Get:`); arreglado en el #209 (ver DAY342).
 - Rama `fix/d341-cache-falco` borrada en local y en GitHub (`git merge-base --is-ancestor e286c7e7 main` antes).
 - Archivo: `archivo/parcheadores-d341` (`fdd740b3`, `d341_cache_falco.py`). El mensaje de su commit dice «#PR» en vez de
   «#207»; no se reescribe.
@@ -11028,3 +11030,75 @@ una rama de archivo; EMECAS+++ verde desde cero.
   ficheros. Para separar commits, el `git rm` justo antes del commit al que pertenece.
 - **Un YAML booleano se prueba con el parser que lo lee**: Psych acepta `yes` como `true`; no suponer YAML 1.2.
 - **`gh pr create` con un 504**: repetirlo y comprobar después con `gh pr view` que hay un solo PR (DAY341: #207, uno).
+
+## DAY342 — caché de descargas por corrida: el agente de Wazuh, y una sola descarga de verdad [CACHE-DESCARGAS-D342]
+
+### Hecho DAY342
+- **#209, `fix/d342-cache-wazuh-agente`** (`68000017`, `a8671628`; merge `2f8188a7`), segundo producto de
+  DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 (decisión de Alonso DAY342: el agente de Wazuh antes que etcd):
+  - `provisioning/wazuh/SHA256`: el sha256 de `wazuh-agent_4.14.10-1_amd64.deb`, `873cfec3…11db94`, del índice
+    `Packages` firmado de packages.wazuh.com/4.x/apt (clave de `provisioning/wazuh/CLAVE`), leído en el defender
+    (`Size: 13599160`). El .deb bajado da ese valor en la VM y en el Mac (`shasum`).
+  - `wazuh_agente_instalar.sh ORIGEN [NOTA]`, como `falco_instalar.sh`: el defender (`descarga`) consigue siempre el
+    .deb, también con el agente ya puesto, porque la caché sirve a las demás VMs; las demás (`cache` o `directo`), solo
+    si hay que instalar. El repositorio de Wazuh y su `apt-get update`, solo si hay que bajar (`preparar_repo`). Instala
+    con `ao_instalar_deb_fijado`, con `WAZUH_MANAGER`, `WAZUH_AGENT_NAME` y `WAZUH_AGENT_GROUP` delante de la llamada
+    (bash las pasa a los hijos de la función: comprobado).
+  - `Vagrantfile`: `ARGUS_LAB_CACHE_ORIGEN` (`cache` con la caché encendida, `directo` apagada), en un único sitio y
+    también para Falco. El defender pasa `descarga`; client, suricata, zeek y los tres nodos de control,
+    `ARGUS_LAB_CACHE_ORIGEN`. `WAZUH_AGENT_INSTALL` pasa los argumentos (`"$@"`).
+  - `ao_instalar_deb_fijado` (segundo commit): antes del `apt-get install`, una copia del .deb comprobado en
+    `/var/cache/apt/archives` (`AO_APT_ARCHIVOS`) con el nombre que apt espera (`paquete_versión_arquitectura.deb`, el
+    epoch como `%3a`), comprobada con `cmp` y borrada al acabar, salga bien o mal; sin poder dejarla, FALLA sin llamar a
+    apt. El log lo dice: «(copia en /var/cache/apt/archives: apt no lo vuelve a bajar)».
+  - `all.yml` y `lab_comun.rb`: la descripción de `argus_lab_cache_descargas` acaba en «Hoy: Falco y el agente de
+    Wazuh.», la misma en los dos.
+- **Tests**: `test-apt-deb-fijado` 58/58 en el Mac (bash 3.2); sus 18 rechazos fallan contra funciones que lo aceptan
+  todo. Contra el código roto a propósito: con el script y el `Vagrantfile` de antes, 10 fallos; con el `exit 0` del
+  «nada que hacer» antes de `ao_deb_obtener`, 1; con el `ao_instalar_deb_fijado` de antes, los 5 casos nuevos que
+  deben fallar. `test-apt-oficial-reintento` y `test_lab_comun.rb` (24/24), verdes.
+- **EMECAS+++ production desde cero sobre `68000017`: VERDE en 4h37m** (`emecas_20261130_090852.log`). **Sobre
+  `a8671628`: VERDE en 4h39m** (`emecas_20261130_153124.log`, hito 28/28). `git diff --stat a8671628 main` tras el
+  merge, vacío.
+- Rama `fix/d342-cache-wazuh-agente` borrada en local y en GitHub. Archivo: `archivo/parcheadores-d342`
+  (`d342_cache_wazuh_agente.py`, `d342_cache_apt_archivos.py` y el de docs).
+
+### Medido DAY342
+- **El agente de Wazuh se bajaba 7 veces por corrida**, una por VM (verde de DAY341: defender, client, suricata, zeek y
+  control-1/2/3, 13,6 MB cada vez). Su .deb depende de `libc6`, `lsb-release`, `debconf`, `adduser` y `procps`, todos
+  de Debian: en las VMs sin el repositorio de Wazuh salen de los índices que deja `debian-fecha` (instalado en las 7).
+- **apt vuelve a bajar el .deb local si el repositorio del mantenedor está en las fuentes**: en el defender,
+  `apt-get install -y /vagrant/dist/vendor/<deb>` bajó otra vez el paquete del repositorio (misma versión, mismo hash
+  del índice). Pasaba con Falco desde el #207 (líneas 9362 y 9377 de `emecas_20261129_090438.log`, 52,2 MB cada vez) y
+  con el agente en la corrida de `68000017` (5809 y 5823). Reproducido en el defender con `apt-get install --reinstall
+  --download-only`: «Se necesita descargar 13,6 MB» sin la copia, «0 B/13,6 MB» con ella en `/var/cache/apt/archives`.
+  En el client, sin el repositorio de Wazuh, apt ya usaba el fichero.
+- **Descargas por red en un EMECAS+++ desde cero** (`Get:` con `https://`): DAY341, el agente 7 y Falco 2;
+  `68000017`, 2 y 2; `a8671628`, 1 y 1, las dos en el defender (líneas 5810 y 9367). Instalaciones «copia en», 11 (el
+  agente en 7 VMs y Falco en 4).
+- **3 de los 7 agentes reciben su grupo al aprovisionarse**, los de control: defender, client, suricata y zeek se
+  provisionan antes que la VM wazuh y quedan en `pending` (aviso, no fallo, desde DAY321). Igual en DAY341 (3): no es
+  del PR.
+- **`W: Download is performed unsandboxed as root`**: una vez por cada .deb que el defender baja a `/vagrant/dist/vendor`
+  (vboxsf, donde `_apt` no escribe): 1 en DAY341 (Falco), 2 en DAY342 (Falco y el agente). No para nada; el hash se
+  comprueba después.
+- **Vault se instala en dos VMs**, el defender y control-1 (`Vagrantfile:704` y `:1584`, dentro de `if primero`): dos
+  descargas de 188 MB por corrida, sin medir aún en el log.
+
+### Deudas
+- **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001**: avanza. Falco (#207) y el agente de Wazuh (#209). Sigue ABIERTA para los
+  demás. Candidatos, por medir con los `Get:` del log: Vault (defender y control-1, 188 MB) y etcd (3 nodos, tarball
+  con `wget`: hace falta el equivalente de `ao_deb_obtener` para ficheros y decidir quién descarga, porque el defender
+  no lo usa). El manager de Wazuh (solo la VM wazuh) no gana nada.
+- **Corrección de DAY341**: el #207 no dejó una sola descarga de Falco (ver Medido); arreglado en el #209.
+
+### Lecciones DAY342
+- **apt vuelve a bajar un .deb local si el repositorio del mantenedor está en las fuentes** (DAY342: en el defender,
+  `apt-get install ./<deb>` bajó otra vez Falco y el agente de Wazuh, misma versión y mismo hash): una copia comprobada
+  en `/var/cache/apt/archives`, con el nombre que apt espera, lo evita («0 B/13,6 MB»).
+- **«Una sola descarga» se mide contando los `Get:` por red de todo el log** (DAY342: en DAY341 se miró la línea del
+  paso de descarga y se escapó la del `apt-get install`).
+- **Antes de predecir un recuento, leer el orden de las VMs** (DAY342: predije 7 agentes con su grupo y eran 3; los
+  cuatro primeros se provisionan antes que el manager, igual que en DAY341).
+- **`vagrant ssh -c` habla el idioma de la VM**: apt escribe `Des:` donde el log del EMECAS escribe `Get:`.
+- **Un comando con un hueco (`FECHA`) no es un comando**: se da con el nombre real.
