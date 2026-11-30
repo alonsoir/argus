@@ -11,6 +11,7 @@ raiz=$aqui/../..
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 export AO_TEST_DIR="$tmp/estado"
+export AO_APT_ARCHIVOS="$tmp/archivos"  # [CACHE-DESCARGAS-D342] la caché de apt de juguete
 
 # apt-get download PAQ=VER escribe <PAQ>_<VER>_amd64.deb en el directorio actual con el contenido de AO_TEST_CARGA;
 # apt-get install ... RUTA lo "instala": deja en el estado la versión que diga AO_TEST_INSTALA (o la del .deb).
@@ -26,6 +27,7 @@ case "$1" in
     exit 0 ;;
   install)
     eval "deb=\${$#}"
+    ls "$AO_APT_ARCHIVOS" > "$d/archivos_al_instalar" 2>/dev/null
     [ "${AO_TEST_INSTALL_RC:-0}" = 0 ] || exit 100
     echo "${AO_TEST_INSTALA:-$(sed -n 's/^Version: //p' "$deb")}" > "$d/instalado"
     exit 0 ;;
@@ -45,6 +47,7 @@ APTMARK
 cat > "$tmp/bin/dpkg-deb" <<'DPKGDEB'
 #!/usr/bin/env bash
 [ "$1" = -f ] || exit 2
+if [ "$3" = Architecture ] && ! grep -q '^Architecture: ' "$2"; then echo amd64; exit 0; fi
 sed -n "s/^$3: //p" "$2"
 DPKGDEB
 cat > "$tmp/bin/dpkg-query" <<'DPKGQUERY'
@@ -69,7 +72,8 @@ casos=0; fallos=0; rechazos=0; rechazos_vistos=0
 acepta() { local n=$1; shift; casos=$((casos + 1)); if "$@" >/dev/null 2>&1; then echo "✅ $n"; else echo "❌ $n"; fallos=$((fallos + 1)); fi; }
 rechaza() { local n=$1; shift; casos=$((casos + 1)); rechazos=$((rechazos + 1)); if "$@" >/dev/null 2>&1; then echo "❌ $n"; fallos=$((fallos + 1)); rechazos_vistos=$((rechazos_vistos + 1)); else echo "✅ $n"; fi; }
 
-limpio() { rm -rf "$AO_TEST_DIR" "$tmp/cache"; mkdir -p "$AO_TEST_DIR" "$tmp/cache"; AO_DEB=""; AO_DEB_TMP=""; }
+limpio() { rm -rf "$AO_TEST_DIR" "$tmp/cache" "$AO_APT_ARCHIVOS"; mkdir -p "$AO_TEST_DIR" "$tmp/cache" "$AO_APT_ARCHIVOS"
+  AO_DEB=""; AO_DEB_TMP=""; }
 cuenta() { if [ -f "$AO_TEST_DIR/$1" ]; then grep -c . "$AO_TEST_DIR/$1"; else echo 0; fi; }
 preparar_ok() { echo x >> "$AO_TEST_DIR/preparar"; }
 preparar_falla() { echo x >> "$AO_TEST_DIR/preparar"; return 1; }
@@ -103,6 +107,17 @@ instalar_bien() { limpio; en_cache carga-buena
   ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > "$tmp/salida" 2>&1 \
     && grep -q -- "install -y --allow-downgrades $tmp/cache/falco_0.43.1_amd64.deb" "$AO_TEST_DIR/args" \
     && ! grep -q 'falco=' "$AO_TEST_DIR/args" && grep -qx 'hold falco' "$AO_TEST_DIR/marcas"; }
+# [CACHE-DESCARGAS-D342] la copia en la caché de apt: está al instalar, con los mismos bytes, y no queda después.
+instalar_deja_copia() { limpio; en_cache carga-buena
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > "$tmp/salida" 2>&1 \
+    && grep -qx 'falco_0.43.1_amd64.deb' "$AO_TEST_DIR/archivos_al_instalar" && [ -z "$(ls -A "$AO_APT_ARCHIVOS")" ] \
+    && grep -q "copia en $AO_APT_ARCHIVOS" "$tmp/salida"; }
+instalar_epoch() { limpio; printf 'Package: falco\nVersion: 1:0.43.1\ncarga-buena\n' > "$tmp/cache/f.deb"
+  AO_TEST_INSTALA=1:0.43.1 ao_instalar_deb_fijado falco 1:0.43.1 "$tmp/cache/f.deb" > "$tmp/salida" 2>&1 \
+    && grep -qx 'falco_1%3a0.43.1_amd64.deb' "$AO_TEST_DIR/archivos_al_instalar"; }
+instalar_falla_borra_copia() { limpio; en_cache carga-buena
+  AO_TEST_INSTALL_RC=100 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > /dev/null 2>&1
+  [ -z "$(ls -A "$AO_APT_ARCHIVOS")" ]; }
 
 # Rechazos: solo el código de salida (lo que pasó se comprueba arriba).
 r_cache_vacia() { limpio; obtener cache; }
@@ -117,10 +132,24 @@ r_instalar_otra_version() { limpio; printf 'Package: falco\nVersion: 0.42.0\ncar
 r_instalar_relativa() { limpio; en_cache carga-buena; (cd "$tmp" && ao_instalar_deb_fijado falco 0.43.1 cache/falco_0.43.1_amd64.deb); }
 r_instalar_queda_otra() { limpio; en_cache carga-buena; AO_TEST_INSTALA=0.45.2 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
 r_instalar_apt_falla() { limpio; en_cache carga-buena; AO_TEST_INSTALL_RC=100 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
+r_instalar_sin_archivos() { limpio; en_cache carga-buena; rm -rf "$AO_APT_ARCHIVOS"
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
+instalar_sin_archivos_no_llama() { limpio; en_cache carga-buena; rm -rf "$AO_APT_ARCHIVOS"
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > /dev/null 2>&1; ! grep -q '^install' "$AO_TEST_DIR/args" 2>/dev/null; }
+r_instalar_arquitectura() { limpio; printf 'Package: falco\nVersion: 0.43.1\nArchitecture: x86 64\ncarga-buena\n' > "$tmp/cache/f.deb"
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/f.deb"; }
+
+# [CACHE-DESCARGAS-D342] el del agente de Wazuh.
+sha_del_repo_wazuh() {
+  local v; v=$(tr -d '[:space:]' < "$raiz/provisioning/wazuh/VERSION")
+  [ "$(ao_sha256_esperado "$raiz/provisioning/wazuh/SHA256" "wazuh-agent_${v}_amd64.deb")" = \
+    873cfec3720a7d7a344afc2c646cf5895a04caa3e4dd7b5124987264f711db94 ]
+}
 
 H=7b89e29493d95da681247a66e7d4e428a26a155e81bd4bf21bfe35323ea6e3cb
 los_casos() {
   acepta "provisioning/falco/SHA256: falco de VERSION, 7b89e294…" sha_del_repo
+  acepta "provisioning/wazuh/SHA256: wazuh-agent de VERSION, 873cfec3…" sha_del_repo_wazuh
   acepta "SHA256 con comentarios y otros ficheros" sha_de "# x\n$H  falco_0.43.1_amd64.deb\n$H  otro.deb\n"
   rechaza "SHA256 sin línea para el .deb" sha_de "$H  falco_0.43.0_amd64.deb\n"
   rechaza "SHA256 con dos líneas para el .deb" sha_de "$H  falco_0.43.1_amd64.deb\n$H  falco_0.43.1_amd64.deb\n"
@@ -147,10 +176,16 @@ los_casos() {
   rechaza "instalar con ruta relativa: falla" r_instalar_relativa
   rechaza "instalar y queda otra versión: falla" r_instalar_queda_otra
   rechaza "instalar con apt-get install fallando: falla" r_instalar_apt_falla
+  acepta "instalar: copia del .deb en la caché de apt durante el install, borrada después" instalar_deja_copia
+  acepta "instalar: el nombre de la copia lleva el epoch como %3a" instalar_epoch
+  acepta "instalar con apt-get install fallando: no deja la copia" instalar_falla_borra_copia
+  rechaza "instalar sin poder dejar la copia en la caché de apt: falla" r_instalar_sin_archivos
+  acepta "instalar sin poder dejar la copia: ni llama a apt-get install" instalar_sin_archivos_no_llama
+  rechaza "instalar un .deb con la arquitectura mal formada: falla" r_instalar_arquitectura
 }
 
-# Quién lo usa: falco_instalar.sh instala desde el .deb comprobado, el Vagrantfile le da su origen y nadie usa ya
-# dist/vendor/CHECKSUMS.
+# Quién lo usa: falco_instalar.sh y wazuh_agente_instalar.sh ([CACHE-DESCARGAS-D342]) instalan desde el .deb comprobado, el
+# Vagrantfile les da su origen y nadie usa ya dist/vendor/CHECKSUMS.
 estaticos() {
   local c v
   c=$(grep -c '^[[:space:]]*ao_deb_obtener "\$ORIGEN" falco "\$V" "\$SRC/SHA256"' "$raiz/scripts/vigilancia/falco_instalar.sh")
@@ -161,14 +196,43 @@ estaticos() {
   acepta "falco_instalar.sh ya no instala con instalar_fijado (del repositorio)" test "$c" = 0
   c=$(grep -c 'name: "falco", run: "always", args: \["descarga", ARGUS_LAB_CACHE_NOTA\]' "$raiz/Vagrantfile")
   acepta "el Vagrantfile: el defender descarga" test "$c" = 1
-  c=$(grep -c 'args: \[(ARGUS_LAB_CACHE_DESCARGAS ? "cache" : "directo"), ARGUS_LAB_CACHE_NOTA\]' "$raiz/Vagrantfile")
-  acepta "el Vagrantfile: los nodos, cache o directo según argus_lab_cache_descargas" test "$c" = 1
+  # [CACHE-DESCARGAS-D342] el origen de las VMs que no descargan, en un único lugar (ARGUS_LAB_CACHE_ORIGEN)
+  c=$(grep -c '^ARGUS_LAB_CACHE_ORIGEN = ARGUS_LAB_CACHE_DESCARGAS ? "cache" : "directo"$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: ARGUS_LAB_CACHE_ORIGEN, cache o directo según argus_lab_cache_descargas" test "$c" = 1
+  c=$(grep -c 'ARGUS_LAB_CACHE_DESCARGAS ?' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile elige cache o directo en un solo sitio" test "$c" = 1
+  c=$(grep -c '^      args: \[ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA\],$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: falco en los nodos, con ARGUS_LAB_CACHE_ORIGEN" test "$c" = 1
   c=$(grep -c "falco_instalar.sh \"\\\$@\"'" "$raiz/Vagrantfile")
   acepta "el Vagrantfile pasa los argumentos a falco_instalar.sh en los dos aprovisionadores" test "$c" = 2
   for f in Vagrantfile Makefile .gitignore; do
     c=$(grep -c 'CHECKSUMS' "$raiz/$f")
     acepta "$f sin dist/vendor/CHECKSUMS" test "$c" = 0
   done
+  # [CACHE-DESCARGAS-D342] el agente de Wazuh: del .deb comprobado con provisioning/wazuh/SHA256; el defender descarga, las demás VMs
+  # (client, suricata, zeek y los nodos de control), ARGUS_LAB_CACHE_ORIGEN.
+  w=$raiz/scripts/vigilancia/wazuh_agente_instalar.sh
+  c=$(grep -c '^  ao_deb_obtener "\$ORIGEN" wazuh-agent "\$V" "\$SRC/SHA256" "\$CACHE" preparar_repo' "$w")
+  acepta "wazuh_agente_instalar.sh consigue el .deb con ao_deb_obtener y provisioning/wazuh/SHA256" test "$c" = 1
+  c=$(grep -c '^  ao_instalar_deb_fijado wazuh-agent "\$V" "\$AO_DEB"' "$w")
+  acepta "wazuh_agente_instalar.sh instala con ao_instalar_deb_fijado" test "$c" = 1
+  c=$(grep -c '[^_]instalar_fijado wazuh-agent' "$w")
+  acepta "wazuh_agente_instalar.sh ya no instala con instalar_fijado (del repositorio)" test "$c" = 0
+  c=$(grep -c '^[[:space:]]*repo_oficial ' "$w"); d=$(grep -c '^  repo_oficial wazuh ' "$w")
+  acepta "wazuh_agente_instalar.sh pone el repositorio solo dentro de preparar_repo" test "$c" = 1 -a "$d" = 1
+  c=$(awk '/ao_deb_obtener "\$ORIGEN" wazuh-agent/ {print NR; exit}' "$w"); d=$(awk '/^  exit 0$/ {print NR; exit}' "$w")
+  acepta "wazuh_agente_instalar.sh: el defender consigue el .deb antes del «nada que hacer»" test "${c:-0}" -gt 0 -a "${d:-0}" -gt "${c:-0}"
+  c=$(grep -c '^      args: \["descarga", ARGUS_LAB_CACHE_NOTA\], inline: WAZUH_AGENT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: el defender descarga el agente de Wazuh" test "$c" = 1
+  c=$(grep -c '^      args: \[ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA\], inline: WAZUH_AGENT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: client, suricata, zeek y los nodos, con ARGUS_LAB_CACHE_ORIGEN" test "$c" = 4
+  c=$(grep -c 'inline: WAZUH_AGENT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: los 5 aprovisionadores wazuh-agent, todos con su origen" test "$c" = 5
+  c=$(grep -c "^WAZUH_AGENT_INSTALL = 'bash /vagrant/scripts/vigilancia/wazuh_agente_instalar.sh \"\$@\"'$" "$raiz/Vagrantfile")
+  acepta "el Vagrantfile pasa los argumentos a wazuh_agente_instalar.sh" test "$c" = 1
+  v=$(tr -d '[:space:]' < "$raiz/provisioning/wazuh/VERSION")
+  c=$(grep -c "  wazuh-agent_${v}_amd64.deb\$" "$raiz/provisioning/wazuh/SHA256")
+  acepta "provisioning/wazuh/SHA256 tiene la línea de la versión de VERSION" test "$c" = 1
   c=$(grep -c "provisioning/falco/SHA256 | awk" "$raiz/Makefile")
   acepta "vendor-download compara con provisioning/falco/SHA256" test "$c" = 1
   c=$(grep -A3 'EMECAS_PASO) vagrant-destroy --' "$raiz/Makefile" | grep -c 'EMECAS_PASO) cache-descargas-vaciar --')

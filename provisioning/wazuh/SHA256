@@ -1,0 +1,10 @@
+# provisioning/wazuh/SHA256 — [CACHE-DESCARGAS-D342] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001: sha256 del .deb del agente de Wazuh
+# (wazuh-agent) de provisioning/wazuh/VERSION. Es la autoridad: scripts/vigilancia/wazuh_agente_instalar.sh no instala un
+# .deb cuyo sha256 no sea este, venga de la caché (dist/vendor/) o del repositorio de Wazuh. Formato: una línea por
+# fichero, "<64 hexadecimales en minúscula>  <nombre del .deb>"; las que empiezan por # son comentarios.
+# Origen: el campo SHA256 del índice Packages de packages.wazuh.com/4.x/apt (stable main amd64), firmado con la clave de
+# provisioning/wazuh/CLAVE (apt lo comprobó al actualizar los índices). Medido DAY342 en el defender
+# (/var/lib/apt/lists/*wazuh*Packages; Filename pool/main/w/wazuh-agent/wazuh-agent_4.14.10-1_amd64.deb, Size 13599160).
+# Al subir VERSION: el SHA256 de la versión nueva, de apt-cache show wazuh-agent=<V> en una VM con el repositorio de
+# Wazuh. El manager (wazuh-manager, solo en la VM wazuh) no pasa por aquí: lo baja una sola VM.
+873cfec3720a7d7a344afc2c646cf5895a04caa3e4dd7b5124987264f711db94  wazuh-agent_4.14.10-1_amd64.deb
