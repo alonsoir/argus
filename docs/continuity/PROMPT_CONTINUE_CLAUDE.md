@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY342 (sigue de DAY341)
+# aRGus NDR — prompt de continuidad DAY343 (sigue de DAY342)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,33 +12,39 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
-- **DAY341** (detalle en `docs/BACKLOG.md`, sección DAY341): main en `d3f2847d` (merge del #207). Entraron:
-  - **#207** (Falco, primer producto de DEBT-LAB-TERCEROS-CACHE-CORRIDA-001): `provisioning/falco/SHA256` (sha256 del
-    .deb, del índice firmado de Falco); en `lib_apt_oficial.sh`, `ao_deb_obtener` (orígenes `descarga`, `cache`,
-    `directo`) y `ao_instalar_deb_fijado`, genéricas; `falco_instalar.sh ORIGEN`: el defender baja el .deb una vez por
-    corrida a `dist/vendor/` y los control lo toman de ahí (sin él, FALLAN), siempre comprobado con el hash. En
-    `all.yml`, `argus_lab_cache_descargas: true` y su `_descripcion` (defecto del código: `true`). Paso nuevo del EMECAS
-    `cache-descargas-vaciar` tras `vagrant-destroy`; `test-apt-deb-fijado`, también. Fuera `dist/vendor/CHECKSUMS`.
-  - El PR de docs de DAY341 (BACKLOG, esta continuidad y la línea 87 del README).
-- EMECAS+++ desde cero de `e286c7e7`: **VERDE en 4h33m35s** (`emecas_20261129_090438.log`); una sola descarga de Falco
-  (defender), los tres control «de la caché (no se baja)». `git diff --stat e286c7e7 main`, vacío.
+- **DAY342** (detalle en `docs/BACKLOG.md`, sección DAY342): main en `2f8188a7` (merge del #209). Entraron:
+  - **#209** (segundo producto de DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, el agente de Wazuh, y un arreglo de la función
+    genérica): `provisioning/wazuh/SHA256` (sha256 del .deb de `wazuh-agent` 4.14.10-1, del índice firmado de Wazuh);
+    `wazuh_agente_instalar.sh ORIGEN [NOTA]`, como Falco; en el `Vagrantfile`, `ARGUS_LAB_CACHE_ORIGEN` (cache o
+    directo, en un único sitio; también para Falco). `ao_instalar_deb_fijado` deja una copia del .deb comprobado en
+    `/var/cache/apt/archives` antes del `apt-get install`: con el repositorio del mantenedor en las fuentes (el
+    defender), apt volvía a bajar el paquete (Falco, desde el #207). `test-apt-deb-fijado`, 58 casos.
+  - El PR de docs de DAY342 (BACKLOG, esta continuidad y la línea 87 del README).
+- EMECAS+++ desde cero de `a8671628`: **VERDE en 4h39m** (`emecas_20261130_153124.log`). Descargas por red: el agente
+  1 y Falco 1, las dos en el defender (DAY341: 7 y 2); 11 instalaciones «copia en /var/cache/apt/archives». El de
+  `68000017`, VERDE en 4h37m (agente 2, Falco 2). `git diff --stat a8671628 main`, vacío.
+- **Corrección de DAY341**: el #207 no dejó «una sola descarga» de Falco; el defender la bajaba dos veces. Corregido en
+  el BACKLOG (sección DAY341) y arreglado en el #209.
 - **Dependabot**: las 8 alertas del lock de semgrep siguen (DEBT-AUDIT-SEMGREP-DEPENDABOT-001); decisión de Alonso.
 - La deuda madre de terceros sigue ABIERTA con las lentes **E** (reglas de `suricata-update`), **F** (caja de Vagrant
   sin `box_download_checksum`) y **G** (reglas `p/c` de `make audit` y `--metrics off`).
-- Nuevas DAY341: DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001 (un 503 en `apt-get download` para la corrida) y
-  DEBT-HARDENED-FALCO-DEB-SIN-HASH-001 (`setup-falco.sh` de la hardened no comprueba el hash).
-- Siguen abiertas de DAY339: DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 y DEBT-BRONCE-SINTETICO-EN-LAB-001.
-- Ramas: `fix/d341-cache-falco`, borrada. Archivo: `archivo/parcheadores-d341` (`d341_cache_falco.py`; el mensaje de
-  su commit dice «#PR» por «#207») y el parcheador de docs de DAY341.
-- Lab al cerrar DAY341: el del EMECAS verde.
+- Siguen abiertas de DAY341: DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001 y DEBT-HARDENED-FALCO-DEB-SIN-HASH-001; de
+  DAY339, DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 y DEBT-BRONCE-SINTETICO-EN-LAB-001.
+- Ramas: `fix/d342-cache-wazuh-agente`, borrada. Archivo: `archivo/parcheadores-d342` (`d342_cache_wazuh_agente.py`,
+  `d342_cache_apt_archivos.py` y el parcheador de docs de DAY342).
+- Lab al cerrar DAY342: el del EMECAS verde de `a8671628`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338, DAY339, DAY340 y DAY341)
-1. **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, el siguiente producto** (Falco hecho, #207; el orden entre wazuh-agent, etcd
-   y los demás, por decidir): su `provisioning/<producto>/SHA256` desde el canal que firme el mantenedor, y
-   `ao_deb_obtener`/`ao_instalar_deb_fijado` (o su equivalente para ficheros que no son .deb). Una VM descarga, el
-   defender; las demás, de la caché. Antes de diseñar: dependencias del paquete (`dpkg-deb -f`) y si el log enseña que
-   ya se bajaba o «ya estaba». Un producto por PR, con su EMECAS.
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338, DAY339, DAY340, DAY341 y DAY342)
+1. **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, el siguiente producto** (Falco, #207; el agente de Wazuh, #209; el
+   orden entre los demás, por decidir). Antes de elegir, contar en el log del último verde los `Get:` por red de cada
+   artefacto y VM (`grep -n -E 'Get:[0-9]+ https://' logs/lab/emecas/emecas_20261130_153124.log`): lo que se baje en
+   más de una VM es candidato (los de `wget`, como etcd, no salen ahí). Sin medir: Vault (defender y control-1,
+   188 MB) y etcd (3 nodos, tarball con `wget`; el defender no lo usa, así que hay que decidir quién descarga). Su `provisioning/<producto>/SHA256` desde el canal que
+   firme el mantenedor, y `ao_deb_obtener`/`ao_instalar_deb_fijado` (o su equivalente para ficheros que no son .deb).
+   Una VM descarga, el defender; las demás, de la caché. Antes de diseñar: dependencias del paquete (`dpkg-deb -f`) y
+   si el log enseña que ya se bajaba o «ya estaba». Al comprobarlo, los `Get:` por red de todo el log, también los del
+   `apt-get install`. Un producto por PR, con su EMECAS.
 2. **Lentes E, F y G** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (nuevas DAY340; el orden entre ellas, por
    decidir): E, las reglas de `suricata-update` (`Vagrantfile:1238`; hoy, las del día en cada provisión); F,
    `box_download_checksum` para `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian); G, las reglas
@@ -87,7 +93,16 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     `6.1.0-55` mientras el #1154153 siga abierto.
 11. **2-dic-2026**: caduca la clave de OBS de Zeek; comprobar que OBS la ha prorrogado con la misma huella.
 
-## Lecciones medidas (DAY334-341)
+## Lecciones medidas (DAY334-342)
+- **apt vuelve a bajar un .deb local si el repositorio del mantenedor está en las fuentes** (DAY342: en el defender,
+  `apt-get install ./<deb>` bajó otra vez Falco y el agente de Wazuh, misma versión y mismo hash): una copia comprobada
+  en `/var/cache/apt/archives`, con el nombre que apt espera, lo evita («0 B/13,6 MB»).
+- **«Una sola descarga» se mide contando los `Get:` por red de todo el log** (DAY342: en DAY341 se miró la línea del
+  paso de descarga y se escapó la del `apt-get install`).
+- **Antes de predecir un recuento, leer el orden de las VMs** (DAY342: predije 7 agentes con su grupo y eran 3; los
+  cuatro primeros se provisionan antes que el manager, igual que en DAY341).
+- **`vagrant ssh -c` habla el idioma de la VM**: apt escribe `Des:` donde el log del EMECAS escribe `Get:`.
+- **Un comando con un hueco (`FECHA`) no es un comando**: se da con el nombre real.
 - **Una caché que sobrevive entre corridas esconde la descarga** (DAY341: el EMECAS «desde cero» no bajaba Falco,
   «ya presente»): «desde cero» incluye la caché; mirar en el log si el artefacto se bajó.
 - **Antes de instalar desde el fichero, leer sus dependencias** (`dpkg-deb -f <deb> Depends Pre-Depends Recommends`).
@@ -186,7 +201,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   7.2.10; Guest Additions de la caja 6.0.0. Caja `debian/bookworm64` 12.20240905.1 en todas. apt 2.6.2.
 - Kernels: caja `6.1.0-25-amd64` (6.1.106-3); el del lab, el de la fecha: `6.1.0-54-amd64` (6.1.190-1).
 - Terceros en `provisioning/<producto>/`: Falco 0.43.1 (`SHA256` del .deb, `7b89e294…`; caché de descargas DAY341),
-  Wazuh 4.14.10-1, Zeek serie 9.0 (hoy 9.0.1-0), ONNX Runtime
+  Wazuh 4.14.10-1 (`SHA256` del .deb del agente, `873cfec3…`; caché de descargas DAY342),
+  Zeek serie 9.0 (hoy 9.0.1-0), ONNX Runtime
   1.17.1 (NuGet, SHA512), libsodium 1.0.19 (minisign + SHA256), Vault 2.2.1-1 (clave apt `D55C0D1A…CA026560`),
   Arrow/Parquet 24.0.0-1 (las 25 claves de `downloads.apache.org/arrow/KEYS`), etcd 3.6.16 (SHA256 `c8c0d96d…`),
   libbpf 1.4.6 (commit `fdf402b3…`), cpp-httplib 0.67.0 (commit `7800c3dc…`), etcd-cpp-apiv3 0.15.3 (commit
@@ -226,7 +242,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- Duraciones EMECAS+++ (verdes): DAY341 #207 4h33m;
+- Duraciones EMECAS+++ (verdes): DAY342 #209 4h37m y 4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
   DAY333 Vault 4h25m, Arrow 4h37m; DAY332 4h29m; DAY331 4h27m. DAY336 por pasos: vagrant-up 27m, reload 6m, provision
