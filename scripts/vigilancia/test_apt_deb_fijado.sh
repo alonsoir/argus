@@ -11,6 +11,7 @@ raiz=$aqui/../..
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 export AO_TEST_DIR="$tmp/estado"
+export AO_APT_ARCHIVOS="$tmp/archivos"  # [CACHE-DESCARGAS-D342] la caché de apt de juguete
 
 # apt-get download PAQ=VER escribe <PAQ>_<VER>_amd64.deb en el directorio actual con el contenido de AO_TEST_CARGA;
 # apt-get install ... RUTA lo "instala": deja en el estado la versión que diga AO_TEST_INSTALA (o la del .deb).
@@ -26,6 +27,7 @@ case "$1" in
     exit 0 ;;
   install)
     eval "deb=\${$#}"
+    ls "$AO_APT_ARCHIVOS" > "$d/archivos_al_instalar" 2>/dev/null
     [ "${AO_TEST_INSTALL_RC:-0}" = 0 ] || exit 100
     echo "${AO_TEST_INSTALA:-$(sed -n 's/^Version: //p' "$deb")}" > "$d/instalado"
     exit 0 ;;
@@ -45,6 +47,7 @@ APTMARK
 cat > "$tmp/bin/dpkg-deb" <<'DPKGDEB'
 #!/usr/bin/env bash
 [ "$1" = -f ] || exit 2
+if [ "$3" = Architecture ] && ! grep -q '^Architecture: ' "$2"; then echo amd64; exit 0; fi
 sed -n "s/^$3: //p" "$2"
 DPKGDEB
 cat > "$tmp/bin/dpkg-query" <<'DPKGQUERY'
@@ -69,7 +72,8 @@ casos=0; fallos=0; rechazos=0; rechazos_vistos=0
 acepta() { local n=$1; shift; casos=$((casos + 1)); if "$@" >/dev/null 2>&1; then echo "✅ $n"; else echo "❌ $n"; fallos=$((fallos + 1)); fi; }
 rechaza() { local n=$1; shift; casos=$((casos + 1)); rechazos=$((rechazos + 1)); if "$@" >/dev/null 2>&1; then echo "❌ $n"; fallos=$((fallos + 1)); rechazos_vistos=$((rechazos_vistos + 1)); else echo "✅ $n"; fi; }
 
-limpio() { rm -rf "$AO_TEST_DIR" "$tmp/cache"; mkdir -p "$AO_TEST_DIR" "$tmp/cache"; AO_DEB=""; AO_DEB_TMP=""; }
+limpio() { rm -rf "$AO_TEST_DIR" "$tmp/cache" "$AO_APT_ARCHIVOS"; mkdir -p "$AO_TEST_DIR" "$tmp/cache" "$AO_APT_ARCHIVOS"
+  AO_DEB=""; AO_DEB_TMP=""; }
 cuenta() { if [ -f "$AO_TEST_DIR/$1" ]; then grep -c . "$AO_TEST_DIR/$1"; else echo 0; fi; }
 preparar_ok() { echo x >> "$AO_TEST_DIR/preparar"; }
 preparar_falla() { echo x >> "$AO_TEST_DIR/preparar"; return 1; }
@@ -103,6 +107,17 @@ instalar_bien() { limpio; en_cache carga-buena
   ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > "$tmp/salida" 2>&1 \
     && grep -q -- "install -y --allow-downgrades $tmp/cache/falco_0.43.1_amd64.deb" "$AO_TEST_DIR/args" \
     && ! grep -q 'falco=' "$AO_TEST_DIR/args" && grep -qx 'hold falco' "$AO_TEST_DIR/marcas"; }
+# [CACHE-DESCARGAS-D342] la copia en la caché de apt: está al instalar, con los mismos bytes, y no queda después.
+instalar_deja_copia() { limpio; en_cache carga-buena
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > "$tmp/salida" 2>&1 \
+    && grep -qx 'falco_0.43.1_amd64.deb' "$AO_TEST_DIR/archivos_al_instalar" && [ -z "$(ls -A "$AO_APT_ARCHIVOS")" ] \
+    && grep -q "copia en $AO_APT_ARCHIVOS" "$tmp/salida"; }
+instalar_epoch() { limpio; printf 'Package: falco\nVersion: 1:0.43.1\ncarga-buena\n' > "$tmp/cache/f.deb"
+  AO_TEST_INSTALA=1:0.43.1 ao_instalar_deb_fijado falco 1:0.43.1 "$tmp/cache/f.deb" > "$tmp/salida" 2>&1 \
+    && grep -qx 'falco_1%3a0.43.1_amd64.deb' "$AO_TEST_DIR/archivos_al_instalar"; }
+instalar_falla_borra_copia() { limpio; en_cache carga-buena
+  AO_TEST_INSTALL_RC=100 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > /dev/null 2>&1
+  [ -z "$(ls -A "$AO_APT_ARCHIVOS")" ]; }
 
 # Rechazos: solo el código de salida (lo que pasó se comprueba arriba).
 r_cache_vacia() { limpio; obtener cache; }
@@ -117,6 +132,12 @@ r_instalar_otra_version() { limpio; printf 'Package: falco\nVersion: 0.42.0\ncar
 r_instalar_relativa() { limpio; en_cache carga-buena; (cd "$tmp" && ao_instalar_deb_fijado falco 0.43.1 cache/falco_0.43.1_amd64.deb); }
 r_instalar_queda_otra() { limpio; en_cache carga-buena; AO_TEST_INSTALA=0.45.2 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
 r_instalar_apt_falla() { limpio; en_cache carga-buena; AO_TEST_INSTALL_RC=100 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
+r_instalar_sin_archivos() { limpio; en_cache carga-buena; rm -rf "$AO_APT_ARCHIVOS"
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
+instalar_sin_archivos_no_llama() { limpio; en_cache carga-buena; rm -rf "$AO_APT_ARCHIVOS"
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb" > /dev/null 2>&1; ! grep -q '^install' "$AO_TEST_DIR/args" 2>/dev/null; }
+r_instalar_arquitectura() { limpio; printf 'Package: falco\nVersion: 0.43.1\nArchitecture: x86 64\ncarga-buena\n' > "$tmp/cache/f.deb"
+  ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/f.deb"; }
 
 # [CACHE-DESCARGAS-D342] el del agente de Wazuh.
 sha_del_repo_wazuh() {
@@ -155,6 +176,12 @@ los_casos() {
   rechaza "instalar con ruta relativa: falla" r_instalar_relativa
   rechaza "instalar y queda otra versión: falla" r_instalar_queda_otra
   rechaza "instalar con apt-get install fallando: falla" r_instalar_apt_falla
+  acepta "instalar: copia del .deb en la caché de apt durante el install, borrada después" instalar_deja_copia
+  acepta "instalar: el nombre de la copia lleva el epoch como %3a" instalar_epoch
+  acepta "instalar con apt-get install fallando: no deja la copia" instalar_falla_borra_copia
+  rechaza "instalar sin poder dejar la copia en la caché de apt: falla" r_instalar_sin_archivos
+  acepta "instalar sin poder dejar la copia: ni llama a apt-get install" instalar_sin_archivos_no_llama
+  rechaza "instalar un .deb con la arquitectura mal formada: falla" r_instalar_arquitectura
 }
 
 # Quién lo usa: falco_instalar.sh y wazuh_agente_instalar.sh ([CACHE-DESCARGAS-D342]) instalan desde el .deb comprobado, el

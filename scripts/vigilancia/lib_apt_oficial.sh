@@ -200,18 +200,33 @@ ao_deb_obtener() {
 # ao_instalar_deb_fijado PAQUETE VERSION DEB — instala DEB (ruta absoluta, ya comprobado) y deja PAQUETE en hold.
 # Antes comprueba que DEB es PAQUETE VERSION (dpkg-deb -f); después, que está instalada esa versión. Las variables de
 # entorno del paquete las pone quien llama.
+# [CACHE-DESCARGAS-D342] Antes del apt-get install, una copia de DEB en la caché de apt (AO_APT_ARCHIVOS, por defecto
+# /var/cache/apt/archives) con el nombre que apt espera (PAQUETE_VERSION_ARQUITECTURA.deb, el epoch como %3a), comprobada
+# con cmp; se borra al acabar, salga bien o mal. Medido DAY342: con el repositorio del mantenedor en las fuentes (el
+# defender, que es quien descarga), apt-get install DEB volvía a bajar el paquete del repositorio en vez de usar DEB
+# (Falco, 52,2 MB, desde DAY341; el agente de Wazuh, 13,6 MB); con la copia, «0 B/13,6 MB». Sin ese repositorio (las
+# demás VMs) apt ya usaba DEB.
 ao_instalar_deb_fijado() {
-  local paquete=$1 version=$2 deb=$3 p v got
+  local paquete=$1 version=$2 deb=$3 p v a got dir copia rc
   case "$deb" in /*) ;; *) echo "[APT-OFICIAL] FALLA: '$deb' no es una ruta absoluta"; return 1 ;; esac
   p=$(dpkg-deb -f "$deb" Package 2>/dev/null); v=$(dpkg-deb -f "$deb" Version 2>/dev/null)
+  a=$(dpkg-deb -f "$deb" Architecture 2>/dev/null)
   if [ "$p" != "$paquete" ] || [ "$v" != "$version" ]; then
     echo "[APT-OFICIAL] FALLA: $deb es '$p' '$v'; se exige $paquete $version"; return 1
   fi
+  [[ "$a" =~ ^[a-z0-9-]+$ ]] || { echo "[APT-OFICIAL] FALLA: $deb con arquitectura '$a' mal formada"; return 1; }
+  dir=${AO_APT_ARCHIVOS:-/var/cache/apt/archives}
+  copia="$dir/${paquete}_${version//:/%3a}_${a}.deb"
+  if [ "$copia" != "$deb" ]; then
+    cp "$deb" "$copia" 2>/dev/null && cmp -s "$deb" "$copia" \
+      || { rm -f "$copia"; echo "[APT-OFICIAL] FALLA: no se pudo dejar la copia de $deb en $copia"; return 1; }
+  fi
   apt-mark unhold "$paquete" >/dev/null 2>&1 || true
-  DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$deb" \
-    || { echo "[APT-OFICIAL] FALLA: apt-get install $deb"; return 1; }
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$deb"; rc=$?
+  [ "$copia" = "$deb" ] || rm -f "$copia"
+  [ "$rc" = 0 ] || { echo "[APT-OFICIAL] FALLA: apt-get install $deb"; return 1; }
   apt-mark hold "$paquete" >/dev/null
   got=$(dpkg-query -W -f='${Version}' "$paquete" 2>/dev/null)
   [ "$got" = "$version" ] || { echo "[APT-OFICIAL] FALLA: instalado $paquete '$got', se exige '$version'"; return 1; }
-  echo "[APT-OFICIAL] $paquete $got instalado desde $deb y fijado (apt-mark hold)"
+  echo "[APT-OFICIAL] $paquete $got instalado desde $deb (copia en $dir: apt no lo vuelve a bajar) y fijado (apt-mark hold)"
 }
