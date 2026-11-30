@@ -76,7 +76,9 @@ ADAPTER_TOOLCHAIN_SHELL
 # provisioning/wazuh/MANAGER: scripts/vigilancia/wazuh_agente_instalar.sh. Sustituye al dpkg de un .deb guardado en el
 # repo, de origen no documentado. run: always en cada VM: con la versión ya puesta no hace nada; si VERSION cambia,
 # actualiza el agente en el siguiente vagrant provision. El nombre del agente llega por env AGENT_NAME.
-WAZUH_AGENT_INSTALL = "bash /vagrant/scripts/vigilancia/wazuh_agente_instalar.sh"
+# [CACHE-DESCARGAS-D342] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001: el origen del .deb llega por args, como en el aprovisionador falco
+# (el defender, "descarga"; las demás VMs, ARGUS_LAB_CACHE_ORIGEN), con ARGUS_LAB_CACHE_NOTA para el log.
+WAZUH_AGENT_INSTALL = 'bash /vagrant/scripts/vigilancia/wazuh_agente_instalar.sh "$@"'
 
 # LAB_NTP — [LAB-NTP-SENSORES-D323] los sensores (suricata, zeek, wazuh) toman la hora del defender (192.168.100.1),
 # como el client [ARGUS-LAB-NTP-D294] y la VM etcd: un solo reloj para el lab, con o sin Internet (el defender sirve
@@ -133,11 +135,14 @@ end
 require File.join(__dir__, "scripts", "emecas", "lab_comun")
 ARGUS_GROUP_VARS_TODOS = File.expand_path(File.join("ansible", "inventory", "group_vars", "all.yml"), __dir__)
 # [CACHE-DESCARGAS-D341] y la caché de descargas (argus_lab_cache_descargas y su descripción; falta o mal: true, con
-# aviso). Su valor, de dónde sale y su descripción van al log del aprovisionador falco de cada VM (ARGUS_LAB_CACHE_NOTA).
+# aviso). Su valor, de dónde sale y su descripción van al log de los aprovisionadores falco y wazuh-agent de cada VM
+# (ARGUS_LAB_CACHE_NOTA). [CACHE-DESCARGAS-D342] ARGUS_LAB_CACHE_ORIGEN: el origen del .deb en las VMs que no descargan
+# (todas menos el defender), en un único lugar: cache con la caché encendida, directo apagada.
 ARGUS_DEBIAN_SNAPSHOT, _limite_vm, errores_comun, avisos_comun, aplicados_comun, ARGUS_LAB_CACHE_DESCARGAS,
   ARGUS_LAB_CACHE_DESCARGAS_DESCRIPCION = ArgusLabComun.cargar(ARGUS_GROUP_VARS_TODOS)
 ARGUS_LAB_CACHE_NOTA = "[CACHE-DESCARGAS-D341] " +
   aplicados_comun.grep(/\Aargus_lab_cache_descargas=/).join("; ") + ": " + ARGUS_LAB_CACHE_DESCARGAS_DESCRIPCION
+ARGUS_LAB_CACHE_ORIGEN = ARGUS_LAB_CACHE_DESCARGAS ? "cache" : "directo"
 avisos_comun.each { |a| warn "[DEBIAN-FECHA-D329] AVISO #{a}" }
 unless errores_comun.empty?
   abort "[DEBIAN-FECHA-D329] #{ARGUS_GROUP_VARS_TODOS}:\n  " + errores_comun.join("\n  ")
@@ -240,7 +245,7 @@ Vagrant.configure("2") do |config|
   # ════════════════════════════════════════════════════════════════════════════
   config.vm.define "defender", primary: true do |defender|
     defender.vm.provision "shell", name: "wazuh-agent", run: "always", env: {"AGENT_NAME" => "defender"},
-      inline: WAZUH_AGENT_INSTALL
+      args: ["descarga", ARGUS_LAB_CACHE_NOTA], inline: WAZUH_AGENT_INSTALL
     defender.vm.box = "debian/bookworm64"
     defender.vm.box_version = "12.20240905.1"
 
@@ -1094,7 +1099,7 @@ BASHRC_EOF
 
   config.vm.define "client", autostart: false do |client|
     client.vm.provision "shell", name: "wazuh-agent", run: "always", env: {"AGENT_NAME" => "client"},
-      inline: WAZUH_AGENT_INSTALL
+      args: [ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA], inline: WAZUH_AGENT_INSTALL
     client.vm.box = "debian/bookworm64"
     client.vm.box_version = "12.20240905.1"
     client.vm.hostname = "ml-client"
@@ -1172,7 +1177,7 @@ BASHRC_EOF
   # ════════════════════════════════════════════════════════════════════════════
   config.vm.define "suricata", autostart: false do |suricata|
     suricata.vm.provision "shell", name: "wazuh-agent", run: "always", env: {"AGENT_NAME" => "suricata"},
-      inline: WAZUH_AGENT_INSTALL
+      args: [ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA], inline: WAZUH_AGENT_INSTALL
     suricata.vm.box         = "debian/bookworm64"
     suricata.vm.box_version = "12.20240905.1"
     suricata.vm.hostname    = "argus-suricata"
@@ -1281,7 +1286,7 @@ BASHRC_EOF
   # ════════════════════════════════════════════════════════════════════════════
   config.vm.define "zeek", autostart: false do |zeek|
     zeek.vm.provision "shell", name: "wazuh-agent", run: "always", env: {"AGENT_NAME" => "zeek"},
-      inline: WAZUH_AGENT_INSTALL
+      args: [ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA], inline: WAZUH_AGENT_INSTALL
     zeek.vm.box         = "debian/bookworm64"
     zeek.vm.box_version = "12.20240905.1"
     zeek.vm.hostname    = "argus-zeek"
@@ -1940,13 +1945,13 @@ UNIT
     # [CACHE-DESCARGAS-D341] con argus_lab_cache_descargas encendido, el .deb de dist/vendor/ que dejó el defender (sin
     # él, FALLA: no se baja); apagado, del repositorio de Falco. En los dos casos, comprobado con provisioning/falco/SHA256.
     etcd.vm.provision "shell", name: "falco", run: "always",
-      args: [(ARGUS_LAB_CACHE_DESCARGAS ? "cache" : "directo"), ARGUS_LAB_CACHE_NOTA],
+      args: [ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA],
       inline: 'bash /vagrant/scripts/vigilancia/falco_instalar.sh "$@"'
     etcd.vm.provision "shell", name: "argus-disco", run: "always",
       env: { "VIGILANCIA_DISCO_JSON" => (primero ? "disco.json" : "disco-sin-vault.json") },
       inline: "bash /vagrant/scripts/vigilancia/argus_disco_instalar.sh"
     etcd.vm.provision "shell", name: "wazuh-agent", run: "always", env: {"AGENT_NAME" => nodo["nombre"]},
-      inline: WAZUH_AGENT_INSTALL
+      args: [ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA], inline: WAZUH_AGENT_INSTALL
   end  # End VM del nodo de control
   end  # each ARGUS_CONTROL [PLANO-CONTROL-D324]
 

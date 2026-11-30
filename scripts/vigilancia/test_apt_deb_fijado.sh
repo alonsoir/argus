@@ -118,9 +118,17 @@ r_instalar_relativa() { limpio; en_cache carga-buena; (cd "$tmp" && ao_instalar_
 r_instalar_queda_otra() { limpio; en_cache carga-buena; AO_TEST_INSTALA=0.45.2 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
 r_instalar_apt_falla() { limpio; en_cache carga-buena; AO_TEST_INSTALL_RC=100 ao_instalar_deb_fijado falco 0.43.1 "$tmp/cache/falco_0.43.1_amd64.deb"; }
 
+# [CACHE-DESCARGAS-D342] el del agente de Wazuh.
+sha_del_repo_wazuh() {
+  local v; v=$(tr -d '[:space:]' < "$raiz/provisioning/wazuh/VERSION")
+  [ "$(ao_sha256_esperado "$raiz/provisioning/wazuh/SHA256" "wazuh-agent_${v}_amd64.deb")" = \
+    873cfec3720a7d7a344afc2c646cf5895a04caa3e4dd7b5124987264f711db94 ]
+}
+
 H=7b89e29493d95da681247a66e7d4e428a26a155e81bd4bf21bfe35323ea6e3cb
 los_casos() {
   acepta "provisioning/falco/SHA256: falco de VERSION, 7b89e294…" sha_del_repo
+  acepta "provisioning/wazuh/SHA256: wazuh-agent de VERSION, 873cfec3…" sha_del_repo_wazuh
   acepta "SHA256 con comentarios y otros ficheros" sha_de "# x\n$H  falco_0.43.1_amd64.deb\n$H  otro.deb\n"
   rechaza "SHA256 sin línea para el .deb" sha_de "$H  falco_0.43.0_amd64.deb\n"
   rechaza "SHA256 con dos líneas para el .deb" sha_de "$H  falco_0.43.1_amd64.deb\n$H  falco_0.43.1_amd64.deb\n"
@@ -149,8 +157,8 @@ los_casos() {
   rechaza "instalar con apt-get install fallando: falla" r_instalar_apt_falla
 }
 
-# Quién lo usa: falco_instalar.sh instala desde el .deb comprobado, el Vagrantfile le da su origen y nadie usa ya
-# dist/vendor/CHECKSUMS.
+# Quién lo usa: falco_instalar.sh y wazuh_agente_instalar.sh ([CACHE-DESCARGAS-D342]) instalan desde el .deb comprobado, el
+# Vagrantfile les da su origen y nadie usa ya dist/vendor/CHECKSUMS.
 estaticos() {
   local c v
   c=$(grep -c '^[[:space:]]*ao_deb_obtener "\$ORIGEN" falco "\$V" "\$SRC/SHA256"' "$raiz/scripts/vigilancia/falco_instalar.sh")
@@ -161,14 +169,43 @@ estaticos() {
   acepta "falco_instalar.sh ya no instala con instalar_fijado (del repositorio)" test "$c" = 0
   c=$(grep -c 'name: "falco", run: "always", args: \["descarga", ARGUS_LAB_CACHE_NOTA\]' "$raiz/Vagrantfile")
   acepta "el Vagrantfile: el defender descarga" test "$c" = 1
-  c=$(grep -c 'args: \[(ARGUS_LAB_CACHE_DESCARGAS ? "cache" : "directo"), ARGUS_LAB_CACHE_NOTA\]' "$raiz/Vagrantfile")
-  acepta "el Vagrantfile: los nodos, cache o directo según argus_lab_cache_descargas" test "$c" = 1
+  # [CACHE-DESCARGAS-D342] el origen de las VMs que no descargan, en un único lugar (ARGUS_LAB_CACHE_ORIGEN)
+  c=$(grep -c '^ARGUS_LAB_CACHE_ORIGEN = ARGUS_LAB_CACHE_DESCARGAS ? "cache" : "directo"$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: ARGUS_LAB_CACHE_ORIGEN, cache o directo según argus_lab_cache_descargas" test "$c" = 1
+  c=$(grep -c 'ARGUS_LAB_CACHE_DESCARGAS ?' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile elige cache o directo en un solo sitio" test "$c" = 1
+  c=$(grep -c '^      args: \[ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA\],$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: falco en los nodos, con ARGUS_LAB_CACHE_ORIGEN" test "$c" = 1
   c=$(grep -c "falco_instalar.sh \"\\\$@\"'" "$raiz/Vagrantfile")
   acepta "el Vagrantfile pasa los argumentos a falco_instalar.sh en los dos aprovisionadores" test "$c" = 2
   for f in Vagrantfile Makefile .gitignore; do
     c=$(grep -c 'CHECKSUMS' "$raiz/$f")
     acepta "$f sin dist/vendor/CHECKSUMS" test "$c" = 0
   done
+  # [CACHE-DESCARGAS-D342] el agente de Wazuh: del .deb comprobado con provisioning/wazuh/SHA256; el defender descarga, las demás VMs
+  # (client, suricata, zeek y los nodos de control), ARGUS_LAB_CACHE_ORIGEN.
+  w=$raiz/scripts/vigilancia/wazuh_agente_instalar.sh
+  c=$(grep -c '^  ao_deb_obtener "\$ORIGEN" wazuh-agent "\$V" "\$SRC/SHA256" "\$CACHE" preparar_repo' "$w")
+  acepta "wazuh_agente_instalar.sh consigue el .deb con ao_deb_obtener y provisioning/wazuh/SHA256" test "$c" = 1
+  c=$(grep -c '^  ao_instalar_deb_fijado wazuh-agent "\$V" "\$AO_DEB"' "$w")
+  acepta "wazuh_agente_instalar.sh instala con ao_instalar_deb_fijado" test "$c" = 1
+  c=$(grep -c '[^_]instalar_fijado wazuh-agent' "$w")
+  acepta "wazuh_agente_instalar.sh ya no instala con instalar_fijado (del repositorio)" test "$c" = 0
+  c=$(grep -c '^[[:space:]]*repo_oficial ' "$w"); d=$(grep -c '^  repo_oficial wazuh ' "$w")
+  acepta "wazuh_agente_instalar.sh pone el repositorio solo dentro de preparar_repo" test "$c" = 1 -a "$d" = 1
+  c=$(awk '/ao_deb_obtener "\$ORIGEN" wazuh-agent/ {print NR; exit}' "$w"); d=$(awk '/^  exit 0$/ {print NR; exit}' "$w")
+  acepta "wazuh_agente_instalar.sh: el defender consigue el .deb antes del «nada que hacer»" test "${c:-0}" -gt 0 -a "${d:-0}" -gt "${c:-0}"
+  c=$(grep -c '^      args: \["descarga", ARGUS_LAB_CACHE_NOTA\], inline: WAZUH_AGENT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: el defender descarga el agente de Wazuh" test "$c" = 1
+  c=$(grep -c '^      args: \[ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA\], inline: WAZUH_AGENT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: client, suricata, zeek y los nodos, con ARGUS_LAB_CACHE_ORIGEN" test "$c" = 4
+  c=$(grep -c 'inline: WAZUH_AGENT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: los 5 aprovisionadores wazuh-agent, todos con su origen" test "$c" = 5
+  c=$(grep -c "^WAZUH_AGENT_INSTALL = 'bash /vagrant/scripts/vigilancia/wazuh_agente_instalar.sh \"\$@\"'$" "$raiz/Vagrantfile")
+  acepta "el Vagrantfile pasa los argumentos a wazuh_agente_instalar.sh" test "$c" = 1
+  v=$(tr -d '[:space:]' < "$raiz/provisioning/wazuh/VERSION")
+  c=$(grep -c "  wazuh-agent_${v}_amd64.deb\$" "$raiz/provisioning/wazuh/SHA256")
+  acepta "provisioning/wazuh/SHA256 tiene la línea de la versión de VERSION" test "$c" = 1
   c=$(grep -c "provisioning/falco/SHA256 | awk" "$raiz/Makefile")
   acepta "vendor-download compara con provisioning/falco/SHA256" test "$c" = 1
   c=$(grep -A3 'EMECAS_PASO) vagrant-destroy --' "$raiz/Makefile" | grep -c 'EMECAS_PASO) cache-descargas-vaciar --')
