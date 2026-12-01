@@ -11102,3 +11102,80 @@ una rama de archivo; EMECAS+++ verde desde cero.
   cuatro primeros se provisionan antes que el manager, igual que en DAY341).
 - **`vagrant ssh -c` habla el idioma de la VM**: apt escribe `Des:` donde el log del EMECAS escribe `Get:`.
 - **Un comando con un hueco (`FECHA`) no es un comando**: se da con el nombre real.
+
+## DAY343 — caché de descargas por corrida: Vault, una sola descarga de 188 MB; clave de OBS de Zeek a punto de caducar [CACHE-DESCARGAS-D343]
+
+### Hecho DAY343
+- **Medido antes de elegir producto** (punto 1 de la continuidad): `scripts/etcd_ha/d343_contar_descargas.sh LOG` cuenta
+  los `Get:N https://` de paquetes (no de índices) por servidor, paquete, versión y VMs. Sobre el último verde de DAY342
+  (`emecas_20261130_153124.log`): 1961 paquetes por red y 73 líneas de índices. De terceros, **solo Vault se bajaba en
+  más de una VM** (`vault 2.2.1-1 [188 MB]`, defender y control-1); Falco y el agente de Wazuh, 1 (defender); Temurin y
+  Arrow, 1 (defender); wazuh-manager (622 MB), 1 (wazuh). Zeek no salía: su repositorio es `http://` (ver Medido).
+- **#211, `fix/d343-cache-vault`** (`e81171ae`; merge `64a2055c`), tercer producto de DEBT-LAB-TERCEROS-CACHE-CORRIDA-001:
+  - `provisioning/vault/SHA256`: `4bc5e8c3…ef96f54` para `vault_2.2.1-1_amd64.deb`, del índice `Packages` firmado de
+    apt.releases.hashicorp.com (`apt-cache show vault=2.2.1-1` en el defender: `Size: 187583966`, `Depends: openssl`).
+  - `vault_instalar.sh ORIGEN [NOTA]`, como Falco y el agente: `ao_deb_obtener` y `ao_instalar_deb_fijado`. El defender
+    (`descarga`) consigue siempre el .deb; control-1 (`ARGUS_LAB_CACHE_ORIGEN`), solo si hay que instalar. El repositorio
+    de HashiCorp y su `apt-get update`, solo si hay que bajar (`vault_preparar_repo`); hasta DAY342 se ponía siempre,
+    para migrar las VMs a la clave rotada el 10-sep (migración que ya hizo cada EMECAS desde cero desde DAY333). El
+    borrado del anillo de antes de la rotación, igual que antes.
+  - `Vagrantfile`: `VAULT_INSTALL` pasa `"$@"`; defender, `["descarga", ARGUS_LAB_CACHE_NOTA]`; control-1,
+    `[ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA]`. `all.yml` y `lab_comun.rb`: «Hoy: Falco, el agente de Wazuh y Vault.»
+  - Tests: `test-vault-instalar` 32/32 (origen y `SHA256`); `test-apt-deb-fijado` 69/69 (estáticos de Vault);
+    `test_lab_comun.rb` 24/24. Contra el código de main fallan los 10 estáticos nuevos de código y los 3 de origen (el
+    de la línea de `SHA256` es un dato y pasa). Los caminos de `main` (descarga/cache, instalado o no, sin caché, origen
+    malo), probados con dobles en la copia de Claude.
+- **EMECAS+++ production desde cero sobre `e81171ae`**: la primera (`emecas_20261201_071355.log`) FALLÓ a las 2h00m en
+  `test-firewall-e2e` (antispoof, líneas 146 y 149; ver Medido); repetida entera, **VERDE en 4h33m**
+  (`emecas_20261201_095218.log`, hito 28/28). `git diff --stat e81171ae main` tras el merge, vacío.
+- Archivo: `archivo/parcheadores-d343` (`d343_contar_descargas.sh`, `d343_cache_vault.py` y el de docs).
+
+### Medido DAY343
+- **Vault, de 2 descargas a 1**: en las dos corridas de `e81171ae`, `vault 2.2.1-1`, 1 vez, en el defender («bajado del
+  mantenedor a la caché /vagrant/dist/vendor»); control-1, «de la caché /vagrant/dist/vendor (no se baja)»; las dos,
+  «copia en /var/cache/apt/archives». De terceros por `https://`, una descarga por artefacto (1962 paquetes por red en
+  total; los repetidos son de `snapshot.debian.org`).
+- **Zeek se baja por `http://` y desde un espejo**: `zeek_instalar.sh` pone el repositorio de OBS con `http://` (la clave,
+  por https), y OBS redirige a un espejo (`mirror.aardsoft.fi` en DAY342): `libbroker-9.0-dev`, `zeek-9.0*`,
+  `zeekctl-9.0`, solo en la VM zeek, una vez cada uno. La integridad la da el `InRelease` firmado con la clave de
+  `provisioning/zeek/CLAVE`; el transporte, sin cifrar.
+- **La clave de OBS de Zeek caduca el 2-dic-2026 a las 12:27:55 UTC** (13:27 en Madrid) y el 1-dic no estaba prorrogada:
+  `Release.key` de download.opensuse.org (sha256 `b67ae73b…fcfc1377`), huella `F9FA0223B56B116C363737EF5DA57BDD6DD785CA`
+  (la de `provisioning/zeek/CLAVE`), creada 1727094475, caduca 1796214475; la de `/usr/share/keyrings/zeek.gpg` en la
+  VM zeek, la misma. Sin prórroga, la provisión de zeek fallará en el `apt-get update --error-on=any`.
+- **Antispoof, otra comprobación**: en `emecas_20261201_071355.log`, `test_protegidos_antispoof_root` falló en las
+  líneas 146 (`.22` y `.23` no deben mover `_IF` ni `_MAC`) y 149 (lo que entra por `lo` no cuenta), no en la 158 (A8).
+  `i0` se lee una vez antes de la 146: un solo incremento de `_IF` después de esa lectura hace fallar las dos. Repetido
+  20 veces en el defender con el lab en reposo: 20/20, 16/16 comprobaciones. ctest pasó los 25 de `e2e` uno tras otro
+  (12,45 s reales, 12,15 s·proc). En los logs guardados, `FALLA linea`: 24-nov (158), 28-nov (158) y 1-dic (146 y 149).
+- **`W: Download is performed unsandboxed as root`**: también con Vault, en el defender (aviso; el hash se comprueba
+  después).
+
+### Deudas
+- **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001**: avanza con Vault (#211). De lo que baja apt, ya no queda nada de terceros que
+  se baje en más de una VM (medido). Sigue ABIERTA para etcd (3 nodos, tarball con `wget`: hace falta el equivalente de
+  `ao_deb_obtener` para ficheros y decidir quién descarga, porque el defender no lo usa).
+- **DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001**: se amplía al bloque A2-A7 (líneas 146 y 149, ver Medido). El arreglo:
+  que cada `CHECK` de contadores imprima el valor esperado y el leído (y partir el de la 158), para que el próximo fallo
+  diga qué contador subió y cuánto. Hipótesis sin medir: paquetes contados después de los 300 ms del `usleep` bajo la
+  carga del EMECAS.
+- **DEBT-LAB-ZEEK-REPO-HTTP-001 — ABIERTA (nueva DAY343)**: el repositorio de OBS de Zeek, `http://` (ver Medido).
+  Decidir si se pasa a `https://` (y comprobar que el espejo al que redirige lo sirve) o si basta la firma. Con la deuda
+  madre de terceros.
+- **DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001 — ABIERTA (nueva DAY343)**: comprobar el 2-dic, antes de las 12:27:55 UTC, si OBS
+  ha prorrogado la clave con la misma huella; si sí, `vagrant provision zeek --provision-with install-zeek` en el lab y
+  medir la caducidad nueva; si no, ninguna provisión de zeek pasa después de esa hora.
+- **DEBT-CRYPTO-POSTCUANTICA-001 — ABIERTA, prioridad BAJA (pedida por Alonso DAY342)**: inventariar dónde aRGus negocia
+  o firma claves y planificar el paso a criptografía postcuántica (ML-KEM para el intercambio, ML-DSA para la firma)
+  cuando OpenSSL, Vault y libsodium lo soporten bien. Motivo: en un hospital, el tráfico grabado hoy podría descifrarse
+  con un ordenador cuántico futuro. Hoy no se cambia ningún mecanismo de cifrado.
+
+### Lecciones DAY343
+- **Un parcheador con datos en líneas largas, con los datos escapados en ASCII** (`ascii()`, no `repr()`): el Python
+  3.9.6 del Mac rechazó un fichero UTF-8 válido («Non-UTF-8 code starting with '\xe2'») con una línea de miles de
+  caracteres; con los datos en ASCII, el mismo cambio entró. Hipótesis sin medir: el tokenizador parte las líneas largas
+  y corta un carácter multibyte.
+- **Un recuento «por red» cuenta también `http://`** (DAY343: Zeek no salía en el de `https://`).
+- **Un intermitente se mide también en aislado, con el lab en reposo, antes de relanzar** (DAY343: 20/20 bien frente a
+  1 fallo en la corrida): separa «el test está mal» de «falla bajo carga» en minutos, no en 4 h.
+- **Antes de dar por hecho qué falló, leer las líneas** (DAY343: predije el A8 de la 158 y eran la 146 y la 149).
