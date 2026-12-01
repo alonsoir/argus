@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/terceros/test_vault_instalar.sh — [TERCEROS-VAULT-D333] tests de las funciones vault_* de vault_instalar.sh y
-# de provisioning/vault/{VERSION,CLAVE} (Mac, sin VMs ni red: no tocan el sistema). Cada caso de rechazo se vuelve a
+# de provisioning/vault/{VERSION,CLAVE,SHA256} (Mac, sin VMs ni red: no tocan el sistema). Cada caso de rechazo se vuelve a
 # correr contra funciones que lo aceptan todo, y tiene que fallar ahí: así se ve que el test distingue.
 set -u
 LC_ALL=C; export LC_ALL
@@ -24,6 +24,13 @@ huellas() { grep -v '^#' "$1" | tr -d ' \t' | grep -E '^[0-9A-F]{40}$' | sort -u
 version_repo() { vault_version_valida "$(tr -d '[:space:]' < "$src/VERSION")"; }
 clave_es() { [ "$(huellas "$src/CLAVE")" = "$1" ]; }
 clave_sin_basura() { [ "$(grep -v '^#' "$src/CLAVE" | grep -vc '^[[:space:]]*$')" = 1 ]; }
+# [CACHE-DESCARGAS-D343] provisioning/vault/SHA256: la línea del .deb de VERSION, con el sha256 medido DAY343
+DEB_SHA=4bc5e8c3baaf8fdd4909daa7a4a9062d5bbf0c6c18e7a0623ebe3b0e7ef96f54
+sha_es() {
+  local v; v=$(tr -d '[:space:]' < "$src/VERSION")
+  [ "$(grep -v '^[[:space:]]*#' "$src/SHA256" | awk -v n="vault_${v}_amd64.deb" 'NF == 2 && $2 == n {print $1}')" = "$1" ]
+}
+sha_sin_basura() { [ "$(grep -v '^[[:space:]]*#' "$src/SHA256" | grep -vc '^[[:space:]]*$')" = 1 ]; }
 
 los_casos() {
   acepta "versión 2.2.1-1 válida" vault_version_valida 2.2.1-1
@@ -48,6 +55,16 @@ los_casos() {
   acepta "provisioning/vault/CLAVE es la huella contrastada DAY333" clave_es "$NUEVA"
   acepta "provisioning/vault/CLAVE: una sola línea sin comentar" clave_sin_basura
   rechaza "provisioning/vault/CLAVE no es la clave de antes de la rotación" clave_es "$VIEJA"
+  acepta "origen descarga (el defender)" vault_origen_valido descarga
+  acepta "origen cache (control-1, caché encendida)" vault_origen_valido cache
+  acepta "origen directo (control-1, caché apagada)" vault_origen_valido directo
+  rechaza "origen vacío (aprovisionador sin args)" vault_origen_valido ""
+  rechaza "origen desconocido" vault_origen_valido red
+  rechaza "origen en mayúsculas" vault_origen_valido Cache
+  rechaza "origen con la nota pegada" vault_origen_valido "cache [CACHE-DESCARGAS-D341]"
+  acepta "provisioning/vault/SHA256: vault de VERSION, 4bc5e8c3…" sha_es "$DEB_SHA"
+  acepta "provisioning/vault/SHA256: una sola línea sin comentar" sha_sin_basura
+  rechaza "provisioning/vault/SHA256 no es el del agente de Wazuh" sha_es 873cfec3720a7d7a344afc2c646cf5895a04caa3e4dd7b5124987264f711db94
 }
 
 los_casos
@@ -58,7 +75,9 @@ total=$fallos
 vault_version_valida() { return 0; }
 vault_binario_cuadra() { return 0; }
 vault_anillo_huerfano() { return 0; }
+vault_origen_valido() { return 0; }
 clave_es() { return 0; }
+sha_es() { return 0; }
 esperados=$rechazos; casos=0; fallos=0; rechazos=0; rechazos_vistos=0
 los_casos > /dev/null
 if [ "$rechazos_vistos" = "$esperados" ]; then

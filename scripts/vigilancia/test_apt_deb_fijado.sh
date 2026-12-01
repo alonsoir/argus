@@ -184,7 +184,7 @@ los_casos() {
   rechaza "instalar un .deb con la arquitectura mal formada: falla" r_instalar_arquitectura
 }
 
-# Quién lo usa: falco_instalar.sh y wazuh_agente_instalar.sh ([CACHE-DESCARGAS-D342]) instalan desde el .deb comprobado, el
+# Quién lo usa: falco_instalar.sh, wazuh_agente_instalar.sh ([CACHE-DESCARGAS-D342]) y vault_instalar.sh ([CACHE-DESCARGAS-D343]) instalan desde el .deb comprobado, el
 # Vagrantfile les da su origen y nadie usa ya dist/vendor/CHECKSUMS.
 estaticos() {
   local c v
@@ -240,6 +240,33 @@ estaticos() {
   v=$(tr -d '[:space:]' < "$raiz/provisioning/falco/VERSION")
   c=$(grep -c "  falco_${v}_amd64.deb\$" "$raiz/provisioning/falco/SHA256")
   acepta "provisioning/falco/SHA256 tiene la línea de la versión de VERSION" test "$c" = 1
+  # [CACHE-DESCARGAS-D343] Vault: del .deb comprobado con provisioning/vault/SHA256; el defender descarga, control-1,
+  # ARGUS_LAB_CACHE_ORIGEN.
+  w=$raiz/scripts/terceros/vault_instalar.sh
+  c=$(grep -c '^    ao_deb_obtener "\$origen" vault "\$v" "\$src/SHA256" "\$cache" vault_preparar_repo' "$w")
+  acepta "vault_instalar.sh consigue el .deb con ao_deb_obtener y provisioning/vault/SHA256" test "$c" = 1
+  c=$(grep -c '^    ao_instalar_deb_fijado vault "\$v" "\$AO_DEB"' "$w")
+  acepta "vault_instalar.sh instala con ao_instalar_deb_fijado" test "$c" = 1
+  c=$(grep -c '[^_]instalar_fijado vault' "$w")
+  acepta "vault_instalar.sh ya no instala con instalar_fijado (del repositorio)" test "$c" = 0
+  c=$(grep -c '^[[:space:]]*repo_oficial ' "$w")
+  d=$(awk '/^vault_preparar_repo\(\) \{$/ {f = NR} /^  repo_oficial hashicorp / {r = NR} END {print (f && r == f + 1) ? 1 : 0}' "$w")
+  acepta "vault_instalar.sh pone el repositorio solo dentro de vault_preparar_repo" test "$c" = 1 -a "$d" = 1
+  c=$(grep -c '^[[:space:]]*actualizar_indices ' "$w"); d=$(grep -c '^  actualizar_indices || ' "$w")
+  acepta "vault_instalar.sh actualiza los índices solo dentro de vault_preparar_repo" test "$c" = 1 -a "$d" = 1
+  c=$(awk '/ao_deb_obtener "\$origen" vault/ {print NR; exit}' "$w"); d=$(awk '/log "vault \$v ya instalado"/ {print NR; exit}' "$w")
+  acepta "vault_instalar.sh: el defender consigue el .deb antes del «ya instalado»" test "${c:-0}" -gt 0 -a "${d:-0}" -gt "${c:-0}"
+  c=$(grep -c '^    defender.vm.provision "shell", name: "vault-install", args: \["descarga", ARGUS_LAB_CACHE_NOTA\], inline: VAULT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: el defender descarga Vault" test "$c" = 1
+  c=$(grep -c '^    etcd.vm.provision "shell", name: "vault-install", args: \[ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA\], inline: VAULT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: control-1, Vault con ARGUS_LAB_CACHE_ORIGEN" test "$c" = 1
+  c=$(grep -c 'inline: VAULT_INSTALL$' "$raiz/Vagrantfile"); d=$(grep -c 'args: \[.*\], inline: VAULT_INSTALL$' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile: los 2 aprovisionadores vault-install, los dos con su origen" test "$c" = 2 -a "$d" = 2
+  c=$(grep -c '^  bash /vagrant/scripts/terceros/vault_instalar.sh "\$@" || ' "$raiz/Vagrantfile")
+  acepta "el Vagrantfile pasa los argumentos a vault_instalar.sh" test "$c" = 1
+  v=$(tr -d '[:space:]' < "$raiz/provisioning/vault/VERSION")
+  c=$(grep -c "  vault_${v}_amd64.deb\$" "$raiz/provisioning/vault/SHA256")
+  acepta "provisioning/vault/SHA256 tiene la línea de la versión de VERSION" test "$c" = 1
 }
 
 los_casos
