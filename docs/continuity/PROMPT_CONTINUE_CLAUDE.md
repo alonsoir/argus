@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY343 (sigue de DAY342)
+# aRGus NDR — prompt de continuidad DAY344 (sigue de DAY343)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,46 +12,54 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
-- **DAY342** (detalle en `docs/BACKLOG.md`, sección DAY342): main en `2f8188a7` (merge del #209). Entraron:
-  - **#209** (segundo producto de DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, el agente de Wazuh, y un arreglo de la función
-    genérica): `provisioning/wazuh/SHA256` (sha256 del .deb de `wazuh-agent` 4.14.10-1, del índice firmado de Wazuh);
-    `wazuh_agente_instalar.sh ORIGEN [NOTA]`, como Falco; en el `Vagrantfile`, `ARGUS_LAB_CACHE_ORIGEN` (cache o
-    directo, en un único sitio; también para Falco). `ao_instalar_deb_fijado` deja una copia del .deb comprobado en
-    `/var/cache/apt/archives` antes del `apt-get install`: con el repositorio del mantenedor en las fuentes (el
-    defender), apt volvía a bajar el paquete (Falco, desde el #207). `test-apt-deb-fijado`, 58 casos.
-  - El PR de docs de DAY342 (BACKLOG, esta continuidad y la línea 87 del README).
-- EMECAS+++ desde cero de `a8671628`: **VERDE en 4h39m** (`emecas_20261130_153124.log`). Descargas por red: el agente
-  1 y Falco 1, las dos en el defender (DAY341: 7 y 2); 11 instalaciones «copia en /var/cache/apt/archives». El de
-  `68000017`, VERDE en 4h37m (agente 2, Falco 2). `git diff --stat a8671628 main`, vacío.
-- **Corrección de DAY341**: el #207 no dejó «una sola descarga» de Falco; el defender la bajaba dos veces. Corregido en
-  el BACKLOG (sección DAY341) y arreglado en el #209.
+- **DAY343** (detalle en `docs/BACKLOG.md`, sección DAY343): main en el merge del PR de docs de DAY343; antes,
+  `64a2055c` (merge del #211). Entraron:
+  - **#211** (tercer producto de DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, Vault): `provisioning/vault/SHA256` (sha256 del
+    .deb de `vault` 2.2.1-1, `4bc5e8c3…`, del índice firmado de HashiCorp; `Depends: openssl`);
+    `vault_instalar.sh ORIGEN [NOTA]`, como Falco y el agente; el repositorio de HashiCorp, solo si hay que bajar. El
+    defender descarga; control-1, `ARGUS_LAB_CACHE_ORIGEN`. `test-vault-instalar` 32 casos, `test-apt-deb-fijado` 69.
+  - El PR de docs de DAY343 (BACKLOG y esta continuidad).
+- Antes de elegir producto se midió (`scripts/etcd_ha/d343_contar_descargas.sh LOG`, en el archivo del día): en el verde
+  de DAY342, de terceros por apt solo Vault se bajaba en más de una VM (2). Ahora, cada artefacto de terceros por apt,
+  una vez por corrida.
+- EMECAS+++ desde cero de `e81171ae`: la primera FALLÓ en `test-firewall-e2e` (antispoof, líneas 146 y 149; aislado,
+  20/20 bien); repetida, **VERDE en 4h33m** (`emecas_20261201_095218.log`). Vault: 1 descarga (defender); control-1, de
+  la caché. `git diff --stat e81171ae main`, vacío.
+- **Clave de OBS de Zeek**: caduca el **2-dic-2026 a las 12:27:55 UTC** (13:27 en Madrid); el 1-dic seguía sin
+  prorrogar (misma huella `F9FA…85CA` en OBS y en el lab). DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001.
+- Nuevas DAY343: DEBT-LAB-ZEEK-REPO-HTTP-001 (Zeek se baja por `http://` desde un espejo de OBS; la firma, comprobada),
+  DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001 y DEBT-CRYPTO-POSTCUANTICA-001 (baja prioridad).
+  DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 se amplía al bloque A2-A7.
 - **Dependabot**: las 8 alertas del lock de semgrep siguen (DEBT-AUDIT-SEMGREP-DEPENDABOT-001); decisión de Alonso.
 - La deuda madre de terceros sigue ABIERTA con las lentes **E** (reglas de `suricata-update`), **F** (caja de Vagrant
   sin `box_download_checksum`) y **G** (reglas `p/c` de `make audit` y `--metrics off`).
 - Siguen abiertas de DAY341: DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001 y DEBT-HARDENED-FALCO-DEB-SIN-HASH-001; de
   DAY339, DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 y DEBT-BRONCE-SINTETICO-EN-LAB-001.
-- Ramas: `fix/d342-cache-wazuh-agente`, borrada. Archivo: `archivo/parcheadores-d342` (`d342_cache_wazuh_agente.py`,
-  `d342_cache_apt_archivos.py` y el parcheador de docs de DAY342).
-- Lab al cerrar DAY342: el del EMECAS verde de `a8671628`.
+- Ramas: `fix/d343-cache-vault`, borrar en local y en GitHub. Archivo: `archivo/parcheadores-d343`
+  (`d343_contar_descargas.sh`, `d343_cache_vault.py` y el parcheador de docs de DAY343).
+- Lab al cerrar DAY343: el del EMECAS verde de `e81171ae`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338, DAY339, DAY340, DAY341 y DAY342)
-1. **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, el siguiente producto** (Falco, #207; el agente de Wazuh, #209; el
-   orden entre los demás, por decidir). Antes de elegir, contar en el log del último verde los `Get:` por red de cada
-   artefacto y VM (`grep -n -E 'Get:[0-9]+ https://' logs/lab/emecas/emecas_20261130_153124.log`): lo que se baje en
-   más de una VM es candidato (los de `wget`, como etcd, no salen ahí). Sin medir: Vault (defender y control-1,
-   188 MB) y etcd (3 nodos, tarball con `wget`; el defender no lo usa, así que hay que decidir quién descarga). Su `provisioning/<producto>/SHA256` desde el canal que
-   firme el mantenedor, y `ao_deb_obtener`/`ao_instalar_deb_fijado` (o su equivalente para ficheros que no son .deb).
-   Una VM descarga, el defender; las demás, de la caché. Antes de diseñar: dependencias del paquete (`dpkg-deb -f`) y
-   si el log enseña que ya se bajaba o «ya estaba». Al comprobarlo, los `Get:` por red de todo el log, también los del
-   `apt-get install`. Un producto por PR, con su EMECAS.
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338, DAY339, DAY340, DAY341, DAY342 y DAY343)
+0. **2-dic, antes de las 12:27:55 UTC: la clave de OBS de Zeek** (DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001). Leer la
+   `Release.key` de `https://download.opensuse.org/repositories/security:/zeek/Debian_12/` con `gpg --show-keys
+   --with-colons`: misma huella y caducidad posterior a 1796214475. Si está prorrogada, `vagrant provision zeek
+   --provision-with install-zeek` y medir la caducidad en `/usr/share/keyrings/zeek.gpg`; si no, no lanzar un EMECAS que
+   provisione zeek después de esa hora.
+1. **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, lo que queda: etcd** (Falco #207, el agente de Wazuh #209, Vault #211; por
+   apt ya no queda nada de terceros que se baje dos veces, medido DAY343). etcd: 3 nodos, tarball con `wget` (no sale en
+   los `Get:`); hace falta el equivalente de `ao_deb_obtener` para ficheros que no son .deb y decidir quién descarga
+   (el defender no lo usa). Antes: contar cuántas veces se baja en el log (los mensajes de `etcd_instalar.sh`). Un
+   producto por PR, con su EMECAS. Contar con `d343_contar_descargas.sh` (en `archivo/parcheadores-d343`), que solo ve
+   `https://`: Zeek va por `http://`.
 2. **Lentes E, F y G** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (nuevas DAY340; el orden entre ellas, por
    decidir): E, las reglas de `suricata-update` (`Vagrantfile:1238`; hoy, las del día en cada provisión); F,
    `box_download_checksum` para `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian); G, las reglas
    `p/c` de `audit-taint`, fijadas, y `--metrics off`. Una lente por PR, con su EMECAS (G, sin él: no toca el lab).
    Al cerrar E y F, el README de la línea 87 (hoy las nombra como excepciones).
 3. Menores: DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001, DEBT-HARDENED-FALCO-DEB-SIN-HASH-001,
-   DEBT-EMECAS-RESUMEN-APT-001, DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 (partir el CHECK de la línea 158),
+   DEBT-EMECAS-RESUMEN-APT-001, DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 (cada CHECK de contadores imprime el
+   esperado y el leído; ha fallado en la 158 y, DAY343, en la 146 y la 149), DEBT-LAB-ZEEK-REPO-HTTP-001,
    DEBT-LAB-APT-DEBIAN-UPDATE-SIN-COMPROBAR-001, DEBT-LAB-PROVISION-SCRIPT-MUERTO-001, DEBT-TERCEROS-DESCARGA-COMUN-001,
    DEBT-LAB-CURL-NODOS-001, DEBT-LAB-HARDENED-VAULT-CLAVE-001, DEBT-MAKE-CHECK-LIBBPF-001,
    DEBT-SNIFFER-LIBBPF-ORDEN-LDCONFIG-001 (RUNPATH o `libbpf.a`; medir con `/proc/<pid>/maps`),
@@ -91,9 +99,15 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    `git branch -vv` de DAY338, de DAY202 a DAY337): revisar y borrar con `git branch -d`.
 10. **Subir la fecha de Debian**: un commit que cambia `argus_debian_snapshot` y su EMECAS+++. No a una fecha con el
     `6.1.0-55` mientras el #1154153 siga abierto.
-11. **2-dic-2026**: caduca la clave de OBS de Zeek; comprobar que OBS la ha prorrogado con la misma huella.
+11. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
+    OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-342)
+## Lecciones medidas (DAY334-343)
+- **Un parcheador con datos en líneas largas, con los datos escapados en ASCII** (`ascii()`, no `repr()`): el Python
+  3.9.6 del Mac rechazó un UTF-8 válido («Non-UTF-8 code») en una línea de miles de caracteres (DAY343).
+- **Un recuento «por red» cuenta también `http://`** (DAY343: Zeek no salía en el de `https://`).
+- **Un intermitente se mide también en aislado, con el lab en reposo, antes de relanzar** (DAY343: 20/20 bien frente a
+  1 fallo en la corrida). Y antes de dar por hecho qué falló, leer las líneas (predije la 158; eran la 146 y la 149).
 - **apt vuelve a bajar un .deb local si el repositorio del mantenedor está en las fuentes** (DAY342: en el defender,
   `apt-get install ./<deb>` bajó otra vez Falco y el agente de Wazuh, misma versión y mismo hash): una copia comprobada
   en `/var/cache/apt/archives`, con el nombre que apt espera, lo evita («0 B/13,6 MB»).
@@ -203,7 +217,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Terceros en `provisioning/<producto>/`: Falco 0.43.1 (`SHA256` del .deb, `7b89e294…`; caché de descargas DAY341),
   Wazuh 4.14.10-1 (`SHA256` del .deb del agente, `873cfec3…`; caché de descargas DAY342),
   Zeek serie 9.0 (hoy 9.0.1-0), ONNX Runtime
-  1.17.1 (NuGet, SHA512), libsodium 1.0.19 (minisign + SHA256), Vault 2.2.1-1 (clave apt `D55C0D1A…CA026560`),
+  1.17.1 (NuGet, SHA512), libsodium 1.0.19 (minisign + SHA256), Vault 2.2.1-1 (clave apt `D55C0D1A…CA026560`;
+  `SHA256` del .deb, `4bc5e8c3…`; caché de descargas DAY343),
   Arrow/Parquet 24.0.0-1 (las 25 claves de `downloads.apache.org/arrow/KEYS`), etcd 3.6.16 (SHA256 `c8c0d96d…`),
   libbpf 1.4.6 (commit `fdf402b3…`), cpp-httplib 0.67.0 (commit `7800c3dc…`), etcd-cpp-apiv3 0.15.3 (commit
   `e31ac4d4…`), Kuzu 0.11.3 (SHA256 `e99f9671…`), Temurin `21.0.7.0.0+6-0` (clave `3B04D753…F8F04B`), pyarrow 26.0.1
@@ -242,7 +257,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- Duraciones EMECAS+++ (verdes): DAY342 #209 4h37m y 4h39m; DAY341 #207 4h33m;
+- Duraciones EMECAS+++ (verdes): DAY343 #211 4h33m; DAY342 #209 4h37m y 4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
   DAY333 Vault 4h25m, Arrow 4h37m; DAY332 4h29m; DAY331 4h27m. DAY336 por pasos: vagrant-up 27m, reload 6m, provision
