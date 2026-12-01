@@ -1,0 +1,9 @@
+# provisioning/vault/SHA256 — [CACHE-DESCARGAS-D343] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001: sha256 del .deb de Vault de
+# provisioning/vault/VERSION. Es la autoridad: scripts/terceros/vault_instalar.sh no instala un .deb cuyo sha256 no sea
+# este, venga de la caché (dist/vendor/) o del repositorio de HashiCorp. Formato: una línea por fichero,
+# "<64 hexadecimales en minúscula>  <nombre del .deb>"; las que empiezan por # son comentarios.
+# Origen: el campo SHA256 del índice Packages de apt.releases.hashicorp.com (bookworm main amd64), firmado con la clave
+# de provisioning/vault/CLAVE (apt lo comprobó al actualizar los índices). Medido DAY343 en el defender con
+# apt-cache show vault=2.2.1-1 (Filename pool/amd64/main/vault_2.2.1-1_amd64.deb, Size 187583966, Depends: openssl).
+# Al subir VERSION: el SHA256 de la versión nueva, de apt-cache show vault=<V> en una VM con el repositorio de HashiCorp.
+4bc5e8c3baaf8fdd4909daa7a4a9062d5bbf0c6c18e7a0623ebe3b0e7ef96f54  vault_2.2.1-1_amd64.deb

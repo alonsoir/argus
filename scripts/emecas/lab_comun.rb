@@ -31,7 +31,7 @@ module ArgusLabComun
   DESCRIPCION_DEFECTO = "true: el defender baja cada .deb de terceros una vez por corrida a dist/vendor/ (el EMECAS la " \
                         "vacía al empezar) y las demás VMs lo toman de ahí; si no está, FALLAN. false: cada VM lo baja " \
                         "de su mantenedor. En los dos casos cada VM comprueba el sha256 de provisioning/<producto>/SHA256 " \
-                        "antes de instalar. Hoy: Falco y el agente de Wazuh."
+                        "antes de instalar. Hoy: Falco, el agente de Wazuh y Vault."
   FABRICANTE = "ERROR DE FABRICANTE: avisar a aRGus (el laboratorio debió verlo antes); no es un fallo del despliegue"
 
   # -> [fecha_o_nil, limite, errores, avisos, aplicados, cache, descripcion]

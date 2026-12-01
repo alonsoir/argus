@@ -108,9 +108,11 @@ LAB_NTP_SHELL
 # con la versión exacta de provisioning/vault/VERSION y la clave del repositorio apt de HashiCorp comprobada por huella
 # (provisioning/vault/CLAVE, contrastada con la que publica HashiCorp). Antes: VAULT_PIN aquí y la clave bajada con wget
 # e instalada sin comprobar (HashiCorp la rotó el 10-sep-2026: se habría instalado cualquiera).
+# [CACHE-DESCARGAS-D343] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001: del .deb comprobado con provisioning/vault/SHA256; el
+# defender lo baja una vez por corrida a dist/vendor/ ("descarga") y control-1 lo toma de ahí (ARGUS_LAB_CACHE_ORIGEN).
 # ══════════════════════════════════════════════════════════════════════════════
 VAULT_INSTALL = <<-'VAULT_INSTALL_SHELL'
-  bash /vagrant/scripts/terceros/vault_instalar.sh || { echo "❌ vault install failed"; exit 1; }
+  bash /vagrant/scripts/terceros/vault_instalar.sh "$@" || { echo "❌ vault install failed"; exit 1; }
 VAULT_INSTALL_SHELL
 
 # [VAULT-SERVER-D312] PKI del lab en el Mac (scripts/etcd_ha/d312_pki.sh). Fuera del repo: llega a la VM etcd por el
@@ -701,7 +703,7 @@ BASHRC_EOF
     DEPENDENCIES_EOF
 
     # [VAULT-INSTALL-D312] Vault con la versión fijada; antes de vault-enterprise-bootstrap, que lo usa
-    defender.vm.provision "shell", name: "vault-install", inline: VAULT_INSTALL
+    defender.vm.provision "shell", name: "vault-install", args: ["descarga", ARGUS_LAB_CACHE_NOTA], inline: VAULT_INSTALL
 
     # ════════════════════════════════════════════════════════════════════════
     # Provisioning: directorio de runtime del grafo Kuzu (DAY 180)
@@ -1581,7 +1583,7 @@ NFT
     %w[ca.crt vault.crt vault.key etcd-server.crt etcd-server.key argus-infra.crt argus-infra.key].each do |f|
       etcd.vm.provision "pki-#{f}", type: "file", source: File.join(ARGUS_PKI_DIR, f), destination: "/tmp/argus-pki/#{f}"
     end
-    etcd.vm.provision "shell", name: "vault-install", inline: VAULT_INSTALL
+    etcd.vm.provision "shell", name: "vault-install", args: [ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA], inline: VAULT_INSTALL
 
     # [VAULT-ARRANQUE-D322] arranque de Vault (scripts/etcd_ha/vault_arranque_instalar.sh, ficheros en provisioning/vault/):
     # desellado ligado a vault.service (cada arranque de Vault, también un Restart=on-failure, lo dessella) con identidad
