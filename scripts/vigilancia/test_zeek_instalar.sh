@@ -58,4 +58,13 @@ if [ "$rechazos_vistos" = "$esperados" ]; then
 else
   echo "❌ contra un comprobador que lo acepta todo fallan $rechazos_vistos de los $esperados casos de rechazo"; total=$((total + 1))
 fi
+
+# [ZEEK-CLAVE-API-D344] la clave, de la API de OBS y no del espejo (el espejo no tenía la prórroga, DAY344).
+raiz=$(cd "$(dirname "$0")/../.." && pwd)
+c=$(grep -cF "'https://build.opensuse.org/projects/security:zeek/signing_keys/download?kind=gpg'" "$raiz/scripts/vigilancia/zeek_instalar.sh")
+if [ "$c" = 1 ]; then echo "✅ zeek_instalar.sh baja la clave de la API de OBS (1 vez)"
+else echo "❌ zeek_instalar.sh baja la clave de la API de OBS $c veces (se espera 1)"; total=$((total + 1)); fi
+c=$(grep -c 'Debian_12/Release\.key' "$raiz/scripts/vigilancia/zeek_instalar.sh")
+if [ "$c" = 0 ]; then echo "✅ zeek_instalar.sh no usa la Release.key del espejo"
+else echo "❌ zeek_instalar.sh usa $c veces la Release.key del espejo (se espera 0)"; total=$((total + 1)); fi
 [ "$total" = 0 ]
