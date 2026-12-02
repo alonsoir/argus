@@ -80,7 +80,10 @@ main() {
   [ -z "$fuera" ] || fallo "ya hay paquetes de Zeek fuera de la serie $s: $(echo $fuera) (comparten /opt/zeek; no se tocan: vagrant destroy zeek y volver a subirla)"
   # shellcheck source=lib_apt_oficial.sh
   . "$lib"
-  repo_oficial zeek https://download.opensuse.org/repositories/security:/zeek/Debian_12/Release.key "$src/CLAVE" \
+  # [ZEEK-CLAVE-API-D344] DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001: la clave, de la API de OBS y no del espejo. Medido
+  # DAY344: el 2-dic-2026 el espejo seguía dando la clave que caducaba ese día y la API, la misma huella prorrogada
+  # (sin medir: el espejo la renovaría al volver a publicar el repositorio). Se comprueba igual: la huella de CLAVE.
+  repo_oficial zeek 'https://build.opensuse.org/projects/security:zeek/signing_keys/download?kind=gpg' "$src/CLAVE" \
     http://download.opensuse.org/repositories/security:/zeek/Debian_12/ "/" || fallo "repositorio de Zeek"
   actualizar_indices || fallo "apt-get update"
   actuales=$(zeek_instalados | cut -d= -f1)
