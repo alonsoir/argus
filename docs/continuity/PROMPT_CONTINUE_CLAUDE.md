@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY344 (sigue de DAY343)
+# aRGus NDR — prompt de continuidad DAY345 (sigue de DAY344)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,8 +12,13 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
-- **DAY343** (detalle en `docs/BACKLOG.md`, sección DAY343): main en el merge del PR de docs de DAY343; antes,
-  `64a2055c` (merge del #211). Entraron:
+- **DAY344** (detalle en `docs/BACKLOG.md`, sección DAY344): main en el merge del PR de docs de DAY344; antes,
+  `1e980caf` (merge del #213). Entró:
+  - **#213** (DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001, CERRADA): `zeek_instalar.sh` baja la clave de OBS de la API
+    (`build.opensuse.org/projects/security:zeek/signing_keys/download?kind=gpg`), prorrogada con la misma huella hasta
+    el 26-ene-2029; el espejo (`download.opensuse.org/.../Release.key`) seguía dando la caducada el 2-dic. EMECAS+++ de
+    `58bed68b`, **VERDE en 4h17m**; después de la caducidad, `install-zeek` en el lab, bien.
+- **DAY343** (sección DAY343 del BACKLOG): `64a2055c` (merge del #211). Entraron:
   - **#211** (tercer producto de DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, Vault): `provisioning/vault/SHA256` (sha256 del
     .deb de `vault` 2.2.1-1, `4bc5e8c3…`, del índice firmado de HashiCorp; `Depends: openssl`);
     `vault_instalar.sh ORIGEN [NOTA]`, como Falco y el agente; el repositorio de HashiCorp, solo si hay que bajar. El
@@ -25,27 +30,23 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - EMECAS+++ desde cero de `e81171ae`: la primera FALLÓ en `test-firewall-e2e` (antispoof, líneas 146 y 149; aislado,
   20/20 bien); repetida, **VERDE en 4h33m** (`emecas_20261201_095218.log`). Vault: 1 descarga (defender); control-1, de
   la caché. `git diff --stat e81171ae main`, vacío.
-- **Clave de OBS de Zeek**: caduca el **2-dic-2026 a las 12:27:55 UTC** (13:27 en Madrid); el 1-dic seguía sin
-  prorrogar (misma huella `F9FA…85CA` en OBS y en el lab). DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001.
-- Nuevas DAY343: DEBT-LAB-ZEEK-REPO-HTTP-001 (Zeek se baja por `http://` desde un espejo de OBS; la firma, comprobada),
-  DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001 y DEBT-CRYPTO-POSTCUANTICA-001 (baja prioridad).
+- Nuevas DAY343, abiertas: DEBT-LAB-ZEEK-REPO-HTTP-001 (Zeek se baja por `http://` desde un espejo de OBS; la firma,
+  comprobada) y DEBT-CRYPTO-POSTCUANTICA-001 (baja prioridad).
   DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 se amplía al bloque A2-A7.
 - **Dependabot**: las 8 alertas del lock de semgrep siguen (DEBT-AUDIT-SEMGREP-DEPENDABOT-001); decisión de Alonso.
 - La deuda madre de terceros sigue ABIERTA con las lentes **E** (reglas de `suricata-update`), **F** (caja de Vagrant
   sin `box_download_checksum`) y **G** (reglas `p/c` de `make audit` y `--metrics off`).
 - Siguen abiertas de DAY341: DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001 y DEBT-HARDENED-FALCO-DEB-SIN-HASH-001; de
   DAY339, DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 y DEBT-BRONCE-SINTETICO-EN-LAB-001.
-- Ramas: `fix/d343-cache-vault`, borrar en local y en GitHub. Archivo: `archivo/parcheadores-d343`
-  (`d343_contar_descargas.sh`, `d343_cache_vault.py` y el parcheador de docs de DAY343).
-- Lab al cerrar DAY343: el del EMECAS verde de `e81171ae`.
+- Ramas: `fix/d344-zeek-clave-obs`, borrada. Archivo: `archivo/parcheadores-d344` (`d344_zeek_clave_api.py` y el
+  parcheador de docs de DAY344); el de DAY343, `archivo/parcheadores-d343` (con `d343_contar_descargas.sh`).
+- Lab al cerrar DAY344: el del EMECAS verde de `58bed68b`, con `install-zeek` aprovisionado otra vez tras la caducidad.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338, DAY339, DAY340, DAY341, DAY342 y DAY343)
-0. **2-dic, antes de las 12:27:55 UTC: la clave de OBS de Zeek** (DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001). Leer la
-   `Release.key` de `https://download.opensuse.org/repositories/security:/zeek/Debian_12/` con `gpg --show-keys
-   --with-colons`: misma huella y caducidad posterior a 1796214475. Si está prorrogada, `vagrant provision zeek
-   --provision-with install-zeek` y medir la caducidad en `/usr/share/keyrings/zeek.gpg`; si no, no lanzar un EMECAS que
-   provisione zeek después de esa hora.
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338, DAY339, DAY340, DAY341, DAY342, DAY343 y DAY344)
+0. (Menor) Medir cuándo publica el espejo la clave de OBS prorrogada: la `Release.key` de
+   `download.opensuse.org/repositories/security:/zeek/Debian_12/` con caducidad 1864125169 (la de la API, sha256
+   `909acf47…`). No bloquea nada: el lab la baja de la API desde el #213.
 1. **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, lo que queda: etcd** (Falco #207, el agente de Wazuh #209, Vault #211; por
    apt ya no queda nada de terceros que se baje dos veces, medido DAY343). etcd: 3 nodos, tarball con `wget` (no sale en
    los `Get:`); hace falta el equivalente de `ao_deb_obtener` para ficheros que no son .deb y decidir quién descarga
@@ -102,7 +103,12 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 11. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-343)
+## Lecciones medidas (DAY334-344)
+- **Una prórroga de OBS puede estar en build.opensuse.org antes que en download.opensuse.org**: mirar las dos antes de
+  decir «no prorrogada» (DAY344). Y un EMECAS anterior a una caducidad no prueba su arreglo: hace falta la medida de
+  después.
+- **«No commits between main and <rama>» en `gh pr create`** es un PR ya mergeado desde la web (DAY343, DAY344):
+  comprobar con `git log origin/main`.
 - **Un parcheador con datos en líneas largas, con los datos escapados en ASCII** (`ascii()`, no `repr()`): el Python
   3.9.6 del Mac rechazó un UTF-8 válido («Non-UTF-8 code») en una línea de miles de caracteres (DAY343).
 - **Un recuento «por red» cuenta también `http://`** (DAY343: Zeek no salía en el de `https://`).
@@ -216,7 +222,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Kernels: caja `6.1.0-25-amd64` (6.1.106-3); el del lab, el de la fecha: `6.1.0-54-amd64` (6.1.190-1).
 - Terceros en `provisioning/<producto>/`: Falco 0.43.1 (`SHA256` del .deb, `7b89e294…`; caché de descargas DAY341),
   Wazuh 4.14.10-1 (`SHA256` del .deb del agente, `873cfec3…`; caché de descargas DAY342),
-  Zeek serie 9.0 (hoy 9.0.1-0), ONNX Runtime
+  Zeek serie 9.0 (hoy 9.0.1-0; clave de OBS `F9FA…85CA` desde la API, caduca el 26-ene-2029, DAY344), ONNX Runtime
   1.17.1 (NuGet, SHA512), libsodium 1.0.19 (minisign + SHA256), Vault 2.2.1-1 (clave apt `D55C0D1A…CA026560`;
   `SHA256` del .deb, `4bc5e8c3…`; caché de descargas DAY343),
   Arrow/Parquet 24.0.0-1 (las 25 claves de `downloads.apache.org/arrow/KEYS`), etcd 3.6.16 (SHA256 `c8c0d96d…`),
@@ -257,7 +263,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- Duraciones EMECAS+++ (verdes): DAY343 #211 4h33m; DAY342 #209 4h37m y 4h39m; DAY341 #207 4h33m;
+- Duraciones EMECAS+++ (verdes): DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y 4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
   DAY333 Vault 4h25m, Arrow 4h37m; DAY332 4h29m; DAY331 4h27m. DAY336 por pasos: vagrant-up 27m, reload 6m, provision

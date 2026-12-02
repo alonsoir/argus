@@ -11179,3 +11179,43 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **Un intermitente se mide también en aislado, con el lab en reposo, antes de relanzar** (DAY343: 20/20 bien frente a
   1 fallo en la corrida): separa «el test está mal» de «falla bajo carga» en minutos, no en 4 h.
 - **Antes de dar por hecho qué falló, leer las líneas** (DAY343: predije el A8 de la 158 y eran la 146 y la 149).
+
+## DAY344 — la clave de OBS de Zeek, desde la API: prorrogada allí, caducada en el espejo [ZEEK-CLAVE-API-D344]
+
+### Hecho DAY344
+- **#213, `fix/d344-zeek-clave-obs`** (`58bed68b`; merge `1e980caf`), DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001:
+  - `zeek_instalar.sh` baja la clave de `https://build.opensuse.org/projects/security:zeek/signing_keys/download?kind=gpg`
+    (la API de OBS) en vez de la `Release.key` del espejo; `repo_oficial` sigue comprobando la huella contra
+    `provisioning/zeek/CLAVE`, que no cambia de huella (solo su comentario). La lista de apt, igual (`http://` al espejo).
+  - `test_zeek_instalar.sh`: la URL de la API, 1 vez; la `Release.key` del espejo, 0 (contra main fallan los dos).
+- **EMECAS+++ production desde cero sobre `58bed68b`: VERDE en 4h17m** (`emecas_20261202_080620.log`, de 08:06 a 12:23
+  hora de Madrid; la VM zeek, aprovisionada antes de la caducidad).
+- **Después de la caducidad**, en el lab de ese verde: `/usr/share/keyrings/zeek.gpg` con caducidad 1864125169, y
+  `vagrant provision zeek --provision-with install-zeek`, bien («✅ zeek 9.0.1-0 … 9 paquetes fijados»), sin
+  `EXPKEYSIG`. `git diff --stat 58bed68b main` tras el merge, vacío.
+- Rama `fix/d344-zeek-clave-obs` borrada en local y en GitHub. Archivo: `archivo/parcheadores-d344`
+  (`d344_zeek_clave_api.py` y el de docs).
+
+### Medido DAY344
+- **El espejo y la API de OBS no dan la misma clave**: con la misma huella `F9FA0223B56B116C363737EF5DA57BDD6DD785CA`,
+  - `download.opensuse.org/repositories/security:/zeek/Debian_12/Release.key` (sha256 `b67ae73b…fcfc1377`, el mismo
+    fichero que el 1-dic): caducidad 1796214475 (2-dic-2026 12:27:55 UTC). A las 07:30 UTC, sin cambios; a las
+    12:46 UTC, gpg ya la marca caducada (`pub:e`). El `InRelease` (Date 11-nov) está firmado con esa huella: con la clave
+    del espejo, «Good signature … [expired]».
+  - `build.opensuse.org/projects/security/signing_keys/download?kind=gpg` y `…/security:zeek/…` (los dos, el mismo
+    fichero: sha256 `909acf47…a78a1e`, 12:52 UTC): caducidad 1864125169 (26-ene-2029 12:32:49 UTC). Con ella, el mismo
+    `InRelease`, «Good signature» sin aviso de caducidad. Alonso la midió allí a las 06:46 UTC (autofirma del 18-nov).
+  - `api.opensuse.org/source/security/_pubkey`: HTTP 401 (pide usuario).
+
+### Deudas
+- **DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001 — CERRADA (#213)**: la clave, de la API; medido después de la caducidad.
+- Sin medir: cuándo publica el espejo la clave prorrogada (el commit lo deja dicho; aviso programado el 3-dic).
+
+### Lecciones DAY344
+- **Una prórroga de OBS puede estar en build.opensuse.org antes que en download.opensuse.org**: mirar las dos fuentes
+  antes de decir «no prorrogada» (DAY344: Claude lo dijo a las 07:30 UTC mirando solo el espejo; Alonso ya la había
+  encontrado en la API a las 06:46 UTC).
+- **Un EMECAS anterior a la caducidad no prueba un arreglo de la caducidad**: hace falta la medida de después (aquí,
+  la provisión de zeek hecha después de las 12:27:55 UTC).
+- **«No commits between main and <rama>» en `gh pr create` es un PR ya mergeado desde la web** (DAY343 #212, DAY344
+  #213): se comprueba con `git log origin/main`, no se repite.
