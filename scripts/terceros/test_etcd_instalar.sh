@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # scripts/terceros/test_etcd_instalar.sh — [TERCEROS-ETCD-D334] tests de las funciones etcd_* de etcd_instalar.sh y de
-# provisioning/etcd/{VERSION,SHA256} (Mac, sin VMs ni red: tarballs falsos hechos aquí). Cada caso de rechazo se vuelve
+# provisioning/etcd/{VERSION,SHA256} (Mac, sin VMs ni red: tarballs falsos hechos aquí). [CACHE-DESCARGAS-D345] y del
+# origen del tarball (descarga, cache, directo) y de quién lo baja en el Vagrantfile; el sha256 y la caché, en
+# test_lib_cache_fichero.sh. Cada caso de rechazo se vuelve
 # a correr contra funciones que lo aceptan todo, y tiene que fallar ahí: así se ve que el test distingue.
 set -u
 LC_ALL=C; export LC_ALL
@@ -49,7 +51,6 @@ printf '%s\n' "${SHA_F%?}" > "$T/sha_corta"
 printf '%s\n' "$(printf '%s' "$SHA_F" | tr 'a-f' 'A-F')" > "$T/sha_mayus"
 printf '# solo comentarios\n' > "$T/sha_vacia"
 
-sha_igual() { [ "$(etcd_sha256 "$1")" = "$2" ]; }
 sha_lee() { [ "$(etcd_sha256_de_fichero "$1")" = "$2" ]; }
 url_es() { [ "$(etcd_url "$1")" = "$2" ]; }
 extrae_bien() { local d="$T/x_$1"; rm -rf "$d"; etcd_extraer "$T/$1.tgz" 3.6.16 "$d" \
@@ -57,6 +58,17 @@ extrae_bien() { local d="$T/x_$1"; rm -rf "$d"; etcd_extraer "$T/$1.tgz" 3.6.16 
 extrae_y_cuadra() { local d="$T/y_$1"; rm -rf "$d"; etcd_extraer "$T/$1.tgz" 3.6.16 "$d" && etcd_instalado_cuadra 3.6.16 "$d"; }
 version_repo() { etcd_version_valida "$(tr -d '[:space:]' < "$src/VERSION")"; }
 sha_repo_es() { [ "$(etcd_sha256_de_fichero "$src/SHA256")" = "$1" ]; }
+# [CACHE-DESCARGAS-D345] quién baja el tarball: cuenta las líneas que casan exactamente con PATRÓN (grep -E) en FICHERO
+raiz=$aqui/../..
+cuenta() { grep -cE "$2" "$raiz/$1"; }
+cuenta_es() { [ "$(cuenta "$1" "$2")" = "$3" ]; }
+# la línea del aprovisionador del defender va justo debajo de «if ARGUS_LAB_CACHE_DESCARGAS» y antes de su «end»
+defender_si_cache() {
+  awk '/^    if ARGUS_LAB_CACHE_DESCARGAS$/ {i = NR}
+       /^      defender\.vm\.provision "shell", name: "etcd-descarga", args: \["descarga", ARGUS_LAB_CACHE_NOTA\], inline: ETCD_INSTALL$/ {d = NR}
+       /^    end$/ && i && d == NR - 1 {e = NR}
+       END {exit !(i && d == i + 1 && e == d + 1)}' "$raiz/Vagrantfile"
+}
 
 los_casos() {
   acepta "versión 3.6.16" etcd_version_valida 3.6.16
@@ -67,8 +79,6 @@ los_casos() {
   rechaza "versión vacía" etcd_version_valida ""
   rechaza "dos versiones en dos líneas" etcd_version_valida $'3.6.16\n3.6.17'
   acepta "URL de la release oficial" url_es 3.6.16 https://github.com/etcd-io/etcd/releases/download/v3.6.16/etcd-v3.6.16-linux-amd64.tar.gz
-  acepta "SHA256 de un fichero (64 hex)" sha_igual "$T/f" "$SHA_F"
-  rechaza "SHA256 de otro contenido" sha_igual "$T/sha_bien" "$SHA_F"
   acepta "fichero SHA256 con comentario" sha_lee "$T/sha_bien" "$SHA_F"
   rechaza "fichero SHA256 con dos líneas" etcd_sha256_de_fichero "$T/sha_dos"
   rechaza "fichero SHA256 corto" etcd_sha256_de_fichero "$T/sha_corta"
@@ -90,6 +100,23 @@ los_casos() {
   rechaza "fichero que no es un tar.gz" etcd_extraer "$T/no_tgz.tgz" 3.6.16 "$T/x4"
   rechaza "binarios instalados que no están" etcd_instalado_cuadra 3.6.16 "$T/no_existe"
   acepta "provisioning/etcd/VERSION bien formado" version_repo
+  acepta "origen descarga" etcd_origen_valido descarga
+  acepta "origen cache" etcd_origen_valido cache
+  acepta "origen directo" etcd_origen_valido directo
+  rechaza "origen vacío (aprovisionador sin args)" etcd_origen_valido ""
+  rechaza "origen desconocido" etcd_origen_valido bajar
+  acepta "etcd_instalar.sh consigue el tarball con cf_fichero_obtener y provisioning/etcd/SHA256" \
+    cuenta_es scripts/terceros/etcd_instalar.sh '^  cf_fichero_obtener "\$origen" "\$\(etcd_nombre "\$v"\)\.tar\.gz" .etcd-v\*-linux-amd64\.tar\.gz. "\$sha" "\$cache" "\$url" \\$' 1
+  acepta "etcd_instalar.sh ya no llama a wget por su cuenta" cuenta_es scripts/terceros/etcd_instalar.sh 'wget -' 0
+  acepta "etcd_instalar.sh: el «ya instalado» no vale para el defender (descarga)" \
+    cuenta_es scripts/terceros/etcd_instalar.sh '^  if \[ "\$origen" != descarga \] && \[ "\$\(cat "\$marca"' 1
+  acepta "el Vagrantfile: ETCD_INSTALL pasa los argumentos a etcd_instalar.sh" \
+    cuenta_es Vagrantfile "^ETCD_INSTALL = 'bash /vagrant/scripts/terceros/etcd_instalar\.sh \"\\\$@\" " 1
+  acepta "el Vagrantfile llama a etcd_instalar.sh en un solo sitio (ETCD_INSTALL)" cuenta_es Vagrantfile 'bash /vagrant/scripts/terceros/etcd_instalar\.sh' 1
+  acepta "el Vagrantfile: el defender descarga etcd, solo con la caché encendida" defender_si_cache
+  acepta "el Vagrantfile: los nodos de control, etcd con ARGUS_LAB_CACHE_ORIGEN" \
+    cuenta_es Vagrantfile '^    etcd\.vm\.provision "shell", name: "etcd-install", args: \[ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA\], inline: ETCD_INSTALL$' 1
+  acepta "el Vagrantfile: los 2 aprovisionadores de etcd, con su origen" cuenta_es Vagrantfile 'inline: ETCD_INSTALL$' 2
   acepta "provisioning/etcd/SHA256 es el del SHA256SUMS oficial (medido DAY333 y DAY334)" sha_repo_es "$SHA_DAY333"
   rechaza "provisioning/etcd/SHA256 no es el de otro fichero" sha_repo_es "$SHA_F"
 }
@@ -101,7 +128,7 @@ total=$fallos
 # Contra funciones que lo aceptan todo, cada rechazo tiene que dar ❌.
 etcd_version_valida() { return 0; }
 etcd_sha256_de_fichero() { echo x; }
-etcd_sha256() { cat "$1" >/dev/null 2>&1; echo "$SHA_F"; }
+etcd_origen_valido() { return 0; }
 etcd_binario_cuadra() { return 0; }
 etcd_extraer() { mkdir -p "$3"; return 0; }
 etcd_instalado_cuadra() { return 0; }

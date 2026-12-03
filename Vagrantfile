@@ -115,6 +115,13 @@ VAULT_INSTALL = <<-'VAULT_INSTALL_SHELL'
   bash /vagrant/scripts/terceros/vault_instalar.sh "$@" || { echo "❌ vault install failed"; exit 1; }
 VAULT_INSTALL_SHELL
 
+# ETCD_INSTALL — [TERCEROS-ETCD-D334] el binario oficial de etcd: scripts/terceros/etcd_instalar.sh, con la versión y el
+# SHA256 (el del SHA256SUMS oficial) de provisioning/etcd/. [CACHE-DESCARGAS-D345] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001
+# (decisión de Alonso DAY345): el defender, que no usa etcd, baja el tarball una vez por corrida a dist/vendor/
+# ("descarga", solo con la caché encendida) y los nodos de control lo toman de ahí (ARGUS_LAB_CACHE_ORIGEN). Medido
+# DAY345 en el EMECAS verde de DAY344: 3 descargas, una por nodo.
+ETCD_INSTALL = 'bash /vagrant/scripts/terceros/etcd_instalar.sh "$@" || { echo "❌ etcd install failed"; exit 1; }'
+
 # [VAULT-SERVER-D312] PKI del lab en el Mac (scripts/etcd_ha/d312_pki.sh). Fuera del repo: llega a la VM etcd por el
 # aprovisionador file, nunca por /vagrant. Se lee al aprovisionar la VM etcd y, desde DAY316 ([PKI-DEFENDER-D316]),
 # el defender (certificados de cliente de sus componentes).
@@ -704,6 +711,12 @@ BASHRC_EOF
 
     # [VAULT-INSTALL-D312] Vault con la versión fijada; antes de vault-enterprise-bootstrap, que lo usa
     defender.vm.provision "shell", name: "vault-install", args: ["descarga", ARGUS_LAB_CACHE_NOTA], inline: VAULT_INSTALL
+
+    # [CACHE-DESCARGAS-D345] el tarball de etcd a la caché, para los nodos de control (ETCD_INSTALL); aquí no se instala.
+    # Con la caché apagada no hace falta: cada nodo lo baja (directo).
+    if ARGUS_LAB_CACHE_DESCARGAS
+      defender.vm.provision "shell", name: "etcd-descarga", args: ["descarga", ARGUS_LAB_CACHE_NOTA], inline: ETCD_INSTALL
+    end
 
     # ════════════════════════════════════════════════════════════════════════
     # Provisioning: directorio de runtime del grafo Kuzu (DAY 180)
@@ -1773,13 +1786,13 @@ print("✅ vault-server: argus-transit/keys/%s ed25519, exportable=False, deleti
     # del clúster y el RBAC los hace Ansible desde el defender: make etcd-cluster-deploy.
     # [TERCEROS-ETCD-D334] DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001, lente etcd: el binario lo pone
     # scripts/terceros/etcd_instalar.sh, con la versión y el SHA256 (el del SHA256SUMS oficial) de provisioning/etcd/.
-    # Antes: los dos escritos aquí y la descarga con curl.
+    # Antes: los dos escritos aquí y la descarga con curl. [CACHE-DESCARGAS-D345] el tarball, de la caché que llena el
+    # defender (ARGUS_LAB_CACHE_ORIGEN; ver ETCD_INSTALL).
     etcd.vm.provision "shell", name: "pki-etcd-dir", inline: "install -d -m 0700 -o vagrant -g vagrant /tmp/argus-pki-etcd"
     ["ca.crt", "etcd-#{nodo["nombre"]}.crt", "etcd-#{nodo["nombre"]}.key"].each do |f|
       etcd.vm.provision "pki-etcd-#{f}", type: "file", source: File.join(ARGUS_PKI_DIR, f), destination: "/tmp/argus-pki-etcd/#{f}"
     end
-    etcd.vm.provision "shell", name: "etcd-install",
-      inline: "bash /vagrant/scripts/terceros/etcd_instalar.sh || { echo '❌ etcd install failed'; exit 1; }"
+    etcd.vm.provision "shell", name: "etcd-install", args: [ARGUS_LAB_CACHE_ORIGEN, ARGUS_LAB_CACHE_NOTA], inline: ETCD_INSTALL
     etcd.vm.provision "shell", name: "etcd-tls",
       env: { "ARGUS_NODO" => nodo["nombre"], "ARGUS_NODO_IP" => nodo["ip"] }, inline: <<-'ETCD_TLS'
       set -e
