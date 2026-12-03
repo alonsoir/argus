@@ -11219,3 +11219,66 @@ una rama de archivo; EMECAS+++ verde desde cero.
   la provisión de zeek hecha después de las 12:27:55 UTC).
 - **«No commits between main and <rama>» en `gh pr create` es un PR ya mergeado desde la web** (DAY343 #212, DAY344
   #213): se comprueba con `git log origin/main`, no se repite.
+
+## DAY345 — etcd, una descarga por corrida: el defender baja el tarball a dist/vendor/ [CACHE-DESCARGAS-D345]
+
+### Hecho DAY345
+- **#215, `fix/d345-etcd-cache`** (`1bd93b60`; merge `9ce7ad79`), cuarto y último producto de
+  DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 (decisión de Alonso DAY345, opción A: descarga el defender, como Vault):
+  - `scripts/terceros/lib_cache_fichero.sh` (nuevo): `cf_fichero_obtener ORIGEN NOMBRE PATRON SHA256 CACHE URL`, el
+    equivalente de `ao_deb_obtener` para ficheros que no son .deb. `descarga` baja a un `.parcial` que solo se renombra
+    comprobado y borra las demás versiones (`PATRON`); `cache` copia a un temporal y comprueba la copia (lo que se usa
+    es lo comprobado; sin el fichero, FALLA y dice quién lo baja); `directo` baja a un temporal. Rechaza enlaces,
+    sha256 mal formados, URLs que no son `https://` y nombres con `/` o `.` inicial.
+  - `etcd_instalar.sh ORIGEN [NOTA]`: `descarga` (el defender, que no usa etcd: solo deja el tarball comprobado en
+    `dist/vendor/`, no instala y no mira la marca), `cache` o `directo` (los nodos). Sin `wget` propio; fuera
+    `etcd_sha256`, que dejaba de usarse (su prueba pasa a `cf_sha256`).
+  - `Vagrantfile`: `ETCD_INSTALL`, único sitio que llama a `etcd_instalar.sh`; `etcd-descarga` en el defender, solo con
+    `argus_lab_cache_descargas` (con la caché apagada el defender bajaría algo que nadie usa); los nodos de control, con
+    `ARGUS_LAB_CACHE_ORIGEN`.
+  - `all.yml` y el defecto de `lab_comun.rb`: la descripción de la caché nombra el tarball de etcd (iguales, 373
+    caracteres; `test_lab_comun.rb` 24/24).
+  - Tests: `test-lib-cache-fichero` (nuevo, 30 casos con 16 rechazos; un `wget` de juguete que cuenta las descargas;
+    en el EMECAS) y `test-etcd-instalar` (33 → 44, 24 rechazos). Contra el código de main caen exactamente los 10 casos
+    nuevos; contra la biblioteca sin la comprobación del hash en `cache`, exactamente los 2 de ese caso.
+  - Antes del PR, en el entorno de Claude con el tarball real de etcd 3.6.16 (25 263 894 bytes, sha256 `c8c0d96d…`):
+    `descarga` lo baja y no instala; `cache` instala sin bajar; repetido, «ya instalado»; `descarga` otra vez, no baja;
+    `directo` baja e instala; `cache` con la caché vacía y sin origen, FALLAN.
+- **EMECAS+++ production desde cero sobre `1bd93b60`: VERDE en 4h29m** (`emecas_20261203_071347.log`, de 07:13:47 a
+  11:43:28 hora de Madrid). `git diff --stat 1bd93b60 main` tras el merge, vacío.
+- Rama `fix/d345-etcd-cache` borrada en local y en GitHub. Archivo: `archivo/parcheadores-d345` (`d345_etcd_cache.py`,
+  sha256 `637a83a6…8504ae2`, y el de docs).
+
+### Medido DAY345
+- **Antes** (EMECAS verde de DAY344, `emecas_20261202_080620.log`): `[TERCEROS-ETCD] tarball bajado` 3 veces, una por
+  nodo de control; `ya instalado`, 0 (la provisión va una sola vez, en `vagrant-provision`).
+- **Después** (`emecas_20261203_071347.log`): defender, `tarball bajado` 1 y `[CACHE-FICHERO] bajado del mantenedor` 1;
+  control-1, control-2 y control-3, `tarball de la caché` 1 cada uno; `ya instalado` 0; ningún `FALLA`.
+  `test-lib-cache-fichero`, paso 27/53, 30/30 en 1 s. Todo como se predijo.
+- **La clave de OBS prorrogada ya está en el espejo**: el 3-dic a las 05:50 UTC, desde el entorno de Claude, la
+  `Release.key` de `download.opensuse.org/repositories/security:/zeek/Debian_12/` y la de la API de build.opensuse.org,
+  el mismo fichero (`cmp`): sha256 `909acf47…a78a1e`, huella `F9FA0223B56B116C363737EF5DA57BDD6DD785CA`, caducidad
+  1864125169 (26-ene-2029 12:32:49 UTC). Una sola medida y desde otra red: no dice a qué hora cambió el espejo (el
+  2-dic a las 12:46 UTC aún daba la caducada). El lab sigue bajándola de la API (#213).
+- `test-apt-deb-fijado` deja 2 directorios `tmp.*` en `/tmp` por corrida, cada uno con un `falco_0.43.1_amd64.deb` de
+  juguete (medido en el entorno de Claude: 4 tras dos corridas; ninguno de `test-lib-cache-fichero` ni de los modos
+  reales de `etcd_instalar.sh`).
+- En el entorno de Claude, `test-etcd-instalar` da 43/44 en main y en la rama: el `tar` de ese entorno guarda como
+  fichero normal un enlace que apunta fuera de la carpeta, y el caso «tarball con un enlace en lugar de etcd» no ve el
+  enlace. Con un enlace relativo, `etcd_extraer` lo rechaza (rc=1). En el Mac, 44/44.
+
+### Deudas
+- **DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 — CERRADA (decisión de Alonso DAY345)**: cada artefacto de terceros se baja una
+  vez por corrida. Falco (#207), el agente de Wazuh (#209), Vault (#211) y etcd (#215); por apt, medido DAY343.
+- **DEBT-TEST-APT-DEB-FIJADO-TMP-001 — ABIERTA (nueva DAY345, menor)**: `test-apt-deb-fijado` no borra el temporal del
+  modo `directo` de `ao_deb_obtener` (2 por corrida; ver Medido). Que el test lo borre y lo compruebe.
+- Sigue abierta DEBT-TERCEROS-DESCARGA-COMUN-001: `lib_cache_fichero.sh` es hoy solo de etcd; ONNX Runtime y libsodium
+  podrían usarla.
+
+### Lecciones DAY345
+- **Un test que falla solo en un entorno: leer qué hace allí la herramienta antes de tocar el código** (DAY345: el `tar`
+  del entorno de Claude cambia por un fichero el enlace que sale de la carpeta; el de Debian y el del Mac, no).
+- **Un parcheador por anclas: si dos cambios están cerca, sus contextos se pisan**: se juntan en una sola ancla y se
+  comprueba que, aplicadas en orden, dan exactamente el fichero nuevo (DAY345, en el generador de Claude).
+- **`date -d "… +256 minutes"` de GNU toma `+256` como zona horaria** (DAY345: dio 05:19 en vez de 11:30): se suma en
+  segundos, con `@epoch`.
