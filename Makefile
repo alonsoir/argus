@@ -1324,6 +1324,7 @@ emecas:
 	@$(EMECAS_PASO) test-vault-instalar -- $(MAKE) test-vault-instalar
 	@$(EMECAS_PASO) test-arrow-instalar -- $(MAKE) test-arrow-instalar
 	@$(EMECAS_PASO) test-etcd-instalar -- $(MAKE) test-etcd-instalar
+	@$(EMECAS_PASO) test-lib-cache-fichero -- $(MAKE) test-lib-cache-fichero
 	@$(EMECAS_PASO) test-lib-git-fijado -- $(MAKE) test-lib-git-fijado
 	@$(EMECAS_PASO) test-libbpf-instalar -- $(MAKE) test-libbpf-instalar
 	@$(EMECAS_PASO) test-cpphttplib-instalar -- $(MAKE) test-cpphttplib-instalar
@@ -1429,6 +1430,14 @@ test-arrow-instalar:
 .PHONY: test-etcd-instalar
 test-etcd-instalar:
 	@bash scripts/terceros/test_etcd_instalar.sh
+
+# [CACHE-DESCARGAS-D345] test-lib-cache-fichero (Mac, sin VMs ni red): cf_sha256, cf_comprobado y cf_fichero_obtener
+# (descarga, cache y directo) de scripts/terceros/lib_cache_fichero.sh, la caché por corrida de los ficheros de terceros
+# que no son .deb (hoy, el tarball de etcd), con un wget de juguete que cuenta las descargas; también contra funciones
+# que lo aceptan todo.
+.PHONY: test-lib-cache-fichero
+test-lib-cache-fichero:
+	@bash scripts/terceros/test_lib_cache_fichero.sh
 
 # [TERCEROS-GIT-FIJADO-D335] test-lib-git-fijado (Mac, sin VMs ni red): las funciones de scripts/terceros/lib_git_fijado.sh
 # (VERSION, COMMIT y el tag contra el commit fijado, con un repositorio git de juguete y un tag movido), las que

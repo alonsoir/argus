@@ -28,10 +28,10 @@ module ArgusLabComun
   CACHE_DEFECTO = true  # el mismo valor que trae all.yml (decisión de Alonso DAY341)
   DESCRIPCION_MAX = 500
   # La misma que trae all.yml (DAY308: los defectos del código son los valores del fichero).
-  DESCRIPCION_DEFECTO = "true: el defender baja cada .deb de terceros una vez por corrida a dist/vendor/ (el EMECAS la " \
-                        "vacía al empezar) y las demás VMs lo toman de ahí; si no está, FALLAN. false: cada VM lo baja " \
-                        "de su mantenedor. En los dos casos cada VM comprueba el sha256 de provisioning/<producto>/SHA256 " \
-                        "antes de instalar. Hoy: Falco, el agente de Wazuh y Vault."
+  DESCRIPCION_DEFECTO = "true: el defender baja cada .deb o tarball de terceros una vez por corrida a dist/vendor/ (el " \
+                        "EMECAS la vacía al empezar) y las demás VMs lo toman de ahí; si no está, FALLAN. false: cada " \
+                        "VM lo baja de su mantenedor. En los dos casos cada VM comprueba el sha256 de provisioning/<producto>/SHA256 " \
+                        "antes de instalar. Hoy: Falco, el agente de Wazuh, Vault y el tarball de etcd."
   FABRICANTE = "ERROR DE FABRICANTE: avisar a aRGus (el laboratorio debió verlo antes); no es un fallo del despliegue"
 
   # -> [fecha_o_nil, limite, errores, avisos, aplicados, cache, descripcion]
