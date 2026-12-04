@@ -58,12 +58,23 @@ sin_restos() { ! ls -d "$DEST".nuevo.* >/dev/null 2>&1; }
 # el COMMIT del repositorio y su cableado
 commit_real_valido() { [ "$(gf_commit_de_fichero "$raiz/provisioning/semgrep-reglas/COMMIT")" = a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2 ]; }
 audit_semgrep_trae_reglas() { grep -q -E '^[[:space:]]+@vagrant ssh defender -c "sudo bash /vagrant/scripts/terceros/semgrep_reglas_instalar\.sh"$' "$amk"; }
+# [AUDIT-TAINT-D346] audit-taint: las reglas fijadas, sin métricas, sobre una copia de todo el repo; ni p/c ni AUDIT_DIRS
+taint_usa_reglas() { grep -q -F -- '--config $(SEMGREP_REGLAS)/c .' "$amk"; }
+taint_sin_metricas() { grep -q -E '^SEMGREP_SCAN := .*--metrics off' "$amk"; }
+taint_sobre_copia() { grep -q -F 'git ls-files -z | tar --null --ignore-failed-read -T - -cf - | tar -xf - -C $(AUDIT_COPIA)' "$amk"; }
+taint_sin_registro() { ! grep -v '^[[:space:]]*#' "$amk" | grep -q -E -- '--config[[:space:]]+(p|r)/'; }
+taint_sin_audit_dirs() { ! grep -v '^[[:space:]]*#' "$amk" | grep -E 'semgrep' | grep -q -F '$(AUDIT_DIRS)'; }
 emecas_lo_pasa() { grep -q -F '@$(EMECAS_PASO) test-semgrep-reglas-instalar -- $(MAKE) test-semgrep-reglas-instalar' "$mk"; }
 
 los_casos() {
   acepta "provisioning/semgrep-reglas/COMMIT: a5ad1714, bien formado" commit_real_valido
   acepta "make audit-semgrep llama a semgrep_reglas_instalar.sh" audit_semgrep_trae_reglas
   acepta "el EMECAS pasa test-semgrep-reglas-instalar" emecas_lo_pasa
+  acepta "audit-taint usa las reglas de C fijadas" taint_usa_reglas
+  acepta "audit-taint con --metrics off" taint_sin_metricas
+  acepta "audit-taint sobre una copia local de los ficheros trackeados" taint_sobre_copia
+  acepta "audit-taint ya no pide reglas al registro (p/c)" taint_sin_registro
+  acepta "semgrep ya no se limita a AUDIT_DIRS" taint_sin_audit_dirs
   acepta "sr_reglas: 2 reglas en C1 (sin contar el .test.yaml)" test "$(cd "$T" && rm -rf r1 && gf_clonar_commit "file://$T/up" r1 "$C1" >/dev/null && sr_reglas r1)" = 2
   rechaza "sr_reglas: un directorio sin c/" sr_reglas "$T/bin"
   rechaza "sr_ya_esta: un directorio que no es un clon, dentro de un repositorio" sr_ya_esta "$T/up/sub" "$C3"
