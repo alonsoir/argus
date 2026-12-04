@@ -61,8 +61,15 @@ int main(int argc, char* argv[]) {
         std::cerr << "[argus-isolate] WARN: config no encontrado (" << config_path
                   << "): " << e.what() << " -- usando defaults\n";
     }
+    cfg.config_path = config_path;  // [IRP-SIN-SHELL-D346] el rollback programado lee el mismo JSON
 
     setup_logging(cfg.log_path, verbose);
+
+    // [IRP-SIN-SHELL-D346] configuración efectiva: una línea por campo, con su valor y su origen
+    for (const auto& l : cfg.informe) {
+        if (l.rfind("[CONFIG-DEFAULT]", 0) == 0) spdlog::warn("[argus-isolate] {}", l);
+        else                                     spdlog::info("[argus-isolate] {}", l);
+    }
 
     spdlog::info("[argus-isolate] ===========================================");
     spdlog::info("[argus-isolate] aRGus NDR -- Incident Response Protocol");
@@ -78,6 +85,10 @@ int main(int argc, char* argv[]) {
     }
 
     if (command == "rollback") {
+        if (!argus::irp::backup_valido(cfg, backup_path)) {  // [IRP-SIN-SHELL-D346]
+            spdlog::error("[argus-isolate] --backup no valido: se espera {}/argus-backup-<digitos>.nft", cfg.backup_dir);
+            return 1;
+        }
         auto r = isolator.rollback(backup_path);
         if (r == argus::irp::IsolateResult::ROLLBACK_OK) {
             spdlog::info("[argus-isolate] rollback completado");
@@ -91,6 +102,10 @@ int main(int argc, char* argv[]) {
         if (interface_name.empty()) {
             spdlog::error("[argus-isolate] --interface es obligatorio");
             print_usage();
+            return 1;
+        }
+        if (!argus::irp::interfaz_valida(interface_name)) {  // [IRP-SIN-SHELL-D346]
+            spdlog::error("[argus-isolate] --interface no valida ([A-Za-z0-9_.-], 1..15, ni '.' ni '..')");
             return 1;
         }
 
