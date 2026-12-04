@@ -499,7 +499,7 @@ plugin-loader-test:
 # ADR-025: TEST-INTEG-SIGN-1 a 7 — verificacion Ed25519 plugin loader
 test-sign:
 	@echo "TEST-INTEG-SIGN: Ed25519 plugin verification (ADR-025)..."
-	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_sign /vagrant/plugins/test-message/test_integ_sign.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && sudo ./test_integ_sign && echo TEST-INTEG-SIGN PASSED || echo TEST-INTEG-SIGN FAILED'
+	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_sign /vagrant/plugins/test-message/test_integ_sign.cpp -I/usr/local/include -I/vagrant/common/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && sudo ./test_integ_sign && echo TEST-INTEG-SIGN PASSED'
 
 sign-plugins:
 	@echo "Firmando plugins (ADR-025 D1)..."
@@ -507,17 +507,17 @@ sign-plugins:
 
 plugin-integ-test:
 	@echo "TEST-INTEG-4a-PLUGIN: variantes A/B/C..."
-	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_variants /vagrant/plugins/test-message/test_variants.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_variants && echo TEST-INTEG-4a PASSED || echo TEST-INTEG-4a FAILED'
+	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_variants /vagrant/plugins/test-message/test_variants.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_variants && echo TEST-INTEG-4a PASSED'
 	@echo "TEST-INTEG-4b: plugin READ-ONLY contract (PHASE 2b)..."
-	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_4b /vagrant/plugins/test-message/test_integ_4b.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_integ_4b && echo TEST-INTEG-4b PASSED || echo TEST-INTEG-4b FAILED'
+	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_4b /vagrant/plugins/test-message/test_integ_4b.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_integ_4b && echo TEST-INTEG-4b PASSED'
 	@echo "TEST-INTEG-4c: plugin NORMAL contract (sniffer PHASE 2c)..."
-	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_4c /vagrant/plugins/test-message/test_integ_4c.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_integ_4c && echo TEST-INTEG-4c PASSED || echo TEST-INTEG-4c FAILED'
+	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_4c /vagrant/plugins/test-message/test_integ_4c.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_integ_4c && echo TEST-INTEG-4c PASSED'
 	@echo "TEST-INTEG-4d: plugin NORMAL contract (ml-detector PHASE 2d)..."
-	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_4d /vagrant/plugins/test-message/test_integ_4d.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_integ_4d && echo TEST-INTEG-4d PASSED || echo TEST-INTEG-4d FAILED'
+	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_4d /vagrant/plugins/test-message/test_integ_4d.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_integ_4d && echo TEST-INTEG-4d PASSED'
 	@echo "TEST-INTEG-4e: plugin READONLY contract + ADR-029 D1-D5..."
-	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_4e /vagrant/plugins/test-message/test_integ_4e.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_integ_4e && echo TEST-INTEG-4e PASSED || echo TEST-INTEG-4e FAILED'
+	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_4e /vagrant/plugins/test-message/test_integ_4e.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && MLD_ALLOW_DEV_MODE=1 ./test_integ_4e && echo TEST-INTEG-4e PASSED'
 	@echo "TEST-INTEG-SIGN: Ed25519 plugin verification (ADR-025)..."
-	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_sign /vagrant/plugins/test-message/test_integ_sign.cpp -I/usr/local/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && sudo ./test_integ_sign && echo TEST-INTEG-SIGN PASSED || echo TEST-INTEG-SIGN FAILED'
+	@vagrant ssh -c 'cd /tmp && g++ -std=c++20 -o test_integ_sign /vagrant/plugins/test-message/test_integ_sign.cpp -I/usr/local/include -I/vagrant/common/include -L/usr/local/lib -lplugin_loader -Wl,-rpath,/usr/local/lib && sudo ./test_integ_sign && echo TEST-INTEG-SIGN PASSED'
 
 plugin-hello-build: plugin-loader-build
 	@echo ""
@@ -1337,6 +1337,7 @@ emecas:
 	@$(EMECAS_PASO) test-ml-entreno -- $(MAKE) test-ml-entreno
 	@$(EMECAS_PASO) test-pyarrow-instalar -- $(MAKE) test-pyarrow-instalar
 	@$(EMECAS_PASO) test-semgrep-instalar -- $(MAKE) test-semgrep-instalar
+	@$(EMECAS_PASO) test-semgrep-reglas-instalar -- $(MAKE) test-semgrep-reglas-instalar
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
@@ -1546,6 +1547,14 @@ test-pyarrow-instalar:
 .PHONY: test-semgrep-instalar
 test-semgrep-instalar:
 	@bash scripts/terceros/test_semgrep_instalar.sh
+
+# [SEMGREP-REGLAS-D346] test-semgrep-reglas-instalar (Mac, sin VMs ni red): semgrep_reglas_instalar.sh contra un
+# repositorio de reglas de juguete (commit fijado, sin bajar dos veces, sin c/, commit ausente: el destino queda
+# como estaba), provisioning/semgrep-reglas/COMMIT y su cableado en audit.mk; también contra funciones que lo
+# aceptan todo.
+.PHONY: test-semgrep-reglas-instalar
+test-semgrep-reglas-instalar:
+	@bash scripts/terceros/test_semgrep_reglas_instalar.sh
 
 # Tests del ayudante del avance (unittest, biblioteca estándar, directorio temporal; Mac)
 test-emecas-paso:
@@ -1936,7 +1945,7 @@ fuzz-safe-exec:
 	@vagrant ssh -c " \
 		cd /vagrant/firewall-acl-agent/fuzz && \
 		clang++ -std=c++20 -fsanitize=fuzzer,address \
-			-I/vagrant/firewall-acl-agent/src/core \
+			-I/vagrant/common/include \
 			-I/vagrant/firewall-acl-agent/include \
 			fuzz_validate_chain.cpp -o fuzz_validate_chain && \
 		./fuzz_validate_chain -max_total_time=60 -jobs=2 corpus/ 2>&1 | tail -5"
@@ -1981,7 +1990,7 @@ fuzz-validate-filepath:
 	@vagrant ssh -c " \
 		cd /vagrant/firewall-acl-agent/fuzz && \
 		clang++ -std=c++20 -fsanitize=fuzzer,address \
-			-I/vagrant/firewall-acl-agent/src/core \
+			-I/vagrant/common/include \
 			-I/vagrant/firewall-acl-agent/include \
 			fuzz_validate_filepath.cpp -o fuzz_validate_filepath && \
 		./fuzz_validate_filepath -max_total_time=60 -jobs=2 corpus/ 2>&1 | tail -5"
@@ -3665,7 +3674,7 @@ host-engine-build:
 	@vagrant ssh -c 'cd /vagrant/host-engine && rm -rf build && mkdir -p build && cd build && cmake -DCMAKE_BUILD_TYPE=Release .. && make -j4'
 	@echo "✅ host-engine built"
 host-engine-test: host-engine-build
-	@echo "── host-engine: test_host_row ──"
+	@echo "── host-engine: ctest (test_host_row, test_kuzu_host_writer) ──"
 	@vagrant ssh -c "cd /vagrant/host-engine/build && ctest --output-on-failure"
 host-engine-clean:
 	@vagrant ssh -c "rm -rf /vagrant/host-engine/build"

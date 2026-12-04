@@ -30,6 +30,9 @@ int main(int argc, char** argv) {
         auto db   = std::make_unique<kuzu::main::Database>(db_path, cfg);
         auto conn = std::make_unique<kuzu::main::Connection>(db.get());
 
+        // [AUDIT-TAINT-D346] Esta herramienta existe para ejecutar el Cypher que el operador le pasa por
+        // argumento (verificación a mano de una BD, DAY228): no hay datos de red ni de fichero en la consulta.
+        // nosemgrep: argus-cypher-string-concat
         auto result = conn->query(cypher);
         if (!result->isSuccess()) {
             // [KUZU-QUERY-ERROR-D327] el mensaje de Kuzu: sin él, el fallo del poblador de DAY327 no decía por qué

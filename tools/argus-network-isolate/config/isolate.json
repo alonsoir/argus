@@ -1,7 +1,12 @@
 {
   "_comment": "argus-network-isolate config — ADR-042 IRP",
   "_version": "1.0.0",
+  "_formato": "[IRP-SIN-SHELL-D346] rutas (*_path, backup_dir): absolutas, [A-Za-z0-9_.-/], sin .. ni //, 2..4096. table_name: empieza por letra, [A-Za-z0-9_], 1..32. isolate_interface: [A-Za-z0-9_.-], 1..15. rollback_timeout_sec: entero en [30, 3600]. threat_score_threshold: real en [0, 1]. whitelist_ips: IPv4 o IPv4/prefijo. whitelist_ports: enteros en [1, 65535]. auto_isolate_event_types: ransomware|lateral_movement|c2_beacon. Campo ausente o mal formado: su defecto y [CONFIG-DEFAULT] en el log; un elemento malo de una lista se descarta.",
   "nft_path": "/usr/sbin/nft",
+  "sudo_path": "/usr/bin/sudo",
+  "systemctl_path": "/usr/bin/systemctl",
+  "systemd_run_path": "/usr/bin/systemd-run",
+  "ip_path": "/usr/sbin/ip",
   "backup_dir": "/run/argus/irp",
   "rollback_timeout_sec": 300,
   "table_name": "argus_isolate",

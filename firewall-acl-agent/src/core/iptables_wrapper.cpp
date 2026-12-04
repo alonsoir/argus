@@ -16,7 +16,7 @@
 #include <sstream>
 #include <cstdio>  // [ARGUS-CADENA-D301]
 #include "firewall/iptables_wrapper.hpp"
-#include "safe_exec.hpp"   // CWE-78: execv() sin shell (Consejo 8/8 DAY 128)
+#include "argus/safe_exec.hpp"   // CWE-78: execv() sin shell (Consejo 8/8 DAY 128) [SAFE-EXEC-COMMON-D346]
 
 #include <cstring>
 #include <sstream>

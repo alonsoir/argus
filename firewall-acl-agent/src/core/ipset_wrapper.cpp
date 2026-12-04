@@ -17,7 +17,7 @@
 #include "firewall/set_name_validator.hpp"
 #include "firewall/comment_validator.hpp"
 #include "argus/ip_cidr_validator.hpp"
-#include "safe_exec.hpp"
+#include "argus/safe_exec.hpp"   // [SAFE-EXEC-COMMON-D346] common/include
 #include <cstring>
 #include <cctype>
 #include <sstream>

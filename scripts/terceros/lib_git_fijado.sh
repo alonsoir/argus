@@ -9,6 +9,8 @@
 # [TERCEROS-GIT-REINTENTOS-D335] (decisión de Alonso DAY335) un fallo de red pasajero no debe costar un EMECAS: el clon
 # se reintenta hasta GF_INTENTOS veces, como el `wget -t 3` de los demás instaladores de scripts/terceros/; agotados,
 # para y lo dice. Que el tag apunte a otro commit no es un fallo pasajero: para al primero, sin reintentar.
+# [TERCEROS-GIT-COMMIT-D346] gf_clonar_commit, para un repositorio sin tags (semgrep-rules): se trae solo el commit
+# fijado, por su SHA-1, y se comprueba igual.
 
 GF_INTENTOS=3     # intentos de clonar, en total (1..10)
 GF_ESPERA_S=10    # segundos entre un intento fallido y el siguiente (0..300)
@@ -40,4 +42,22 @@ gf_clonar() {
   done
   h=$(git -C "$3" rev-parse HEAD 2>/dev/null)
   [ "$h" = "$4" ] || { echo "el tag $2 apunta a ${h:-nada}, se exige $4"; return 1; }
+}
+
+# gf_clonar_commit URL DESTINO COMMIT -> trae SOLO ese commit (profundidad 1, por su SHA-1: para repositorios sin tags)
+# a DESTINO y rc 0 si HEAD es COMMIT; si no, rc 1 y el motivo por la salida. COMMIT, 40 hexadecimales en minúscula
+# (si no, para sin tocar la red). Hasta GF_INTENTOS intentos, como gf_clonar; un commit que el servidor no tiene da el
+# mismo error que la red caída, así que también se reintenta. No compila nada. [TERCEROS-GIT-COMMIT-D346]
+gf_clonar_commit() {
+  local h i=1
+  [[ "$3" =~ ^[0-9a-f]{40}$ ]] || { echo "commit '$3' mal formado (40 hexadecimales en minúscula)"; return 1; }
+  until { rm -rf "$2" && git init -q "$2" && git -C "$2" fetch -q --depth 1 "$1" "$3" &&
+          git -C "$2" -c advice.detachedHead=false checkout -q FETCH_HEAD; } >/dev/null 2>&1; do
+    rm -rf "$2"
+    [ "$i" -lt "$GF_INTENTOS" ] || { echo "no se pudo traer el commit $3 de $1 ($GF_INTENTOS intentos)"; return 1; }
+    echo "[GIT-FIJADO] intento $i/$GF_INTENTOS de traer el commit $3 de $1 fallido; otro en $GF_ESPERA_S s" >&2
+    i=$((i + 1)); sleep "$GF_ESPERA_S"
+  done
+  h=$(git -C "$2" rev-parse HEAD 2>/dev/null)
+  [ "$h" = "$3" ] || { echo "HEAD es ${h:-nada}, se exige $3"; return 1; }
 }

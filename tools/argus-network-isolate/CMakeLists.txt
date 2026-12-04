@@ -17,9 +17,11 @@ add_executable(argus-network-isolate
     isolate.cpp
 )
 
+# [IRP-SIN-SHELL-D346] common/include: argus/safe_exec.hpp y argus/ip_cidr_validator.hpp
 target_include_directories(argus-network-isolate
     PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include
 )
 
 target_compile_options(argus-network-isolate
@@ -44,7 +46,8 @@ add_executable(test_isolate_config
     test_isolate_config.cpp
     isolate.cpp
 )
-target_include_directories(test_isolate_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(test_isolate_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include)  # [IRP-SIN-SHELL-D346]
 target_link_libraries(test_isolate_config PRIVATE spdlog::spdlog nlohmann_json::nlohmann_json Threads::Threads)
 enable_testing()
 add_test(NAME test_isolate_config COMMAND test_isolate_config)

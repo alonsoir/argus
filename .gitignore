@@ -172,7 +172,6 @@ warnings.txt
 
 # Binarios de test sueltos (no pertenecen al build system)
 etcd-client/tests/test_put_config_integration
-firewall-acl-agent/test_simple
 
 # Archivos pcap (datos de red, potencialmente sensibles)
 **/*.pcap
