@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY346 (sigue de DAY345)
+# aRGus NDR — prompt de continuidad DAY347 (sigue de DAY346)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,19 +12,24 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
-- **DAY345** (detalle en `docs/BACKLOG.md`, sección DAY345): main en el merge del PR de docs de DAY345; antes,
-  `9ce7ad79` (merge del #215). Entró:
-  - **#215** (cuarto y último producto de DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, etcd; **la deuda, CERRADA** por decisión
-    de Alonso DAY345): `scripts/terceros/lib_cache_fichero.sh` (`cf_fichero_obtener ORIGEN NOMBRE PATRON SHA256 CACHE
-    URL`, el `ao_deb_obtener` de los ficheros que no son .deb); `etcd_instalar.sh ORIGEN [NOTA]`: `descarga` en el
-    defender (solo deja el tarball comprobado en `dist/vendor/`, no instala; el aprovisionador `etcd-descarga` existe
-    solo con la caché encendida), `cache` o `directo` en los nodos (`ARGUS_LAB_CACHE_ORIGEN`); `ETCD_INSTALL` en el
-    `Vagrantfile`. `test-lib-cache-fichero` 30 casos (en el EMECAS), `test-etcd-instalar` 44.
-  - Medido: antes, 3 descargas del tarball (una por nodo); después, 1 (el defender) y los tres nodos de la caché.
-    EMECAS+++ desde cero de `1bd93b60`, **VERDE en 4h29m** (`emecas_20261203_071347.log`); `git diff --stat 1bd93b60
-    main`, vacío.
-  - La clave de OBS prorrogada ya la da también el espejo (3-dic 05:50 UTC, desde el entorno de Claude: mismo fichero
-    que la API, sha256 `909acf47…`, caducidad 1864125169). El lab sigue bajándola de la API.
+- **DAY346** (detalle en `docs/BACKLOG.md`, sección DAY346): main en el merge del PR de docs de DAY346; antes,
+  `c3da99c9d` (merge del #219). Entró:
+  - **#219** (`fix/d346-auditoria-hallazgos`, 12 commits): al medir la lente G salió que `make audit` apenas auditaba
+    (`p/c` = 2 reglas sobre 3 ficheros; semgrep solo en `AUDIT_DIRS`, 118 de 466 ficheros C/C++). `argus-taint.yml`
+    sobre todo el repo daba **11 hallazgos; ahora 0**. `safe_exec.hpp` en `common/include/argus/` (firewall,
+    `argus-network-isolate`, `ntp_utils`); `argus-network-isolate` sin shell y con su JSON validado; `ntp_health_check`
+    sin `popen`; el loader de host con sentencias preparadas (`KuzuHostWriter`; mismo grafo que antes, medido); fuera
+    `test_simple.cpp`, `ddos_agg_test_run.c` y el binario `fuzz_validate_chain`; las pruebas de plugins ya no tapan su
+    fallo (`|| echo FAILED`). **Lente G hecha**: reglas de C de `semgrep/semgrep-rules` en `a5ad1714`
+    (`gf_clonar_commit`, `semgrep_reglas_instalar.sh`, `make audit-semgrep`) y `audit-taint` sobre una copia local de
+    todo el repo, `--metrics off`. EMECAS+++ desde cero de `bc3c56a51`, **VERDE en 4h25m**
+    (`emecas_20261204_073925.log`); `git diff --stat bc3c56a51 main`, vacío.
+  - Cerradas: DEBT-AUDIT-VBOXSF-IO-001 y DEBT-SEMGREP-CPP-HANG-001 (semgrep sobre `/vagrant`, más de 900 s; sobre la
+    copia, 10,5 s). Nuevas: DEBT-AUDIT-CPPCHECK-TODO-REPO-001, DEBT-AUDIT-CLANG-TIDY-001, DEBT-AUDIT-EN-EMECAS-001,
+    DEBT-COMMON-CTEST-SIN-LANZAR-001 (menor) y DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 (menor).
+    DEBT-AUTONOMY-REACTOR-SAFEEXEC-002, sin el «post-FEDER».
+- **DAY345**: #215 (etcd a la caché por corrida; DEBT-LAB-TERCEROS-CACHE-CORRIDA-001, CERRADA). VERDE en 4h29m. Después,
+  #217 fue un PR abierto desde la rama de archivo y mergeado; el #218 sacó los parcheadores de main.
 - **DAY344**: #213 (DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001, CERRADA): la clave de OBS de Zeek, de la API
   (`build.opensuse.org/projects/security:zeek/signing_keys/download?kind=gpg`). VERDE en 4h17m.
 - **DAY343**: #211 (Vault, una descarga por corrida). Nuevas abiertas: DEBT-LAB-ZEEK-REPO-HTTP-001 (Zeek por `http://`
@@ -35,23 +40,29 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - **Dependabot**: las 8 alertas del lock de semgrep siguen (DEBT-AUDIT-SEMGREP-DEPENDABOT-001; el push del 3-dic: 1
   high, 7 moderate); decisión de Alonso.
 - La deuda madre de terceros (DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001) sigue ABIERTA con las lentes **E** (reglas
-  de `suricata-update`), **F** (caja de Vagrant sin `box_download_checksum`) y **G** (reglas `p/c` de `make audit` y
-  `--metrics off`).
+  de `suricata-update`) y **F** (caja de Vagrant sin `box_download_checksum`); la **G**, hecha DAY346 (#219).
 - Siguen abiertas de DAY341: DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001 y DEBT-HARDENED-FALCO-DEB-SIN-HASH-001; de
   DAY339, DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 y DEBT-BRONCE-SINTETICO-EN-LAB-001.
-- Ramas: `fix/d345-etcd-cache`, borrada. Archivo: `archivo/parcheadores-d345` (`d345_etcd_cache.py` y el parcheador de
-  docs de DAY345); los anteriores, `archivo/parcheadores-d344` y `archivo/parcheadores-d343` (con
-  `d343_contar_descargas.sh`).
-- Lab al cerrar DAY345: el del EMECAS verde de `1bd93b60`.
+- Ramas: `fix/d346-auditoria-hallazgos`, borrada en local (en GitHub, comprobar). Archivo: `archivo/parcheadores-d346`
+  (`d346_safe_exec_common.py`, `d346_comparar_loader_host.sh` y el parcheador de docs de DAY346); los anteriores,
+  `archivo/parcheadores-d345`, `-d344` y `-d343` (con `d343_contar_descargas.sh`).
+- Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336, DAY337, DAY338, DAY339, DAY340, DAY341, DAY342, DAY343, DAY344 y DAY345)
-1. **Lentes E, F y G** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (nuevas DAY340; el orden entre ellas, por
-   decidir): E, las reglas de `suricata-update` (`Vagrantfile:1238`; hoy, las del día en cada provisión); F,
-   `box_download_checksum` para `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian); G, las reglas
-   `p/c` de `audit-taint`, fijadas, y `--metrics off`. Una lente por PR, con su EMECAS (G, sin él: no toca el lab).
-   Al cerrar E y F, el README de la línea 87 (hoy las nombra como excepciones).
-2. Menores: DEBT-TEST-APT-DEB-FIJADO-TMP-001 (nueva DAY345), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY346)
+1. **Por decidir (Alonso) qué va antes: (a) la auditoría o (b) las lentes E y F.**
+   (a) **Auditoría, pasos 3 y 4** (decisión de Alonso DAY346: cada uno en su PR; el orden entre ellos, por decidir):
+   DEBT-AUDIT-CPPCHECK-TODO-REPO-001 (16 `[error]` sobre todo el repo, casi todos de configuración: **analizar antes lo
+   que cuesta**; probar `--language=c++` y sin los `.pb.*`; medir con el cppcheck 2.10 del defender);
+   DEBT-AUTONOMY-REACTOR-SAFEEXEC-002 (`std::system()` en `autonomy_reactor.cpp:18`, en el firewall; ya hay
+   `safe_exec` en `common/`; su EMECAS); DEBT-AUDIT-CLANG-TIDY-001 (`compile_commands.json` por componente; clang-tidy
+   no está en el defender); y al final DEBT-AUDIT-EN-EMECAS-001 (`make audit` en el EMECAS). flawfinder, descartado.
+   (b) **Lentes E y F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346): E, las reglas de
+   `suricata-update` (`Vagrantfile`, hoy las del día en cada provisión); F, `box_download_checksum` para
+   `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian). Una lente por PR, con su EMECAS. Al cerrarlas,
+   el README de la línea 87 (hoy las nombra como excepciones).
+2. Menores: DEBT-COMMON-CTEST-SIN-LANZAR-001 y DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 (nuevas DAY346),
+   DEBT-TEST-APT-DEB-FIJADO-TMP-001 (DAY345), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001,
    DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 (cada CHECK de contadores imprime el
    esperado y el leído; ha fallado en la 158 y, DAY343, en la 146 y la 149), DEBT-LAB-ZEEK-REPO-HTTP-001,
@@ -98,7 +109,18 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-345)
+## Lecciones medidas (DAY334-346)
+- **Un «cuelgue» medido sobre `/vagrant` puede ser vboxsf**: repetir sobre una copia en el disco de la VM antes de culpar
+  a la herramienta (DAY346: semgrep, más de 900 s frente a 10,5 s).
+- **`con_limite.pl` mata en silencio y sale con 142**: si falta el `echo "salida $?"` final, se cortó.
+- **`&& echo PASSED || echo FAILED` sale siempre con 0**: en el `Makefile`, una prueba se encadena solo con `&&`.
+- **Un recuento con `grep` se prueba antes contra una línea conocida** (DAY346: `[A-Z0-9]+` no casaba con «4a»).
+- **Un test en rojo: un caso que haga lanzar al código viejo deja pasar a los demás sin probar nada**; separar ese caso.
+- **Un `nosemgrep` esconde lo que sigue ahí**: al auditar, revisar la lista de `nosemgrep`.
+- **`ctest` no enseña la salida del test**: se busca `Test #N: <nombre> … Passed`.
+- **Un ancla con `\n` no existe en la última línea de un fichero sin salto final.**
+- **`gh pr create` con `Post "…/graphql": EOF`** es un corte: `gh auth status`, `gh api rate_limit`, `gh pr view` y
+  repetir.
 - **Un test que falla solo en un entorno: leer qué hace allí la herramienta antes de tocar el código** (DAY345: el
   `tar` del entorno de Claude cambia por un fichero un enlace que sale de la carpeta; el de Debian y el del Mac, no).
 - **Un parcheador por anclas: si dos cambios están cerca, sus contextos se pisan**: una sola ancla, y comprobar que,
@@ -200,7 +222,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - El sha256 de algo compilado no es una referencia (etcd-cpp-apiv3 no es reproducible): se contrasta el commit.
 - Con dos alternativas de igual prioridad, `update-alternatives` mantiene la que estaba: rutas explícitas.
 - Antes del EMECAS, `git status`.
-- A las ramas de archivo no se les abre PR: GitHub deja mergearlas con un clic (#171).
+- A las ramas de archivo no se les abre PR: GitHub deja mergearlas con un clic (#171 y, DAY345, #217). El «Compare &
+  pull request» que ofrece tras el push, se ignora.
 - Dos instaladores de lo mismo esconden cuál manda. Lo importante, en un único lugar.
 - `ldd` de una biblioteca suelta no dice qué carga un proceso; para eso, `/proc/<pid>/maps`. Si un resultado
   contradice algo que funciona desde hace meses, sospechar primero de la medida.
@@ -235,7 +258,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `e31ac4d4…`), Kuzu 0.11.3 (SHA256 `e99f9671…`), Temurin `21.0.7.0.0+6-0` (clave `3B04D753…F8F04B`), pyarrow 26.0.1
   (`provisioning/pyarrow/requirements.txt`, wheel cp311 con sha256), el entorno de entrenamiento ML
   (`provisioning/ml-entreno/requirements.txt`, 10 wheels cp311 con sha256) y semgrep 1.187.0
-  (`provisioning/semgrep/requirements.txt`, 67 wheels cp311 con sha256; venv `/opt/argus/semgrep`). Los de git, con
+  (`provisioning/semgrep/requirements.txt`, 67 wheels cp311 con sha256; venv `/opt/argus/semgrep`) y sus reglas de C
+  (`semgrep/semgrep-rules` en el commit de `provisioning/semgrep-reglas/COMMIT`, `a5ad1714`, en
+  `/opt/argus/semgrep-reglas`; sin tags: `gf_clonar_commit`). Los de git, con
   `scripts/terceros/lib_git_fijado.sh`; los de apt, con `scripts/vigilancia/lib_apt_oficial.sh` (`repo_oficial`,
   `actualizar_indices`, `instalar_fijado`; usa `curl` para la clave). Esperas de apt en `provisioning/apt-oficial/`.
   Caché por corrida: los .deb, `ao_deb_obtener` (`lib_apt_oficial.sh`); los demás ficheros, `cf_fichero_obtener`
@@ -245,7 +270,10 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   cryptography, six, requests 2.28.1 y urllib3 1.26.12 de apt; de pip, en `/usr/local`, solo pyarrow 26.0.1, de la
   provisión con su hash (`pyarrow_instalar.sh`; `parquet-convert` solo comprueba), medido DAY340. protobuf no está en
   apt ni hace falta (nadie importa `network_security_pb2.py`). semgrep, solo en su venv opcional
-  `/opt/argus/semgrep` (`make audit-semgrep`); `make audit` usa `/opt/argus/semgrep/bin/semgrep`.
+  `/opt/argus/semgrep` (`make audit-semgrep`, que trae también las reglas); `make audit-taint` copia los ficheros
+  trackeados a `/tmp/argus-audit-copia` del defender (sobre `/vagrant`, semgrep no termina) y pasa semgrep
+  `--metrics off --error` sobre todo el repo con `argus-taint.yml` y las reglas de C; cppcheck, solo `AUDIT_DIRS`.
+  Ejecutar sin shell: `common/include/argus/safe_exec.hpp` (fork+execv; nada de `system()`/`popen()`).
   numpy, pandas y scikit-learn, solo en el venv opcional `/opt/argus/ml-entreno` (`make ml-entreno`; pip 23.0.1 de
   Debian; uso: `/opt/argus/ml-entreno/bin/python3 <script>`). La v2 de DDoS se entrenó con sklearn 1.9.0
   (`ddos_v2_fact_rf@day293-f3d6b261`); su consolidado está en `logs/lab/day292/`, fuera del repo (en el Mac).
@@ -267,11 +295,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (`sysctl -n vm.loadavg`); después `nohup bash scripts/emecas/emecas_run.sh emecas+++ production < /dev/null > /dev/null
   2>&1 &`. Vigilar: `bash scripts/emecas/emecas_watch.sh 60`. Parar: `ps -axo pid,ppid,pgid,command | grep 'make
   emecas'` para el pgid del `make`, y `kill -TERM -<pgid>; sleep 5; kill -KILL -<pgid>`.
-- PRs con `gh` (instalado y con sesión; 2.96.0): `gh pr create --base main --head <rama> --title "<t>" --body-file <f>`
+- PRs con `gh` (instalado y con sesión; 2.106.0 desde DAY346): `gh pr create --base main --head <rama> --title "<t>" --body-file <f>`
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- Duraciones EMECAS+++ (verdes): DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
