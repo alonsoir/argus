@@ -3,6 +3,7 @@
 // ============================================================================
 #include "plugin_loader/plugin_loader.hpp"
 #include "plugin_loader/plugin_api.h"
+#include "argus/safe_exec.hpp"   // [AUDIT-TAINT-D346] openssl por execv, sin shell
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -162,11 +163,10 @@ static int test_sign_6() {
     std::string rot_sig = TMPDIR + "/rotate.sig";
 
     // Generar keypair temporal distinto al embebido
-    std::string cmd1 = "openssl genpkey -algorithm ed25519 -out " + rot_sk + " 2>/dev/null";
-    std::string cmd2 = "openssl pkeyutl -sign -inkey " + rot_sk + " -rawin -in " +
-                       std::string(VALID_SO) + " -out " + rot_sig + " 2>/dev/null";
-    system(cmd1.c_str());
-    system(cmd2.c_str());
+    // [AUDIT-TAINT-D346] antes system() con la orden pegada; safe_exec manda stdout y stderr a /dev/null
+    safe_exec({"/usr/bin/openssl", "genpkey", "-algorithm", "ed25519", "-out", rot_sk});
+    safe_exec({"/usr/bin/openssl", "pkeyutl", "-sign", "-inkey", rot_sk, "-rawin", "-in",
+               std::string(VALID_SO), "-out", rot_sig});
 
     std::string backup = TMPDIR + "/valid.sig.bak";
     fs::copy_file(VALID_SIG, backup, fs::copy_options::overwrite_existing);
@@ -195,9 +195,8 @@ static int test_sign_7() {
     // .so de 100 bytes — menor que MIN_PLUGIN_SIZE=4096
     { FILE* f = fopen(tiny_so.c_str(), "wb"); char b[100]={}; fwrite(b,1,100,f); fclose(f); chmod(tiny_so.c_str(), 0755); }
 
-    std::string cmd = "openssl pkeyutl -sign -inkey /etc/ml-defender/plugins/plugin_signing.sk "
-                      "-rawin -in " + tiny_so + " -out " + tiny_sig + " 2>/dev/null";
-    system(cmd.c_str());
+    safe_exec({"/usr/bin/openssl", "pkeyutl", "-sign", "-inkey", "/etc/ml-defender/plugins/plugin_signing.sk",
+               "-rawin", "-in", tiny_so, "-out", tiny_sig});  // [AUDIT-TAINT-D346]
 
     std::string cfg = write_cfg("test-sign-7", tiny_so);
 
