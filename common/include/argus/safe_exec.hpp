@@ -1,5 +1,7 @@
 #pragma once
-// safe_exec.hpp — Primitivos de ejecución sin shell (CWE-78)
+// common/include/argus/safe_exec.hpp — Primitivos de ejecución sin shell (CWE-78)
+// [SAFE-EXEC-COMMON-D346] antes firewall-acl-agent/src/core/safe_exec.hpp; en common para que lo usen
+// el firewall, argus-network-isolate y ntp_utils sin copias (una sola fuente de la verdad).
 // Consejo 8/8 DAY 128: execve() sin shell es el único mecanismo correcto.
 // NEVER system() / popen() con strings concatenados.
 //

@@ -1936,7 +1936,7 @@ fuzz-safe-exec:
 	@vagrant ssh -c " \
 		cd /vagrant/firewall-acl-agent/fuzz && \
 		clang++ -std=c++20 -fsanitize=fuzzer,address \
-			-I/vagrant/firewall-acl-agent/src/core \
+			-I/vagrant/common/include \
 			-I/vagrant/firewall-acl-agent/include \
 			fuzz_validate_chain.cpp -o fuzz_validate_chain && \
 		./fuzz_validate_chain -max_total_time=60 -jobs=2 corpus/ 2>&1 | tail -5"
@@ -1981,7 +1981,7 @@ fuzz-validate-filepath:
 	@vagrant ssh -c " \
 		cd /vagrant/firewall-acl-agent/fuzz && \
 		clang++ -std=c++20 -fsanitize=fuzzer,address \
-			-I/vagrant/firewall-acl-agent/src/core \
+			-I/vagrant/common/include \
 			-I/vagrant/firewall-acl-agent/include \
 			fuzz_validate_filepath.cpp -o fuzz_validate_filepath && \
 		./fuzz_validate_filepath -max_total_time=60 -jobs=2 corpus/ 2>&1 | tail -5"

@@ -3,7 +3,7 @@
 // Regla: test debe FALLAR con código antiguo (popen/system) y PASAR con safe_exec.
 
 #include <gtest/gtest.h>
-#include "safe_exec.hpp"
+#include "argus/safe_exec.hpp"   // [SAFE-EXEC-COMMON-D346]
 #include <filesystem>
 #include <fstream>
 #include <sys/stat.h>
