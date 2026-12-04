@@ -14,22 +14,11 @@
 #include <vector>
 
 #include "host_engine/host_row.hpp"
+#include "host_engine/kuzu_host_writer.hpp"  // [HOST-CYPHER-PREPARADO-D346]
 
 using namespace host_engine;
 
 namespace {
-
-// Escapa una string para meterla como literal Cypher entre comillas simples.
-std::string cy(const std::string& s) {
-    std::string o;
-    o.reserve(s.size() + 2);
-    for (char c : s) {
-        if (c == '\'') o += "\\'";
-        else if (c == '\\') o += "\\\\";
-        else o.push_back(c);
-    }
-    return o;
-}
 
 // Lee un fichero de texto entero (el schema.cypher).
 std::string slurp(const std::string& path) {
@@ -192,33 +181,39 @@ int main(int argc, char** argv) {
         auto conn = std::make_unique<kuzu::main::Connection>(db.get());
         apply_schema(*conn, slurp(schema_path));
 
-        // --- 3. Cargar. Un statement por fila con MERGE encadenados (idempotente). ---
+        // --- 3. Cargar. Una fila = Host, HostEvent y Rule con MERGE (idempotente) y sus aristas. ---
+        // [HOST-CYPHER-PREPARADO-D346] sentencias preparadas una vez (KuzuHostWriter): ningún dato del oro se
+        // pega en el Cypher. Antes cy() + query() por fila: una fila con UTF-8 inválido fallaba entera (medido DAY346).
+        host_engine::KuzuHostWriter writer(*conn);
         int64_t ok = 0, mism = 0;
         for (int64_t i = 0; i < nrows; ++i) {
-            std::ostringstream q;
-            q << "MERGE (h:Host {host_id:'" << cy(host_id[i]) << "'})"
-              << " ON CREATE SET h.name='" << cy(agent_name[i]) << "', h.ip='"
-              << cy(agent_ip[i]) << "', h.os_hostname='" << cy(os_host[i]) << "' ";
-            q << "MERGE (e:HostEvent {event_id:'" << cy(event_id[i]) << "'})"
-              << " ON CREATE SET e.timestamp='" << cy(ts[i]) << "', e.rule_id='"
-              << cy(rule_id[i]) << "', e.level=" << level[i]
-              << ", e.decoder='" << cy(decoder[i]) << "', e.location='" << cy(location[i])
-              << "', e.full_log='" << cy(full_log[i]) << "', e.srcuser='" << cy(srcuser[i])
-              << "', e.dstuser='" << cy(dstuser[i]) << "', e.srcip='" << cy(srcip[i])
-              << "', e.srcport='" << cy(srcport[i]) << "', e.uid='" << cy(uid[i])
-              << "', e.command='" << cy(command[i]) << "', e.data_json='" << cy(data_json[i])
-              << "', e.wazuh_alert_id='" << cy(wz_id[i]) << "' ";
-            q << "MERGE (r:Rule {rule_id:'" << cy(rule_id[i]) << "'})"
-              << " ON CREATE SET r.level=" << level[i] << ", r.description='"
-              << cy(rule_desc[i]) << "', r.groups='" << cy(groups[i])
-              << "', r.tactics='" << cy(tactics[i]) << "' ";
-            q << "MERGE (e)-[:ON_HOST]->(h) ";
-            q << "MERGE (e)-[:MATCHED]->(r);";
+            HostRow r;
+            r.event_id         = event_id[i];
+            r.host_id          = host_id[i];
+            r.agent_name       = agent_name[i];
+            r.agent_ip         = agent_ip[i];
+            r.os_hostname      = os_host[i];
+            r.timestamp        = ts[i];
+            r.rule_id          = rule_id[i];
+            r.level            = level[i];
+            r.rule_description = rule_desc[i];
+            r.decoder          = decoder[i];
+            r.location         = location[i];
+            r.full_log         = full_log[i];
+            r.srcuser          = srcuser[i];
+            r.dstuser          = dstuser[i];
+            r.srcip            = srcip[i];
+            r.srcport          = srcport[i];
+            r.uid              = uid[i];
+            r.command          = command[i];
+            r.data_json        = data_json[i];
+            r.wazuh_alert_id   = wz_id[i];
+            r.groups_json      = groups[i];
+            r.tactics_json     = tactics[i];
 
-            auto res = conn->query(q.str());
-            if (!res->isSuccess()) {
-                std::fprintf(stderr, "[fila %lld] fallo: %s\n",
-                    (long long)i, res->getErrorMessage().c_str());
+            std::string err;
+            if (!writer.fila(r, err)) {
+                std::fprintf(stderr, "[fila %lld] fallo: %s\n", (long long)i, err.c_str());
                 continue;
             }
             ++ok;
@@ -228,15 +223,9 @@ int main(int argc, char** argv) {
             auto techs = zip_techniques(mids[i], mtech[i], mismatch);
             if (mismatch) { ++mism; continue; }
             for (const auto& t : techs) {
-                std::ostringstream tq;
-                tq << "MERGE (m:MitreTechnique {technique_id:'" << cy(t.id) << "'})"
-                   << " ON CREATE SET m.name='" << cy(t.name) << "' "
-                   << "WITH m MATCH (r:Rule {rule_id:'" << cy(rule_id[i]) << "'}) "
-                   << "MERGE (r)-[:MAPS_TO]->(m);";
-                auto tr = conn->query(tq.str());
-                if (!tr->isSuccess())
+                if (!writer.tecnica(r.rule_id, t, err))
                     std::fprintf(stderr, "[fila %lld tecnica %s] fallo: %s\n",
-                        (long long)i, t.id.c_str(), tr->getErrorMessage().c_str());
+                        (long long)i, t.id.c_str(), err.c_str());
             }
         }
 

@@ -37,15 +37,26 @@ find_path(KUZU_INCLUDE_DIR kuzu.hpp REQUIRED)
 add_library(host_row STATIC src/host_row.cpp)
 target_include_directories(host_row PUBLIC ${CMAKE_SOURCE_DIR}/include)
 
+# [HOST-CYPHER-PREPARADO-D346] escritura en Kuzu con sentencias preparadas (sin Arrow, testeable aislada):
+add_library(host_kuzu_writer STATIC src/kuzu_host_writer.cpp)
+target_include_directories(host_kuzu_writer PUBLIC ${CMAKE_SOURCE_DIR}/include ${KUZU_INCLUDE_DIR})
+target_link_libraries(host_kuzu_writer PUBLIC host_row ${KUZU_LIB})
+
 # Loader (toca Kuzu + Arrow/Parquet):
 add_executable(host_parquet_to_kuzu_loader tools/host_parquet_to_kuzu_loader.cpp)
 target_include_directories(host_parquet_to_kuzu_loader PRIVATE
         ${CMAKE_SOURCE_DIR}/include ${KUZU_INCLUDE_DIR} ${ARROW_INCLUDE_DIRS})
 target_link_libraries(host_parquet_to_kuzu_loader PRIVATE
-        host_row ${KUZU_LIB} ${ARROW_LIBRARIES} ${PARQUET_LIBRARIES})
+        host_kuzu_writer host_row ${KUZU_LIB} ${ARROW_LIBRARIES} ${PARQUET_LIBRARIES})
 
 # Test del mapeo (sin Kuzu):
 enable_testing()
 add_executable(test_host_row tests/test_host_row.cpp)
 target_link_libraries(test_host_row PRIVATE host_row)
 add_test(NAME test_host_row COMMAND test_host_row)
+
+# [HOST-CYPHER-PREPARADO-D346] el writer contra Kuzu y el schema real, en BD efímera (sin Arrow):
+add_executable(test_kuzu_host_writer tests/test_kuzu_host_writer.cpp)
+target_link_libraries(test_kuzu_host_writer PRIVATE host_kuzu_writer)
+add_test(NAME test_kuzu_host_writer
+         COMMAND test_kuzu_host_writer ${CMAKE_SOURCE_DIR}/schema/host_domain_v1.cypher)

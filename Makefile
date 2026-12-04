@@ -3665,7 +3665,7 @@ host-engine-build:
 	@vagrant ssh -c 'cd /vagrant/host-engine && rm -rf build && mkdir -p build && cd build && cmake -DCMAKE_BUILD_TYPE=Release .. && make -j4'
 	@echo "✅ host-engine built"
 host-engine-test: host-engine-build
-	@echo "── host-engine: test_host_row ──"
+	@echo "── host-engine: ctest (test_host_row, test_kuzu_host_writer) ──"
 	@vagrant ssh -c "cd /vagrant/host-engine/build && ctest --output-on-failure"
 host-engine-clean:
 	@vagrant ssh -c "rm -rf /vagrant/host-engine/build"
