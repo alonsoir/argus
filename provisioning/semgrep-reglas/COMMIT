@@ -1,0 +1,11 @@
+# provisioning/semgrep-reglas/COMMIT — [SEMGREP-REGLAS-D346] commit del repositorio de reglas de los mantenedores de
+# semgrep (https://github.com/semgrep/semgrep-rules) del que make audit toma las reglas de C (su carpeta c/), lente G de
+# DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001. Antes, `--config p/c` las bajaba del registro de semgrep.dev en cada
+# corrida, sin fijar nada (y con métricas). Medido DAY346: el repositorio no tiene tags (git tag: 0); este commit era
+# la punta de su rama por defecto el 4-dic-2026 (fecha del commit: 10-nov-2026); GitHub lo sirve por su SHA-1
+# (git fetch --depth 1); su c/ trae 16 ficheros de reglas, y entre ellos las 2 que servía p/c ese día (mismo patrón,
+# mensaje, severidad y lenguajes; el registro solo añade metadata). Licencia: Semgrep Rules License v1.0; el repositorio
+# de aRGus no las copia, las trae cada instalación desde el mantenedor.
+# Para subir de commit: medir igual, y que make audit siga limpio con el nuevo. Una sola línea sin comentar: 40
+# hexadecimales en minúscula.
+a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2

@@ -10,9 +10,13 @@ AUDIT_DIRS := sniffer/src ml-detector/src firewall-acl-agent/src \
 # [SEMGREP-D340] semgrep va en su venv del defender, desde provisioning/semgrep/requirements.txt (el cierre entero, con
 # --require-hashes --no-deps); si ya está, no baja nada. Opcional, fuera del EMECAS. Lo prueba make test-semgrep-instalar.
 SEMGREP_VENV := /opt/argus/semgrep
+SEMGREP_REGLAS := /opt/argus/semgrep-reglas
 
+# [SEMGREP-REGLAS-D346] y las reglas de C de los mantenedores (semgrep-rules), en el commit de
+# provisioning/semgrep-reglas/COMMIT, en $(SEMGREP_REGLAS); si ya están en ese commit, no baja nada.
 audit-semgrep:
 	@vagrant ssh defender -c "sudo SG_VENV=$(SEMGREP_VENV) bash /vagrant/scripts/terceros/semgrep_instalar.sh"
+	@vagrant ssh defender -c "sudo bash /vagrant/scripts/terceros/semgrep_reglas_instalar.sh"
 
 audit-tools:
 	echo "🔧 Verificando herramientas de auditoria en el guest..."

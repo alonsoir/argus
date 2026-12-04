@@ -1337,6 +1337,7 @@ emecas:
 	@$(EMECAS_PASO) test-ml-entreno -- $(MAKE) test-ml-entreno
 	@$(EMECAS_PASO) test-pyarrow-instalar -- $(MAKE) test-pyarrow-instalar
 	@$(EMECAS_PASO) test-semgrep-instalar -- $(MAKE) test-semgrep-instalar
+	@$(EMECAS_PASO) test-semgrep-reglas-instalar -- $(MAKE) test-semgrep-reglas-instalar
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
@@ -1546,6 +1547,14 @@ test-pyarrow-instalar:
 .PHONY: test-semgrep-instalar
 test-semgrep-instalar:
 	@bash scripts/terceros/test_semgrep_instalar.sh
+
+# [SEMGREP-REGLAS-D346] test-semgrep-reglas-instalar (Mac, sin VMs ni red): semgrep_reglas_instalar.sh contra un
+# repositorio de reglas de juguete (commit fijado, sin bajar dos veces, sin c/, commit ausente: el destino queda
+# como estaba), provisioning/semgrep-reglas/COMMIT y su cableado en audit.mk; también contra funciones que lo
+# aceptan todo.
+.PHONY: test-semgrep-reglas-instalar
+test-semgrep-reglas-instalar:
+	@bash scripts/terceros/test_semgrep_reglas_instalar.sh
 
 # Tests del ayudante del avance (unittest, biblioteca estándar, directorio temporal; Mac)
 test-emecas-paso:
