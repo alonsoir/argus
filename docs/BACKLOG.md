@@ -11282,3 +11282,120 @@ una rama de archivo; EMECAS+++ verde desde cero.
   comprueba que, aplicadas en orden, dan exactamente el fichero nuevo (DAY345, en el generador de Claude).
 - **`date -d "… +256 minutes"` de GNU toma `+256` como zona horaria** (DAY345: dio 05:19 en vez de 11:30): se suma en
   segundos, con `@epoch`.
+
+## DAY346 — auditoría sobre todo el repo: los 11 hallazgos de semgrep a 0 y lente G [AUDIT-TAINT-D346]
+
+### Hecho DAY346
+- **#219, `fix/d346-auditoria-hallazgos`** (`bc3c56a51`; merge `c3da99c9d`), 12 commits. Empezó por la lente G de
+  DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 y, al medirla, salió que `make audit` apenas auditaba (ver Medido).
+  Decisión de Alonso DAY346: revisar los hallazgos de todo el repo, ampliar las reglas y analizar todo el pipeline, no
+  un fichero con un par de reglas; un PR para los 11 hallazgos y un solo EMECAS.
+  - `safe_exec.hpp` de `firewall-acl-agent/src/core/` a `common/include/argus/` (`git mv`; decisión de Alonso DAY346: sin
+    copias), con sus includes, los dos fuzzers y sus `-I` del `Makefile` [SAFE-EXEC-COMMON-D346].
+  - `argus-network-isolate` sin shell [IRP-SIN-SHELL-D346]: `run_cmd` (`popen`, sh -c, casi siempre con sudo) →
+    `ejecutar` con `safe_exec_with_output`; el snapshot con `safe_exec_with_file_out`. Cada campo de `isolate.json`
+    validado al cargarlo, con `[CONFIG]` o `[CONFIG-DEFAULT]` en el log; `--interface` y `--backup`
+    (`<backup_dir>/argus-backup-<dígitos>.nft`) comprobados antes de ejecutar nada; el rollback programado recibe
+    `--config`. `isolate.json`: `sudo_path`, `systemctl_path`, `systemd_run_path`, `ip_path` (antes, el PATH de la
+    shell) y `_formato`. `rollback_timeout_sec` en [30, 3600]; un elemento malo de una lista se descarta y se avisa.
+  - `ntp_health_check` sin `popen`: `safe_exec_with_output({"/usr/bin/chronyc", "tracking"})` [NTP-SIN-SHELL-D346].
+  - Loader de host con sentencias preparadas [HOST-CYPHER-PREPARADO-D346]: `KuzuHostWriter`
+    (`host-engine/include/host_engine/kuzu_host_writer.hpp`, `src/kuzu_host_writer.cpp`, biblioteca `host_kuzu_writer`),
+    las mismas dos sentencias MERGE de antes con parámetros, preparadas una vez; fail-closed si no preparan. Fuera `cy()`.
+  - `kuzu_query.cpp`: `nosemgrep` con su motivo (ejecuta el Cypher que le pasa el operador; es su trabajo).
+  - Código muerto fuera: `firewall-acl-agent/test_simple.cpp` (y su línea de `.gitignore`), `ddos_agg_test_run.c` (arnés
+    manual de DAY273) y el binario `firewall-acl-agent/fuzz/fuzz_validate_chain` del índice (estaba en `.gitignore`
+    desde DAY130; entró en `f5994c4a`). Decisión de Alonso DAY346: lo que no se compila no se usa.
+  - `test_integ_sign.cpp`: `openssl` por `safe_exec`. Las 7 líneas de `test-sign` y `plugin-integ-test` pierden el
+    `|| echo … FAILED`, que salía con 0 aunque la prueba fallara o no compilara (decisión de Alonso DAY346: AND, no OR).
+  - `gf_clonar_commit` en `lib_git_fijado.sh` [TERCEROS-GIT-COMMIT-D346]: un commit sin tag, por su SHA-1
+    (`git fetch --depth 1`), HEAD comprobado; mismos reintentos que `gf_clonar`.
+  - Lente G [SEMGREP-REGLAS-D346]: `provisioning/semgrep-reglas/COMMIT` (`a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2` de
+    `semgrep/semgrep-rules`) y `scripts/terceros/semgrep_reglas_instalar.sh` a `/opt/argus/semgrep-reglas` (clona aparte
+    y solo si trae reglas en `c/` sustituye al anterior); lo llama `make audit-semgrep`.
+  - `audit-taint` [AUDIT-TAINT-D346]: copia los ficheros trackeados (`git ls-files -z | tar`, con los cambios sin
+    commitear) a `/tmp/argus-audit-copia` del defender y pasa semgrep `--metrics off --error` sobre todo el repo con
+    `argus-taint.yml` y con `$(SEMGREP_REGLAS)/c`. Fuera `p/c` y la nota de cuarentena; `AUDIT_DIRS`, solo para cppcheck.
+  - Tests: `test_isolate_config` 9 → 32; `test_kuzu_host_writer` (nuevo, 27, en `host-engine-test`);
+    `test-lib-git-fijado` 28 → 44 (23 rechazos); `test-semgrep-reglas-instalar` (nuevo, 28, 6 rechazos, paso del EMECAS).
+- **EMECAS+++ production desde cero sobre `bc3c56a51`: VERDE en 4h25m** (`emecas_20261204_073925.log`, de 07:39 a
+  12:04 hora de Madrid). En el log: 18 `TEST-INTEG … PASSED` y ningún `FAILED`, `test_kuzu_host_writer` y
+  `test_isolate_config` `Passed`, «44/44 casos» y «28/28 casos». `git diff --stat bc3c56a51 main` tras el merge, vacío.
+- Rama `fix/d346-auditoria-hallazgos` borrada en local. Archivo: `archivo/parcheadores-d346`
+  (`d346_safe_exec_common.py`, piezas 1-7 y 9-11, y `d346_comparar_loader_host.sh`).
+
+### Medido DAY346
+- **`p/c` eran 2 reglas** («Rules run: 2», semgrep 1.187.0, también con `curl` y con el agente del CLI):
+  `insecure-use-gets-fn` y `random-fd-exhaustion`, iguales a las de `semgrep-rules` en `a5ad1714` salvo 5 campos de
+  `metadata`. Sobre `AUDIT_DIRS` analizaban 3 ficheros (`sniffer.bpf.c` y dos cabeceras). `semgrep-rules` no tiene
+  ninguna regla de C++ ni ningún tag; su carpeta `c/` trae 16 ficheros de reglas. GitHub sirve el commit por su SHA en
+  0,8 s.
+- **El repo tiene 466 ficheros C/C++** trackeados fuera de `third_party`, `dist` y `experiments`; `AUDIT_DIRS`
+  abarcaba 118. `argus-taint.yml` sobre todo el repo: **11 hallazgos** (`isolate.cpp:78`; el loader de host `:218` y
+  `:236`; `kuzu_query.cpp:33`; `test_simple.cpp`, 4; `test_integ_sign.cpp`, 3). Después, 0; con las 16 reglas de `c/`,
+  1 (`ddos_agg_test_run.c:23`, `insecure-use-memset`, falso positivo), y 0 al borrarlo.
+- **semgrep sobre `/vagrant` no terminó en 900 s** (`con_limite.pl` lo cortó; ningún proceso semgrep en la VM al
+  mirar); **sobre una copia en `/tmp` del defender, 10,5 s** (318 ficheros, 0 hallazgos, `real 0m10,502s`). Es la
+  misma causa que DEBT-AUDIT-VBOXSF-IO-001 (DAY190) y, con mucha probabilidad, la de DEBT-SEMGREP-CPP-HANG-001
+  (DAY181, también medido sobre `/vagrant`). `make audit-taint` en el defender: salida 0, las dos pasadas limpias.
+- **El escape `cy()` del loader de host no era inyectable** (Kuzu 0.11.3 de su release, sha256 `e99f9671…`, schema
+  real, 14 valores: comilla, cierre de comilla con otra cláusula, barras, `'`, saltos de línea, `}`…: 0 nodos
+  inyectados), pero **una fila con UTF-8 inválido fallaba entera** y el evento no entraba; con sentencia preparada se
+  guarda. Con el oro de DAY245 (`wazuh-2026-08-02-002636.parquet`, 533 filas), el loader anterior y el nuevo dejan el
+  mismo grafo en los 7 volcados (Host 1, HostEvent 533, Rule 14, MitreTechnique 3, ON_HOST 533, MATCHED 533, MAPS_TO
+  5). Unas 215 filas/s frente a unas 195 con `cy()` (5000 filas, entorno de Claude).
+- **`isolate.cpp` no era explotable desde la red**: el firewall lo lanza con `execv` y valores de su configuración
+  (`batch_processor.cpp:690`). Sí lo era un JSON o un argumento con `; | $` `` ` ``. Contra el código anterior, el test
+  nuevo falla exactamente en los 12 casos nuevos con la API de antes. En el defender, el dry-run real pasa (snapshot con
+  `sudo nft`, `nft -c` exit 0); las seis rutas existen (`/usr/sbin/ip` es enlace a `/bin/ip`).
+- `ntp_health_check` en el defender, 3/3 (offset 8,9·10⁻⁵ s, el mismo que `chronyc tracking`). Ningún test del EMECAS
+  lo ejecuta (ver Deudas).
+- **Ningún FAILED oculto en las pruebas de plugins**: 0 en los 53 logs de EMECAS guardados.
+- Paso 3, primera medida en el entorno de Claude (cppcheck 2.13, flawfinder 2.0.19; en el defender, cppcheck 2.10 y
+  sin clang-tidy): cppcheck con los flags de hoy, `AUDIT_DIRS` 40 s y 2 `performance`; todo el repo, 50 s, **16
+  `[error]`** (casi todos de configuración: cabeceras `.h` como C, el `.pb.h` generado, un carácter UTF-8, una macro de
+  libbpf; `plugin_test_message.cpp:64`, falso positivo), 9 `warning` y 6 `performance`; con `style`, 1101 más (901
+  `unusedStructMember`). flawfinder: 614 avisos en 1,2 s, léxico (marca los `execv` de `safe_exec.hpp`).
+
+### Deudas
+- **DEBT-AUDIT-VBOXSF-IO-001 — CERRADA**: `audit-taint` analiza una copia en el disco del defender (la mitigación que
+  proponía la deuda), 10,5 s.
+- **DEBT-SEMGREP-CPP-HANG-001 — CERRADA**: medido DAY346 con semgrep 1.187.0, todo el repo sobre una copia local, sin
+  colgarse. El «cuelgue» de DAY181 se midió sobre `/vagrant`.
+- **DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001**: avanza. **Lente G hecha** (#219). Sigue ABIERTA con **E** (reglas de
+  `suricata-update`) y **F** (caja de Vagrant sin `box_download_checksum`). README línea 87: fuera `p/c` de las
+  excepciones.
+- **DEBT-AUTONOMY-REACTOR-SAFEEXEC-002**: sigue ABIERTA, ya sin el «post-FEDER» (no hay vía FEDER) y con `safe_exec.hpp`
+  en `common/`. `std::system()` en `autonomy_reactor.cpp:18`, en el firewall (root), tapado con `nosemgrep` desde
+  DAY190; el CIDR se valida al cargar. Su propio PR (decisión de Alonso DAY346).
+- **DEBT-AUDIT-CPPCHECK-TODO-REPO-001 — ABIERTA (nueva DAY346)**: cppcheck sobre todo el repo da 16 `[error]` (ver
+  Medido). Decisión de Alonso DAY346: analizar antes lo que cuesta arreglarlos (puede ser poca cosa o un épico), en su
+  PR. Probar `--language=c++` y excluir los `.pb.*` generados; medir con la versión del defender.
+- **DEBT-AUDIT-CLANG-TIDY-001 — ABIERTA (nueva DAY346)**: medir clang-tidy (`bugprone-*`, `cert-*`,
+  `clang-analyzer-*`) en el defender, con el `compile_commands.json` de cada componente (hoy solo lo exporta
+  ml-detector); no está instalado y `apt-cache policy` no dio candidata (sin medir por qué).
+- **DEBT-AUDIT-EN-EMECAS-001 — ABIERTA (nueva DAY346)**: `make audit` dentro del EMECAS, después de las dos anteriores.
+- **DEBT-COMMON-CTEST-SIN-LANZAR-001 — ABIERTA (nueva DAY346, menor)**: los tests de `common/` (entre ellos
+  `test_ntp_health_check`) se compilan en `common/build` pero ningún paso lanza su `ctest`; y el rótulo «test_ntp_gate»
+  de `correlation-engine-test` es solo un `echo` (debajo, el `ctest` de correlation-engine, sin tests de NTP).
+- **DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 — ABIERTA (nueva DAY346, menor)**: en `isolate.hpp`, `auto_isolate` tiene
+  defecto `true`; `isolate.json` trae `false` (el firewall lo exige, DEBT-IRP-AUTOISO-FALSE-001). La herramienta no lo
+  usa para decidir, pero el defecto del código debe ser el valor del fichero.
+- flawfinder: no se adopta (ruido; nada que no vean semgrep y cppcheck).
+
+### Lecciones DAY346
+- **Un «cuelgue» medido sobre `/vagrant` puede ser vboxsf**: repetir sobre una copia en el disco de la VM antes de
+  culpar a la herramienta (semgrep: más de 900 s frente a 10,5 s).
+- **`con_limite.pl` mata en silencio y sale con 142**: si falta el `echo "salida $?"` final, se cortó; `ps` en la VM y
+  en el anfitrión lo confirma.
+- **`&& echo PASSED || echo FAILED` sale siempre con 0**: en el `Makefile`, una prueba se encadena solo con `&&`.
+- **Un recuento con `grep` se prueba antes contra una línea conocida** (DAY346: `[A-Z0-9]+` no casaba con «4a»).
+- **Un test en rojo contra el código anterior: un caso que haga lanzar al código viejo deja pasar a los demás sin
+  probar nada** (cargaba los defectos): separar el caso de tipo erróneo. Y un test que usa la plantilla legítima no
+  puede buscar `;` (nft la lleva).
+- **Un `nosemgrep` esconde lo que sigue ahí**: al auditar, revisar la lista de `nosemgrep` (DAY346: `std::system()` en
+  el firewall desde DAY190).
+- **`ctest` no enseña la salida del test**: se busca `Test #N: <nombre> … Passed`.
+- **Un ancla con `\n` no existe en la última línea de un fichero sin salto final** (`host-engine/CMakeLists.txt`).
+- **`gh pr create` con `Post "…/graphql": EOF`** es un corte: `gh auth status` y `gh api rate_limit` lo descartan;
+  `gh pr view` confirma que no hay PR, y se repite.
