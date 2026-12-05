@@ -16,6 +16,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -32,6 +33,23 @@ static int g_fallos = 0;
             std::cerr << "FALLA linea " << __LINE__ << ": " #c << std::endl; \
         }                                                                   \
     } while (0)
+
+// [ANTISPOOF-DIAG-D347] DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001: un CHECK por contador. Si falla, dice el valor
+// esperado y el leido, lo relee tras 1 s (si entonces llega al esperado, el paquete se conto tarde; si no, sobran o
+// faltan de verdad) y vuelca todos los contadores del test (g_estado). Mismo formato "FALLA linea N" de siempre.
+static std::function<std::string()> g_estado;
+static void check_contador(int linea, const char* que, const std::function<uint64_t()>& leer, uint64_t esperado) {
+    ++g_total;
+    const uint64_t leido = leer();
+    if (leido == esperado) return;
+    ++g_fallos;
+    ::usleep(1000000);
+    const uint64_t releido = leer();
+    std::cerr << "FALLA linea " << linea << ": " << que << ": esperado " << esperado << ", leido " << leido
+              << ", releido tras 1 s " << releido << " [" << (g_estado ? g_estado() : std::string("?")) << "]"
+              << std::endl;
+}
+#define CHECK_CONTADOR(que, leer, esperado) check_contador(__LINE__, que, leer, esperado)
 
 static std::string sh(const std::string& cmd) {
     std::string out;
@@ -129,24 +147,44 @@ int main() {
     }
     // A6 (el reparto): .23 fuera por la ruta
     CHECK(rep.sin_ruta.size() == 1 && rep.sin_ruta[0].find("192.168.100.23/32") == 0 && rep.redes.size() == 3);
-    // A2..A6
+    // [ANTISPOOF-DIAG-D347] lectores de contadores y volcado completo para los fallos
+    const std::function<uint64_t()> s_if = [&] { return spoof("_IF"); };
+    const std::function<uint64_t()> s_mac = [&] { return spoof("_MAC"); };
+    const std::function<uint64_t()> llegan = [&] {
+        const std::string ll = sh("iptables -w -t mangle -L PREROUTING -v -x -n | awk '/tas320-llegan/ {print $1}'");
+        return static_cast<uint64_t>(std::strtoull(ll.c_str(), nullptr, 10));
+    };
+    g_estado = [&] {
+        return "SPOOF-IF=" + std::to_string(s_if()) + " SPOOF-MAC=" + std::to_string(s_mac()) +
+               " llegan=" + std::to_string(llegan());
+    };
+    // A2..A6: cada bloque con su propia base (antes la de A7 era la de A5-A6 y un fallo arrastraba al siguiente)
     uint64_t i0 = spoof("_IF"), m0 = spoof("_MAC");
     manda("10.251.0.2");
-    CHECK(spoof("_IF") == i0 && spoof("_MAC") == m0);
+    CHECK_CONTADOR("A2 SPOOF-IF", s_if, i0);
+    CHECK_CONTADOR("A2 SPOOF-MAC", s_mac, m0);
     manda("192.168.100.20");
-    CHECK(spoof("_IF") == i0 + 10 && spoof("_MAC") == m0);
+    CHECK_CONTADOR("A3 SPOOF-IF", s_if, i0 + 10);
+    CHECK_CONTADOR("A3 SPOOF-MAC", s_mac, m0);
     if (con_mac) {
         manda("192.168.100.21");
-        CHECK(spoof("_MAC") == m0 + 10 && spoof("_IF") == i0 + 10);
+        CHECK_CONTADOR("A4 SPOOF-MAC", s_mac, m0 + 10);
+        CHECK_CONTADOR("A4 SPOOF-IF", s_if, i0 + 10);
     }
     i0 = spoof("_IF");
     m0 = spoof("_MAC");
     manda("192.168.100.22");
+    CHECK_CONTADOR("A5 SPOOF-IF", s_if, i0);
+    CHECK_CONTADOR("A5 SPOOF-MAC", s_mac, m0);
+    i0 = spoof("_IF");
+    m0 = spoof("_MAC");
     manda("192.168.100.23");
-    CHECK(spoof("_IF") == i0 && spoof("_MAC") == m0);
+    CHECK_CONTADOR("A6 SPOOF-IF", s_if, i0);
+    CHECK_CONTADOR("A6 SPOOF-MAC", s_mac, m0);
     // A7 lo
+    i0 = spoof("_IF");
     manda("192.168.100.20", true);
-    CHECK(spoof("_IF") == i0);
+    CHECK_CONTADOR("A7 SPOOF-IF", s_if, i0);
     // A8 modo descarta
     {
         const auto r = antispoof_paso(ipset, ipt, n, rep, true, 4096, true);
@@ -154,8 +192,8 @@ int main() {
         sh("iptables -w -t mangle -I PREROUTING 1 -i " + VA + " -s 192.168.100.20 -m comment --comment tas320-llegan");
         const uint64_t d0 = spoof("_IF");
         manda("192.168.100.20");
-        const std::string ll = sh("iptables -w -t mangle -L PREROUTING -v -x -n | awk '/tas320-llegan/ {print $1}'");
-        CHECK(spoof("_IF") == d0 + 10 && std::strtoull(ll.c_str(), nullptr, 10) == 0);
+        CHECK_CONTADOR("A8 SPOOF-IF", s_if, d0 + 10);
+        CHECK_CONTADOR("A8 llegan a mangle", llegan, 0);
     }
     // A9 alguien borra la regla de lo
     sh("iptables -w -t raw -D " + CH + " 1");
