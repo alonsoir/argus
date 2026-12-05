@@ -4,6 +4,8 @@
 #include "test_firewall_stubs.hpp"
 #include <cassert>
 #include <algorithm>
+#include <filesystem>
+#include <sstream>
 #include <iostream>
 #include <vector>
 #include <string>
@@ -34,7 +36,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         assert(reactor.current_mode() == FirewallAutonomyMode::NORMAL);
         assert(!reactor.is_deny_active());
 
@@ -53,7 +55,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
         ex.cmds.clear();
 
@@ -71,7 +73,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::NORMAL);
         assert(ex.cmds.empty());
         reactor.set_mode(FirewallAutonomyMode::NORMAL);
@@ -82,7 +84,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::DEGRADED);
         assert(reactor.is_deny_active());
         assert(has_cmd(ex.cmds, "-I INPUT 1 -j argus-autonomy"));
@@ -92,7 +94,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, true,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
         assert(reactor.is_deny_active());
         assert(ex.cmds.empty()); // dry_run no llama al executor
@@ -102,7 +104,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
         [[maybe_unused]] const auto cmds_after_autonomous = ex.cmds.size();
         reactor.set_mode(FirewallAutonomyMode::DEGRADED); // deny ya activo
@@ -114,7 +116,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
 
         // Encontrar índices de los comandos clave (ignorar los 3 cleanup iniciales)
@@ -143,7 +145,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(MULTI_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
 
         assert((int)ex.cmds.size() == apply_cmd_count(3));
@@ -168,7 +170,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
         ex.cmds.clear();
         reactor.set_mode(FirewallAutonomyMode::NORMAL);
@@ -183,7 +185,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
         // Simular vuelta a NORMAL y de nuevo a AUTONOMOUS
         reactor.set_mode(FirewallAutonomyMode::NORMAL);
@@ -201,7 +203,7 @@ int main() {
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
 
         assert(has_cmd(ex.cmds, "-i lo"));
@@ -217,6 +219,87 @@ int main() {
         std::cout << "T12 PASS: loopback protegido — ACCEPT antes que DROP\n";
     }
 
-    std::cout << "=== test_auto_isolate: 12/12 PASSED ===\n";
+    // ── [SAFEEXEC-002-D347] T13-T16: iptables por argv, sin shell ────────────
+    // T13: cada orden es /usr/sbin/iptables + argumentos; ningún argumento lleva
+    // comillas (sin shell nadie las quitaría y el comentario quedaría con ellas).
+    {
+        StubExecutor ex;
+        FirewallAutonomyReactor reactor(MULTI_CIDRS, false,
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
+        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::NORMAL);
+        assert((int)ex.argvs.size() == apply_cmd_count(3) + lift_cmd_count());
+        int comentarios = 0;
+        for (const auto& argv : ex.argvs) {
+            assert(!argv.empty());
+            assert(argv[0] == FirewallAutonomyReactor::IPTABLES_BIN);
+            for (size_t i = 0; i < argv.size(); ++i) {
+                assert(argv[i].find('"') == std::string::npos);
+                assert(argv[i].find('\'') == std::string::npos);
+                if (argv[i] == "--comment") {
+                    assert(i + 1 < argv.size());
+                    assert(argv[i + 1].rfind("argus-autonomy-", 0) == 0);
+                    ++comentarios;
+                }
+            }
+        }
+        assert(comentarios == 3 + 3); // lo + established + DROP + 3 permit
+        std::cout << "T13 PASS: argv /usr/sbin/iptables, comentarios sin comillas\n";
+    }
+    // T14: un CIDR con metacaracteres (el constructor no valida; lo hace
+    // ConfigLoader::parse_autonomy) llega como UN solo argumento, sin partirse.
+    {
+        const std::string malo = "10.0.0.0/8;touch /tmp/argus-d347-pwned";
+        StubExecutor ex;
+        FirewallAutonomyReactor reactor({malo}, false,
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
+        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        int permit = 0;
+        for (const auto& argv : ex.argvs) {
+            const auto s = std::find(argv.begin(), argv.end(), "-s");
+            if (s == argv.end()) continue;
+            ++permit;
+            assert(s + 1 != argv.end() && *(s + 1) == malo);
+            const std::vector<std::string> esperado{
+                FirewallAutonomyReactor::IPTABLES_BIN, "-A", "argus-autonomy", "-s", malo,
+                "-j", "ACCEPT", "-m", "comment", "--comment", "argus-autonomy-permit"};
+            assert(argv == esperado);
+        }
+        assert(permit == 1);
+        std::cout << "T14 PASS: CIDR con ';' y espacio = un único argumento\n";
+    }
+    // T15: ejecutar_sin_shell (el ejecutor por defecto) no pasa por shell y, si
+    // la orden falla, deja en el log la orden, el código y la salida del programa.
+    {
+        const std::string marca = "/tmp/argus-d347-pwned";
+        std::filesystem::remove(marca);
+        const std::string arg = "/nonexistent-argus-d347;touch " + marca;
+        std::ostringstream log;
+        auto* previo = std::cerr.rdbuf(log.rdbuf());
+        const int rc = ejecutar_sin_shell({"/bin/ls", arg});
+        std::cerr.rdbuf(previo);
+        const bool pwned = std::filesystem::exists(marca);
+        std::filesystem::remove(marca);
+        assert(!pwned);                 // con sh -c, el touch se habría ejecutado
+        assert(rc != 0);
+        const std::string l = log.str();
+        assert(l.find("rc=" + std::to_string(rc) + ": /bin/ls " + arg) != std::string::npos);
+        // el argumento sale dos veces: en la orden y en el mensaje de ls (su salida, recogida)
+        const auto p1 = l.find(arg);
+        assert(p1 != std::string::npos && l.find(arg, p1 + 1) != std::string::npos);
+        std::cout << "T15 PASS: sin shell; orden fallida con su salida en el log\n";
+    }
+    // T16: una orden que sale con 0 no escribe nada en el log.
+    {
+        std::ostringstream log;
+        auto* previo = std::cerr.rdbuf(log.rdbuf());
+        const int rc = ejecutar_sin_shell({"/bin/true"});
+        std::cerr.rdbuf(previo);
+        assert(rc == 0);
+        assert(log.str().empty());
+        std::cout << "T16 PASS: orden con rc=0, log vacío\n";
+    }
+
+    std::cout << "=== test_auto_isolate: 16/16 PASSED ===\n";
     return 0;
 }
