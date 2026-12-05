@@ -803,9 +803,10 @@ CsvBatchLoggerConfig ConfigLoader::parse_csv_batch_logger(const Json::Value& jso
         );
     }
 
-    // H-2 DAY190 — DEBT-AUTONOMY-REACTOR-CWE78-001 (CWE-78): cada CIDR se interpola
-    // en system("iptables ... -s <cidr>") (autonomy_reactor.cpp) bajo root. Allowlist
-    // estricto ANTES de aceptar = cierra inyección de comandos vía config. Fail-fast:
+    // H-2 DAY190 — DEBT-AUTONOMY-REACTOR-CWE78-001 (CWE-78): cada CIDR llega a iptables
+    // -s <cidr> (autonomy_reactor.cpp) bajo root; desde DAY347 (SAFEEXEC-002) como un
+    // argumento de execv, sin shell, y antes interpolado en system(). Allowlist
+    // estricto ANTES de aceptar = defensa en profundidad ante config mala. Fail-fast:
     // un solo CIDR inválido aborta la carga (JSON is LAW — config mala no arranca).
     for (const auto& cidr : config.whitelist_cidrs) {
         if (!::argus::is_valid_ip_cidr(cidr)) {
