@@ -213,7 +213,7 @@ int main() {
     // A10
     limpiar();
     CHECK(sh("iptables -w -t raw -S").find(CH) == std::string::npos && !ipset.set_type(S_RED).has_value() &&
-          sh("ip netns list").find(NS) == std::string::npos && sh("ip -o link show " + VC + " 2>/dev/null").empty());
+          sh("ip netns list").find(NS) == std::string::npos && sh("ip -o link show " + VC).find(" " + VC + ":") == std::string::npos);
     std::cout << "test_protegidos_antispoof_root: " << (g_total - g_fallos) << "/" << g_total << " comprobaciones"
               << (con_mac ? "" : " (sin MAC)") << std::endl;
     return g_fallos == 0 ? 0 : 1;
