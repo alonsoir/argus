@@ -15,6 +15,13 @@ D=/vagrant/logs/lab/$DIA/$N
 CSV=/var/lib/argus/sniffer/ddos_victim_estado.csv
 CLI=/tmp/$N.client.txt
 FIL='dst host 192.168.100.1'
+# [REINICIO-CORTE-D347] segundos con el sniffer YA parado antes de marcar el corte (marca corte, linea_ml_parado y
+# linea_fw_parado). Tiene que superar el periodo de los resumenes [DDOS-V2] del ml-detector (10 s, kSummaryInterval,
+# fijado en zmq_handler.cpp) para que toda marca de antes de la parada quede antes de linea_ml_parado, y resumen_s del
+# firewall (10 s en firewall.json) para que el primer evento tras el arranque dispare el resumen que hace de frontera.
+# d303_veredicto_reinicio.sh comprueba corte - sniffer_parado contra los dos valores leidos de los logs (DAY347).
+ESPERA_CORTE_S=${ESPERA_CORTE_S:-15}
+case "$ESPERA_CORTE_S" in ''|*[!0-9]*) echo "ESPERA_CORTE_S no es un entero: $ESPERA_CORTE_S"; exit 2;; esac
 paso()  { echo; echo "=== [$(date +%T)] $*"; }
 falla() { echo; echo "PARADA [$(date +%T)]: $*"; exit 1; }
 marca() { vagrant ssh defender -c "mkdir -p $D && echo \"$1 \$(date +%s.%N)\" >> $D/tiempos.txt"; }
@@ -69,6 +76,8 @@ case "$MODO" in
     ;;
 esac
 marca sniffer_parado
+sleep "$ESPERA_CORTE_S"  # [REINICIO-CORTE-D347]
+marca corte
 marca_linea linea_ml_parado
 marca_linea_fw linea_fw_parado
 make sniffer-start PROFILE=production || falla "sniffer-start"

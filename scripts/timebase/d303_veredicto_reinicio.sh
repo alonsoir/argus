@@ -24,6 +24,22 @@
 #               episodio ni en AISLADO: el firewall escribe [SOMBRA-DDOS] ALERTA_PROTEGIDO y no bloquea
 #               (zmq_subscriber.cpp, [PROTEGIDOS-D300]). Tambien esta explicada: marcas del ml-detector tras el
 #               corte = eventos AISLADO de los demas flujos + lineas ALERTA_PROTEGIDO tras linea_fw_parado.
+#               [REINICIO-R3-CONTADOR-D347] Medido DAY347 en EMECAS+++: 84 marcas tras el reinicio, todas de origen
+#               protegido (.12 -> .1, 28 por minuto), y el R3 de DAY327 fallo con 30: el firewall solo detalla
+#               anomalias_detalle_max (10) lineas ALERTA_PROTEGIDO y AISLADO por periodo de resumen; el resto solo
+#               suma en sus contadores ([SOMBRA-DDOS] protegidos: alertas= acumulado; aislados: drop= del periodo).
+#               Ahora se cuenta con los CONTADORES. La frontera es el primer resumen tras linea_fw_parado: el
+#               firewall escribe el resumen al llegar un evento si han pasado resumen_s, y antes de sumar ese evento,
+#               asi que con el sniffer parado mas de resumen_s el primer evento tras el arranque lo dispara y su
+#               protegidos: alertas= es el total de antes del corte. Despues del corte: protegidas = ultima alertas=
+#               - la de la frontera + lineas ALERTA_PROTEGIDO tras el ultimo resumen; aislados = suma de aislados:
+#               drop= posteriores a la frontera - drop_pendientes_fuera de la frontera (DROP de antes que salen
+#               despues como AISLADO) + eventos_drop de las lineas AISLADO tras el ultimo resumen. Si el detalle
+#               pudo quedar topado donde hace falta (detalle_omitido > 0 tras la frontera, o tantas lineas como el
+#               tope tras el ultimo resumen), el R3 dice que no se puede determinar y FALLA. d300_reinicio_e2e.sh
+#               espera ESPERA_CORTE_S con el sniffer parado antes de marcar el corte (marca corte); el veredicto
+#               comprueba que corte - sniffer_parado >= resumen_s del firewall y >= el periodo de los resumenes
+#               [DDOS-V2] del ml-detector, y si no, FALLA. DAY347 con este R3: 8511 antes y 84 despues, exactos.
 #     ordenada/kill9: marcados_despues >= 0,5 x marcados_antes. Frontera entre los dos regimenes posibles:
 #               con estado ~1,2-1,3 (DAY300: 1,305 y 1,236), sin estado 0. La banda 1,15-1,40 se imprime
 #               como dato y NO decide (depende de lo que tarde vagrant ssh en parar el sniffer).
@@ -98,19 +114,67 @@ case "$MODO" in
           if (v == V && p == P) { if (ini) ai++; else aa += e } else if (!ini) aj += e }
         END { printf "%d %d %d\n", ai, aa, aj }' "$F")
       AI=${1:-0}; AA=${2:-0}; AJ=${3:-0}
-      # [REINICIO-R3-PROTEGIDO-D327] una linea ALERTA_PROTEGIDO = un evento marcado de origen protegido (no se bloquea)
-      AP=$(awk -v L="$LF" 'NR > L && /\[SOMBRA-DDOS\] ALERTA_PROTEGIDO / { n++ } END { printf "%d\n", n }' "$F")
-      if [ "$AI" -eq 0 ] && [ "$AA" -eq 0 ] && [ "$MD" -eq $((AJ + AP)) ]; then
-        ok "R3 marcado: antes=$MA; tras el reinicio 0 del ataque ($VICT proto $PROTO, en frio) y $MD marcas, todas explicadas: $AJ aislados de otros flujos + $AP de origen protegido (ALERTA_PROTEGIDO, no se bloquea)"
-      else
-        ko "R3 marcado: tras el reinicio el ataque ($VICT proto $PROTO) tiene $AI INICIO y $AA eventos aislados (esperado 0 y 0); marcas del ml-detector $MD, aislados de otros flujos $AJ + de origen protegido $AP = $((AJ + AP)) (tienen que ser iguales); antes=$MA"
+      # [REINICIO-R3-CONTADOR-D347] las marcas tras el corte, con los contadores del firewall (no con las lineas de
+      # detalle, topadas a anomalias_detalle_max por periodo). AJ (lineas AISLADO de otros flujos) queda como dato.
+      set -- $(awk -v L="$LF" '
+        /\[SOMBRA-DDOS\] pol.*resumen_s=/ { for (i = 1; i <= NF; i++) { split($i, a, "=")
+            if (a[1] == "resumen_s") rs = a[2] + 0; if (a[1] == "anomalias_detalle_max") cap = a[2] + 0 } }
+        NR > L && /\[SOMBRA-DDOS\] protegidos: / { for (i = 1; i <= NF; i++) { split($i, a, "=")
+            if (a[1] == "alertas") v = a[2] + 0 }
+          if (!lbp) { lbp = NR; pini = v } plast = v; nrp = NR }
+        NR > L && /\[SOMBRA-DDOS\] aislados: / { d = 0; om = 0; pf = 0
+          for (i = 1; i <= NF; i++) { split($i, a, "=")
+            if (a[1] == "drop") d = a[2] + 0; if (a[1] == "detalle_omitido") om = a[2] + 0
+            if (a[1] == "drop_pendientes_fuera") pf = a[2] + 0 }
+          if (!lba) { lba = NR; dpf = pf } else { aisl += d; omit += om } nra = NR }
+        NR > L && /\[SOMBRA-DDOS\] ALERTA_PROTEGIDO / { nap++; ap_nr[nap] = NR }
+        NR > L && /\[SOMBRA-DDOS\] AISLADO / { e = 0
+          for (i = 1; i <= NF; i++) { split($i, a, "="); if (a[1] == "eventos_drop") e = a[2] + 0 }
+          nal++; al_nr[nal] = NR; al_e[nal] = e }
+        END {
+          tap = 0; for (i = 1; i <= nap; i++) if (ap_nr[i] > nrp) tap++
+          taj = 0; tajn = 0; for (i = 1; i <= nal; i++) if (al_nr[i] > nra) { taj += al_e[i]; tajn++ }
+          printf "%d %d %d %d %d %d %d %d %d %d %d %d\n", (lbp ? 1 : 0), (lba ? 1 : 0), rs, cap, pini, plast, tap,
+                 aisl, dpf, omit, taj, tajn }' "$F")
+      HAYP=$1; HAYA=$2; RS=$3; CAP=$4; PINI=$5; PLAST=$6; TAP=$7; AISL=$8; DPF=$9; OMIT=${10}; TAJ=${11}; TAJN=${12}
+      # periodo de los resumenes [DDOS-V2] del ml-detector: los segundos que el propio ml-detector dice ("en los
+      # ultimos N s"); kSummaryInterval esta fijado en el codigo (zmq_handler.cpp), no en su JSON
+      MLI=$(awk '/\[DDOS-V2\] bajo_presion=/ { for (i = 1; i < NF; i++) if ($i == "ultimos" || $i ~ /^[^ ]*ltimos$/) {
+          n = $(i + 1) + 0; if (n > m) m = n } } END { printf "%d\n", m }' "$M")
+      T0=$(awk '$1=="sniffer_parado"{print $2}' "$T" | tail -n 1)
+      TC=$(awk '$1=="corte"{print $2}' "$T" | tail -n 1)
+      ESP=$(awk -v a="$T0" -v b="$TC" 'BEGIN { if (a != "" && b != "") printf "%.1f", b - a; else print "" }')
+      AP=$((PLAST - PINI + TAP)); AJT=$((AISL - DPF + TAJ))
+      R3D="frontera protegidos alertas=$PINI, ultima=$PLAST, ALERTA_PROTEGIDO tras el ultimo resumen=$TAP; aislados tras la frontera drop=$AISL - pendientes_fuera=$DPF + AISLADO tras el ultimo resumen=$TAJ; detalle_omitido=$OMIT; tope=$CAP"
+      INDET=""
+      [ "$HAYP" -eq 1 ] && [ "$HAYA" -eq 1 ] || INDET="no hay resumen del firewall tras linea_fw_parado (sin frontera)"
+      [ -n "$INDET" ] || [ "$RS" -gt 0 ] || INDET="no se lee resumen_s en el log del firewall"
+      [ -n "$INDET" ] || [ "$OMIT" -eq 0 ] || INDET="detalle de AISLADO omitido tras la frontera ($OMIT): no se puede separar el flujo del ataque"
+      [ -n "$INDET" ] || [ "$TAP" -lt "$CAP" ] || INDET="$TAP lineas ALERTA_PROTEGIDO tras el ultimo resumen = el tope $CAP: pudo haber mas sin detalle"
+      [ -n "$INDET" ] || [ "$TAJN" -lt "$CAP" ] || INDET="$TAJN lineas AISLADO tras el ultimo resumen = el tope $CAP: pudo haber mas sin detalle"
+      if [ -z "$INDET" ]; then
+        if [ -z "$ESP" ]; then
+          echo "[VEREDICTO] AVISO: sin marca corte en $T (corrida anterior a DAY347): la espera con el sniffer parado no se comprueba"
+        else
+          LIM=$RS; [ "$MLI" -gt "$LIM" ] && LIM=$MLI
+          awk -v e="$ESP" -v l="$LIM" 'BEGIN { exit !(e >= l) }' \
+            || INDET="corte - sniffer_parado = $ESP s < $LIM s (max de resumen_s=$RS del firewall y del periodo [DDOS-V2]=$MLI s del ml-detector): el corte no separa antes y despues"
+        fi
       fi
+      if [ -n "$INDET" ]; then
+        ko "R3 marcado: no se puede determinar: $INDET; $R3D"
+      elif [ "$AI" -eq 0 ] && [ "$AA" -eq 0 ] && [ "$MD" -eq $((AJT + AP)) ]; then
+        ok "R3 marcado: antes=$MA; tras el reinicio 0 del ataque ($VICT proto $PROTO, en frio) y $MD marcas, todas explicadas por los contadores del firewall: $AP de origen protegido + $AJT aislados ($R3D)"
+      else
+        ko "R3 marcado: tras el reinicio el ataque ($VICT proto $PROTO) tiene $AI INICIO y $AA eventos aislados (esperado 0 y 0); marcas del ml-detector $MD, contadores del firewall: protegidas $AP + aislados $AJT = $((AP + AJT)) (tienen que ser iguales); antes=$MA; $R3D"
+      fi
+      echo "[VEREDICTO] dato (no decide): lineas AISLADO de otros flujos tras el corte: $AJ eventos; espera con el sniffer parado ${ESP:-?} s"
       awk -v L="$LF" 'NR > L && /\[SOMBRA-DDOS\] ALERTA_PROTEGIDO / {
           o = ""; c = ""; v = ""; p = ""
           for (i = 1; i <= NF; i++) { split($i, a, "=")
             if (a[1] == "origen") o = a[2]; if (a[1] == "categoria") c = a[2]; if (a[1] == "victima") v = a[2]; if (a[1] == "proto") p = a[2] }
           n[o " categoria=" c " victima=" v " proto=" p]++ }
-        END { for (k in n) printf "[VEREDICTO] dato (no decide): tras el reinicio, %d marcas de origen protegido origen=%s\n", n[k], k }' "$F"
+        END { for (k in n) printf "[VEREDICTO] dato (no decide): tras el reinicio, %d lineas ALERTA_PROTEGIDO (detalle, topado por periodo) origen=%s\n", n[k], k }' "$F"
       awk -v L="$LF" -v V="$VICT" -v P="$PROTO" 'NR > L && /\[SOMBRA-DDOS\] AISLADO / {
           v = ""; p = ""; e = ""; o = ""
           for (i = 1; i <= NF; i++) { split($i, a, "=")

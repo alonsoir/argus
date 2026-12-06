@@ -1340,6 +1340,7 @@ emecas:
 	@$(EMECAS_PASO) test-semgrep-reglas-instalar -- $(MAKE) test-semgrep-reglas-instalar
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
+	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
 	@$(EMECAS_PASO) test-firewall-perf -- $(MAKE) test-firewall-perf
 	@$(EMECAS_PASO) test-e2e-synthetic -- $(MAKE) test-e2e-synthetic
@@ -1572,7 +1573,7 @@ emecas-frescura:
 # Corridas en logs/lab/$(LAB_E2E_DIA)/lab_*/. Duracion total de lab-e2e: ~60 min.
 # lab_corrida_defender.sh exige DIA con formato dayNNN (medido DAY303)
 LAB_E2E_DIA ?= day303
-.PHONY: lab-e2e lab-e2e-prep lab-e2e-reinicio-antes lab-e2e-reinicio-ordenada lab-e2e-reinicio-kill9 lab-e2e-protegidos lab-e2e-mitigacion lab-e2e-vigia lab-e2e-antispoof lab-e2e-reinicio-etcd lab-test-limpia-kernel lab-kernel-limpio lab-e2e-latido lab-e2e-vigilancia
+.PHONY: lab-e2e lab-e2e-prep lab-e2e-reinicio-antes lab-e2e-reinicio-ordenada lab-e2e-reinicio-kill9 test-veredicto-reinicio lab-e2e-protegidos lab-e2e-mitigacion lab-e2e-vigia lab-e2e-antispoof lab-e2e-reinicio-etcd lab-test-limpia-kernel lab-kernel-limpio lab-e2e-latido lab-e2e-vigilancia
 lab-e2e-prep:
 	@echo "[LAB-E2E] client: alias 192.168.100.51 en eth1 y MAC de 192.168.100.1 en la tabla de vecinos"
 	@vagrant ssh client -c "ip -4 addr show dev eth1 | grep -q 192.168.100.51 || sudo ip addr add 192.168.100.51/24 dev eth1; ping -c 3 -W 1 -I eth1 192.168.100.1 > /dev/null 2>&1; ip -4 addr show dev eth1 | grep -q 192.168.100.51 && ip neigh show 192.168.100.1 dev eth1 | grep -q lladdr && ip neigh show 192.168.100.1 dev eth1" || { echo "[LAB-E2E] FALLA: client sin alias .51 o sin MAC de .1"; exit 1; }
@@ -1591,6 +1592,11 @@ lab-e2e-reinicio-kill9:
 	@$(MAKE) lab-e2e-prep
 	DIA=$(LAB_E2E_DIA) bash scripts/timebase/d300_reinicio_e2e.sh kill9 lab_reinicio_kill9
 	@vagrant ssh defender -c "bash /vagrant/scripts/timebase/d303_veredicto_reinicio.sh kill9 /vagrant/logs/lab/$(LAB_E2E_DIA)/lab_reinicio_kill9"
+
+# [REINICIO-R3-CONTADOR-D347] el R3 del veredicto del reinicio contra logs fabricados (9 casos; DAY347: 84 marcas
+# tras el reinicio con el detalle topado a 10 por periodo). En el defender: mismo awk (mawk) que el veredicto del lab.
+test-veredicto-reinicio:
+	@vagrant ssh defender -c "bash /vagrant/scripts/timebase/test_d303_veredicto_r3.sh"
 
 lab-e2e-protegidos:
 	@$(MAKE) lab-e2e-prep
