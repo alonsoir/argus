@@ -3,9 +3,16 @@
 # ============================================================================
 .PHONY: audit audit-static audit-taint audit-tools audit-semgrep
 
-AUDIT_DIRS := sniffer/src ml-detector/src firewall-acl-agent/src \
-              etcd-server/src correlation-engine/src crypto-transport \
-              plugin-loader libs
+# [CPPCHECK-TODO-REPO-D349] cppcheck, como semgrep, sobre TODO el repo (los ficheros trackeados, copiados al disco del
+# defender; sobre /vagrant, vboxsf). Antes, solo AUDIT_DIRS (118 de 466 ficheros C/C++, medido DAY346). Medido DAY349
+# sobre todo el repo con los flags de siempre: 7 [error] con cppcheck 2.10 (el del defender) y 8 con 2.13, ninguno del
+# codigo de produccion: dos ficheros muertos (borrados), tres TEST_F (--library=googletest), un .pb.h generado (fuera:
+# protobuf/), una macro de libbpf (contrib/audit/argus.cfg) y un falso positivo (plugin_test_message.cpp, con snprintf).
+# El kernel eBPF (sniffer/src/kernel) sigue fuera: C de BPF con sus macros (SEC...), lo cubre el verificador del kernel.
+CPPCHECK_COPIA := /tmp/argus-cppcheck-copia
+CPPCHECK_FLAGS := --enable=warning,performance,portability --inline-suppr --suppress=missingInclude \
+                  --suppress=unmatchedSuppression --library=googletest --library=contrib/audit/argus.cfg \
+                  -i sniffer/src/kernel -i protobuf -i third_party -i dist -i experiments --std=c++20 --quiet -j 2
 
 # [SEMGREP-D340] semgrep va en su venv del defender, desde provisioning/semgrep/requirements.txt (el cierre entero, con
 # --require-hashes --no-deps); si ya está, no baja nada. Opcional, fuera del EMECAS. Lo prueba make test-semgrep-instalar.
@@ -28,14 +35,15 @@ audit-tools:
 audit-static: audit-tools
 	echo ""
 	echo "🔬 AUDIT (1/2) — cppcheck (analisis estatico C++)"
-	vagrant ssh -c "cd /vagrant && cppcheck --enable=warning,performance,portability --inline-suppr --suppress=missingInclude --suppress=unmatchedSuppression -i sniffer/src/kernel --std=c++20 --quiet --template='{file}:{line}: [{severity}] {message}' $(AUDIT_DIRS) 2>/tmp/argus-cppcheck.txt; cat /tmp/argus-cppcheck.txt; if grep -q '\[error\]' /tmp/argus-cppcheck.txt; then echo ''; echo '❌ AUDIT-STATIC: cppcheck encontro errores [error]'; exit 1; else WARN=\$$(grep -cE '\[(performance|portability|warning)\]' /tmp/argus-cppcheck.txt); echo ''; echo \"✅ cppcheck: sin [error] (\$$WARN aviso(s) no-bloqueante(s))\"; fi"
+	vagrant ssh -c "rm -rf $(CPPCHECK_COPIA) && mkdir -p $(CPPCHECK_COPIA) && cd /vagrant && git ls-files -z | tar --null --ignore-failed-read -T - -cf - | tar -xf - -C $(CPPCHECK_COPIA)" || (echo "❌ AUDIT-STATIC: no se pudo copiar el repo a $(CPPCHECK_COPIA)"; exit 1)
+	vagrant ssh -c "cd $(CPPCHECK_COPIA) && cppcheck --version && cppcheck $(CPPCHECK_FLAGS) --template='{file}:{line}: [{severity}] {id}: {message}' . 2>/tmp/argus-cppcheck.txt; rm -rf $(CPPCHECK_COPIA); cat /tmp/argus-cppcheck.txt; if grep -q '\[error\]' /tmp/argus-cppcheck.txt; then echo ''; echo '❌ AUDIT-STATIC: cppcheck encontro errores [error]'; exit 1; else WARN=\$$(grep -cE '\[(performance|portability|warning)\]' /tmp/argus-cppcheck.txt); echo ''; echo \"✅ cppcheck (todo el repo): sin [error] (\$$WARN aviso(s) no-bloqueante(s))\"; fi"
 
 # [AUDIT-TAINT-D346] semgrep sobre TODO el repo: los ficheros trackeados (con los cambios aún sin commitear; uno nuevo
 # sin git add no entra), copiados al disco del defender. Medido DAY346: sobre /vagrant (vboxsf) no terminaba en 900 s;
 # sobre la copia, 10,5 s y los mismos 318 ficheros que fuera del lab. Esa era la causa de DEBT-SEMGREP-CPP-HANG-001
 # (DAY181, medido también sobre /vagrant). Reglas: las nuestras (argus-taint.yml) y las de C de los mantenedores en el
 # commit fijado (make audit-semgrep); antes, p/c del registro, sin fijar, y solo sobre AUDIT_DIRS. --metrics off: nada
-# sale hacia semgrep.dev. AUDIT_DIRS queda para cppcheck.
+# sale hacia semgrep.dev.
 AUDIT_COPIA := /tmp/argus-audit-copia
 SEMGREP_SCAN := $(SEMGREP_VENV)/bin/semgrep scan --metrics off --error --quiet --exclude third_party --exclude dist --exclude experiments
 audit-taint: audit-tools
