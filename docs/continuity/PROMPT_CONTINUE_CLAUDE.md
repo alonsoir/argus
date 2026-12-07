@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY347 (sigue de DAY346)
+# aRGus NDR — prompt de continuidad DAY349 (sigue de DAY347-348)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,24 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY347-348** (detalle en `docs/BACKLOG.md`, sección DAY347-348): main en el merge del PR de docs de DAY347-348;
+  antes, `f34018ef1` (merge del #223). Entraron, cada uno con su EMECAS+++ verde (4h35m, 4h33m y 4h32m):
+  - **#221** (antispoof): DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 **CERRADA**. Causa medida: el test usaba
+    192.168.100.20-23 y .21/.22 son control-2/3; sus consultas NTP al defender entraban en `SPOOF-IF` (2 de 200 sin
+    carga; provocado con ping de control-2, 20 de 20; con el del client, 0 de 20). Ahora TEST-NET-2
+    (198.51.100.20-23) y una `dummy` propia: 0 de 20 con el ping y 0 de 200. El diagnóstico por contador se queda.
+  - **#222** (R3): DEBT-REINICIO-R3-DETALLE-TOPADO-001 **CERRADA**: el R3 contaba líneas `ALERTA_PROTEGIDO` topadas a
+    10 por periodo (84 marcas, 30 líneas); ahora los contadores, con espera de 15 s con el sniffer parado antes del
+    corte, `test_d303_veredicto_r3.sh` (9 casos) y `make test-veredicto-reinicio` en el EMECAS (56 pasos).
+  - **#223** (reactor): DEBT-AUTONOMY-REACTOR-SAFEEXEC-002 **CERRADA**: `autonomy_reactor` con `safe_exec_with_output`
+    y `/usr/sbin/iptables`, sin `system()` ni `nosemgrep`; la salida de una orden fallida, al log (decisión de Alonso
+    DAY347). `test_auto_isolate` 12 → 16.
+  - Nuevas menores: DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001, DEBT-TEST-IPS-REALES-LAB-001.
+  - Mac: `AutoLogOutDelay` desactivado (cerraba la sesión tras 1 h sin teclado ni ratón); `python3` es el 3.15.2 de
+    Homebrew (`brew upgrade` del 4-dic). En el repo, `core.fileMode` es `false` (ver lecciones).
+  - Ramas `fix/d347-antispoof-diag`, `fix/d347-veredicto-r3` y `fix/d347-reactor-safeexec`: mergeadas; borrar en
+    local con `git branch -d`. Archivo: `archivo/parcheadores-d347`.
+  - Lab al cerrar DAY348: el del EMECAS verde de `5741fa012`.
 - **DAY346** (detalle en `docs/BACKLOG.md`, sección DAY346): main en el merge del PR de docs de DAY346; antes,
   `c3da99c9d` (merge del #219). Entró:
   - **#219** (`fix/d346-auditoria-hallazgos`, 12 commits): al medir la lente G salió que `make audit` apenas auditaba
@@ -49,23 +67,21 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY346)
-1. **Por decidir (Alonso) qué va antes: (a) la auditoría o (b) las lentes E y F.**
-   (a) **Auditoría, pasos 3 y 4** (decisión de Alonso DAY346: cada uno en su PR; el orden entre ellos, por decidir):
-   DEBT-AUDIT-CPPCHECK-TODO-REPO-001 (16 `[error]` sobre todo el repo, casi todos de configuración: **analizar antes lo
-   que cuesta**; probar `--language=c++` y sin los `.pb.*`; medir con el cppcheck 2.10 del defender);
-   DEBT-AUTONOMY-REACTOR-SAFEEXEC-002 (`std::system()` en `autonomy_reactor.cpp:18`, en el firewall; ya hay
-   `safe_exec` en `common/`; su EMECAS); DEBT-AUDIT-CLANG-TIDY-001 (`compile_commands.json` por componente; clang-tidy
-   no está en el defender); y al final DEBT-AUDIT-EN-EMECAS-001 (`make audit` en el EMECAS). flawfinder, descartado.
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY347)
+1. **Primero la auditoría y después las lentes E y F** (decisión de Alonso DAY346; cada paso en su PR):
+   (a) **Auditoría** (el reactor, hecho DAY347-348, #223): DEBT-AUDIT-CPPCHECK-TODO-REPO-001 (16 `[error]` sobre todo el
+   repo, casi todos de configuración: **analizar antes lo que cuesta**; probar `--language=c++` y sin los `.pb.*`;
+   medir con el cppcheck 2.10 del defender); DEBT-AUDIT-CLANG-TIDY-001 (`compile_commands.json` por componente;
+   clang-tidy no está en el defender); y al final DEBT-AUDIT-EN-EMECAS-001 (`make audit` en el EMECAS). flawfinder,
+   descartado.
    (b) **Lentes E y F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346): E, las reglas de
    `suricata-update` (`Vagrantfile`, hoy las del día en cada provisión); F, `box_download_checksum` para
    `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian). Una lente por PR, con su EMECAS. Al cerrarlas,
    el README de la línea 87 (hoy las nombra como excepciones).
-2. Menores: DEBT-COMMON-CTEST-SIN-LANZAR-001 y DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 (nuevas DAY346),
+2. Menores: DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
+   DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 y DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 (nuevas DAY346),
    DEBT-TEST-APT-DEB-FIJADO-TMP-001 (DAY345), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
-   DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001,
-   DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 (cada CHECK de contadores imprime el
-   esperado y el leído; ha fallado en la 158 y, DAY343, en la 146 y la 149), DEBT-LAB-ZEEK-REPO-HTTP-001,
+   DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
    DEBT-LAB-APT-DEBIAN-UPDATE-SIN-COMPROBAR-001, DEBT-LAB-PROVISION-SCRIPT-MUERTO-001,
    DEBT-TERCEROS-DESCARGA-COMUN-001 (hoy `lib_cache_fichero.sh` es solo de etcd),
    DEBT-LAB-CURL-NODOS-001, DEBT-LAB-HARDENED-VAULT-CLAVE-001, DEBT-MAKE-CHECK-LIBBPF-001,
@@ -109,7 +125,26 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-346)
+## Lecciones medidas (DAY334-348)
+- **Un intermitente se provoca** (DAY347): forzar la causa sospechada con un control (ping de control-2: 20 de 20;
+  del client: 0 de 20). Repetir el EMECAS no dice nada nuevo; partir los CHECK compuestos con el esperado, el leído y
+  una relectura, sí («un paquete de más, y no tarde»).
+- **Un test que toma direcciones reales del lab como «de prueba» recibe tráfico real**: TEST-NET (RFC 5737) e
+  interfaces propias del test.
+- **Un veredicto que cuenta líneas de detalle topadas falla en cuanto hay más que el tope**: contar con los contadores.
+- **Un corte «antes/después» entre dos logs**: resúmenes por temporizador (ml-detector) y por evento (firewall); esperar
+  más que los dos periodos con la fuente parada.
+- **Una rama con su EMECAS caído por causas ajenas**: arreglarlas en sus PR, mergearlos, `git merge main` en la rama y
+  repetir su EMECAS (DAY348: tres seguidos, verdes).
+- **En este repo `core.fileMode` es `false`**: un fichero nuevo entra como `100644` aunque sea `-rwxr-xr-x`, y un
+  `git diff --summary` vacío no demuestra que un parcheador conserve el modo: `ls -l` antes y después.
+- **`sh()` de un test puede añadir `2>&1`**: un `2>/dev/null` dentro no sirve; probar la comprobación con el mismo
+  `sh()`.
+- **Un filtro de `tcpdump` en una interfaz promiscua capta tráfico para otros hosts** (`P`): `-Q in` y el destino.
+- **El EMECAS para en el primer fallo**: dos fallos en pasos distintos no coinciden nunca en los logs.
+- **`timeout` sale con 124** al vencer.
+- **Un pie de fichero también lleva números**: el sha256 se pega del cálculo, también ahí (DAY347, uno sin calcular).
+- **macOS cierra la sesión por inactividad aunque `caffeinate` impida dormir** (`AutoLogOutDelay`; desactivado).
 - **Un «cuelgue» medido sobre `/vagrant` puede ser vboxsf**: repetir sobre una copia en el disco de la VM antes de culpar
   a la herramienta (DAY346: semgrep, más de 900 s frente a 10,5 s).
 - **`con_limite.pl` mata en silencio y sale con 142**: si falta el `echo "salida $?"` final, se cortó.
@@ -278,6 +313,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   Debian; uso: `/opt/argus/ml-entreno/bin/python3 <script>`). La v2 de DDoS se entrenó con sklearn 1.9.0
   (`ddos_v2_fact_rf@day293-f3d6b261`); su consolidado está en `logs/lab/day292/`, fuera del repo (en el Mac).
   `download.falco.org` falla de vez en cuando (503/504).
+- Python del Mac: 3.15.2 de Homebrew desde el 4-dic (antes, el 3.9.6 de Apple de la lección de DAY343).
+- Direcciones de prueba de los tests con root: TEST-NET-2 (198.51.100.0/24); el antispoof, 198.51.100.20-23 (DAY347).
 - Binarios visibles desde el Mac: `ml-detector/build-production/ml-detector`, `sniffer/build-production/sniffer`.
 - libsodium: bookworm trae la 1.0.18 (`.so.23`); la nuestra, 1.0.19 (`.so.26`) en `/usr/local`, marca
   `/usr/local/lib/argus-libsodium.verificado`. libbpf: bookworm trae la 1.1.2; la nuestra, 1.4.6 en `/usr/lib64`, marca
@@ -299,7 +336,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- Duraciones EMECAS+++ (verdes): DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
