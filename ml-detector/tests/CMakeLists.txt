@@ -117,18 +117,6 @@ endif()
 # INTEGRATION TESTS — integration/
 # ============================================================================
 
-# ── test_ransomware_detector_integration ─────────────────────────────────────
-# Por ahora lo deshabilito porque está roto.
-if(GTest_FOUND AND
-        EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_ransomware_detector_integration.cpp" AND FALSE)
-    ml_gtest(test_ransomware_detector_integration
-            integration/test_ransomware_detector_integration.cpp
-    )
-    target_link_libraries(test_ransomware_detector_integration PRIVATE
-            ransomware_detector
-    )
-endif()
-
 # ── test_pipeline (empty stub) ────────────────────────────────────────────────
 if(GTest_FOUND AND
         EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_pipeline.cpp")
@@ -270,7 +258,6 @@ message(STATUS "    test_model_loader            (stub)")
 message(STATUS "    test_ransomware_detector_unit")
 message(STATUS "    test_detectors               (standalone + ctest: traffic e internal)")
 message(STATUS "  Integration:")
-message(STATUS "    test_ransomware_detector_integration")
 message(STATUS "    test_pipeline                (stub)")
 message(STATUS "  Day 64 — clave HMAC:")
 message(STATUS "    test_etcd_client_hmac")
