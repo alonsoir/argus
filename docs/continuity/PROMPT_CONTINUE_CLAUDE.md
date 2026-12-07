@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY349 (sigue de DAY347-348)
+# aRGus NDR — prompt de continuidad DAY350 (sigue de DAY349)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,8 +12,20 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
-- **DAY347-348** (detalle en `docs/BACKLOG.md`, sección DAY347-348): main en el merge del PR de docs de DAY347-348;
-  antes, `f34018ef1` (merge del #223). Entraron, cada uno con su EMECAS+++ verde (4h35m, 4h33m y 4h32m):
+- **DAY349** (detalle en `docs/BACKLOG.md`, sección DAY349): main en el merge del PR de docs de DAY349; antes,
+  `362e7dfc7` (merge del #225).
+  - **#225**: DEBT-AUDIT-CPPCHECK-TODO-REPO-001 **CERRADA**. `make audit-static` pasa cppcheck por todo el repo sobre
+    una copia en el defender: de 7 `[error]` (cppcheck 2.10) a **0**, 11 avisos. Ninguno era de producción: dos
+    ficheros muertos (borrados), `TEST_F` dentro de namespaces (`--library=googletest`), una macro de libbpf
+    (`contrib/audit/argus.cfg`), un `.pb.h` generado (`-i protobuf`) y un falso positivo (`snprintf`).
+    `test_audit_static.sh` (14 casos) y `make test-audit-static` en el EMECAS (57 pasos). EMECAS+++ verde en 4h31m.
+  - Nueva menor: DEBT-TEST-INTEG-SIGN-ABORTA-001. Ampliadas: DEBT-COMMON-CTEST-SIN-LANZAR-001 (6
+    `assertWithSideEffect` en tests de `common/`) y DEBT-AUDIT-EN-EMECAS-001 (`audit-static` exige semgrep).
+  - En el defender, semgrep 1.187.0 y sus reglas instalados (`make audit-semgrep`); hacen falta para `make audit`.
+  - Ramas: `fix/d349-cppcheck-todo-repo`, mergeada (borrar en local). Archivo: `archivo/parcheadores-d349`.
+  - Lab al cerrar DAY349: el del EMECAS verde de `79a215b86`.
+- **DAY347-348** (detalle en `docs/BACKLOG.md`, sección DAY347-348): main en el merge del PR de docs de DAY347-348
+  (#224); antes, `f34018ef1` (merge del #223). Entraron, cada uno con su EMECAS+++ verde (4h35m, 4h33m y 4h32m):
   - **#221** (antispoof): DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 **CERRADA**. Causa medida: el test usaba
     192.168.100.20-23 y .21/.22 son control-2/3; sus consultas NTP al defender entraban en `SPOOF-IF` (2 de 200 sin
     carga; provocado con ping de control-2, 20 de 20; con el del client, 0 de 20). Ahora TEST-NET-2
@@ -69,16 +81,15 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY347)
 1. **Primero la auditoría y después las lentes E y F** (decisión de Alonso DAY346; cada paso en su PR):
-   (a) **Auditoría** (el reactor, hecho DAY347-348, #223): DEBT-AUDIT-CPPCHECK-TODO-REPO-001 (16 `[error]` sobre todo el
-   repo, casi todos de configuración: **analizar antes lo que cuesta**; probar `--language=c++` y sin los `.pb.*`;
-   medir con el cppcheck 2.10 del defender); DEBT-AUDIT-CLANG-TIDY-001 (`compile_commands.json` por componente;
-   clang-tidy no está en el defender); y al final DEBT-AUDIT-EN-EMECAS-001 (`make audit` en el EMECAS). flawfinder,
-   descartado.
+   (a) **Auditoría** (el reactor, #223, y cppcheck sobre todo el repo, #225, hechos): DEBT-AUDIT-CLANG-TIDY-001
+   (`compile_commands.json` por componente; clang-tidy no está en el defender: medir antes qué da y cuánto cuesta); y
+   al final DEBT-AUDIT-EN-EMECAS-001 (`make audit` en el EMECAS; `audit-static` exige hoy semgrep vía `audit-tools`).
+   flawfinder, descartado.
    (b) **Lentes E y F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346): E, las reglas de
    `suricata-update` (`Vagrantfile`, hoy las del día en cada provisión); F, `box_download_checksum` para
    `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian). Una lente por PR, con su EMECAS. Al cerrarlas,
    el README de la línea 87 (hoy las nombra como excepciones).
-2. Menores: DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
+2. Menores: DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
    DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 y DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 (nuevas DAY346),
    DEBT-TEST-APT-DEB-FIJADO-TMP-001 (DAY345), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
@@ -125,7 +136,14 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-348)
+## Lecciones medidas (DAY334-349)
+- **La salida de `vagrant ssh -c` guardada desde una terminal lleva colores ANSI y `\r`** (DAY349): un `grep` de varias
+  palabras falla en silencio; antes, `sed 's/\x1b\[[0-9;]*m//g'`. El log del EMECAS sale sin colores.
+- **Compilar a mano un plugin invalida su `.sig`**: `make sign-plugins` antes de `plugin-integ-test`.
+- **Un fichero fabricado tiene que reproducir el error sin la configuración** (DAY349: `TEST_F` dentro de un namespace;
+  la macro de libbpf con una llamada detrás): medirlo antes de dar el test por bueno.
+- **Un recuento se apunta con su comando** (el «16 `[error]`» de DAY346 no se pudo reproducir).
+- **En el pie de un fichero, ningún sha256**: va solo en el mensaje, pegado de la salida del cálculo (DAY347 y DAY348).
 - **Un intermitente se provoca** (DAY347): forzar la causa sospechada con un control (ping de control-2: 20 de 20;
   del client: 0 de 20). Repetir el EMECAS no dice nada nuevo; partir los CHECK compuestos con el esperado, el leído y
   una relectura, sí («un paquete de más, y no tarde»).
@@ -307,7 +325,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   apt ni hace falta (nadie importa `network_security_pb2.py`). semgrep, solo en su venv opcional
   `/opt/argus/semgrep` (`make audit-semgrep`, que trae también las reglas); `make audit-taint` copia los ficheros
   trackeados a `/tmp/argus-audit-copia` del defender (sobre `/vagrant`, semgrep no termina) y pasa semgrep
-  `--metrics off --error` sobre todo el repo con `argus-taint.yml` y las reglas de C; cppcheck, solo `AUDIT_DIRS`.
+  `--metrics off --error` sobre todo el repo con `argus-taint.yml` y las reglas de C; `make audit-static`, cppcheck
+  sobre todo el repo (copia en `/tmp/argus-cppcheck-copia`, `CPPCHECK_FLAGS` de `audit.mk`, `contrib/audit/argus.cfg`).
   Ejecutar sin shell: `common/include/argus/safe_exec.hpp` (fork+execv; nada de `system()`/`popen()`).
   numpy, pandas y scikit-learn, solo en el venv opcional `/opt/argus/ml-entreno` (`make ml-entreno`; pip 23.0.1 de
   Debian; uso: `/opt/argus/ml-entreno/bin/python3 <script>`). La v2 de DDoS se entrenó con sklearn 1.9.0
@@ -336,7 +355,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- Duraciones EMECAS+++ (verdes): DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;

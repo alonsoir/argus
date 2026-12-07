@@ -11523,3 +11523,58 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **Un pie de fichero también lleva números**: un sha256 escrito sin calcular en el pie de un fichero (de Claude,
   DAY347) se corrigió en el mensaje; el sha256 se pega del cálculo, también ahí.
 - **macOS cierra la sesión por inactividad aunque `caffeinate` impida dormir** (`AutoLogOutDelay`).
+
+## DAY349 — cppcheck sobre todo el repo en `make audit-static` (#225) [CPPCHECK-TODO-REPO-D349]
+
+### Hecho DAY349
+- **#225** `fix/d349-cppcheck-todo-repo` (3 commits: `fe7b036ae`, `4afeae23b`, `79a215b86`; merge `362e7dfc7`):
+  DEBT-AUDIT-CPPCHECK-TODO-REPO-001. `make audit-static` pasa cppcheck por **todo el repo**, sobre una copia de los
+  ficheros trackeados en el disco del defender (`/tmp/argus-cppcheck-copia`, como `audit-taint`), con `CPPCHECK_FLAGS`
+  en `contrib/audit/audit.mk`: `--library=googletest`, `--library=contrib/audit/argus.cfg` (nuevo: declara
+  `bpf_object__for_each_program` de libbpf), `-i protobuf` (generado), `-i sniffer/src/kernel` (eBPF), `-j 2`. Fuera
+  `AUDIT_DIRS`. Fuera dos ficheros muertos: `etcd-client/src/etcd_client_simple.cpp` (un script de bash con extensión
+  `.cpp`, DAY57) y `ml-detector/tests/integration/test_ransomware_detector_integration.cpp` (no compilaba; su bloque del
+  CMake, con `AND FALSE`, y su línea del resumen). `plugin_test_message.cpp` copia la anotación con `snprintf`.
+  `contrib/audit/test_audit_static.sh` (14 casos) y `make test-audit-static` en el defender, paso del EMECAS (57 pasos).
+
+### Medido DAY349
+- **Antes, sobre todo el repo con los flags de siempre**: cppcheck 2.10 (defender), **7 `[error]` en 30 s**, 12 avisos;
+  cppcheck 2.13 (entorno de Claude), 8 `[error]` en 28 s (el octavo, `protobuf/network_security.pb.h`: la 2.13 evalúa
+  la comprobación de versión de protoc sin sus macros). Ninguno de código de producción: los dos ficheros muertos, tres
+  `syntaxError` de `TEST_F` (tests de ipset del firewall), un `unknownMacro` de libbpf (`test_ddos_kernel_agg.cpp`) y
+  un falso positivo `arrayIndexOutOfBounds` (`plugin_test_message.cpp`: el bucle se para en el `'\0'` de una cadena de
+  13). El «16 `[error]`» de DAY346 no se reproduce: no quedó apuntado su comando.
+- **Después**: `make audit-static` en el defender, **0 `[error]`**, 11 avisos (6 `assertWithSideEffect` en tests de
+  `common/`, 5 `useInitializationList` en tests); con 2.13, 0 `[error]` en 48 s. `test_audit_static.sh`: 14/14 en el
+  defender (2.10) y en el entorno de Claude (2.13); 4/14 contra main.
+- **Cada configuración hace falta y basta**, medido en las dos direcciones: sin `argus.cfg`, `unknownMacro`; con él,
+  no. Sin `--library=googletest`, `syntaxError`; con ella, no. Un `.cfg` que no existe hace fallar a cppcheck (rc 1,
+  «Failed to load library configuration file»). Sin `-i protobuf`, la 2.13 vuelve a dar el `[error]` del `.pb.h`.
+- **Los ficheros fabricados del test reproducen el error solo con la forma del real**: la macro de libbpf con una
+  llamada detrás en la misma sentencia; `TEST_F` dentro de un namespace (los tres tests de ipset lo tienen en uno
+  anónimo). Con una forma más simple, cppcheck no da error y el test no probaba nada (visto en la primera versión).
+- En el defender: build production, `test-components` (9, 24, 13, 9 y 95), `make sign-plugins` y `plugin-integ-test`
+  (TEST-INTEG-4a a 4e y TEST-INTEG-SIGN) en verde. Sin volver a firmar, TEST-INTEG-SIGN aborta (`Ed25519 INVALID`).
+- **EMECAS+++** sobre `79a215b86`: **VERDE en 4h31m** (`emecas_20261207_122838.log`), 57 pasos;
+  `test_audit_static: 14/14 casos`.
+
+### Deudas
+- **DEBT-AUDIT-CPPCHECK-TODO-REPO-001 — CERRADA** (#225).
+- **DEBT-REPO-RESIDUOS-001**: fuera `etcd-client/src/etcd_client_simple.cpp` (#225).
+- **DEBT-COMMON-CTEST-SIN-LANZAR-001 — ampliada DAY349**: 6 `assertWithSideEffect` en tests de `common/` (p. ej.
+  `assert(recv_two(...))`): con `-DNDEBUG` la llamada desaparece con el `assert`. Arreglarlo con la deuda.
+- **DEBT-AUDIT-EN-EMECAS-001 — ampliada DAY349**: `audit-static` (solo cppcheck) exige semgrep a través de
+  `audit-tools`; decidirlo al meter `make audit` en el EMECAS.
+- **DEBT-TEST-INTEG-SIGN-ABORTA-001 — ABIERTA (nueva DAY349, menor)**: con una firma que no corresponde al plugin,
+  `test_integ_sign` aborta (`terminate called without an active exception`, rc 134) en vez de decir FAIL.
+
+### Lecciones DAY349
+- **La salida de `vagrant ssh -c` guardada desde una terminal lleva colores ANSI y `\r`**: `ctest` colorea al ver la
+  terminal (`… failed\033[0;0m out of 9\r\n`) y un `grep` de varias palabras no la encuentra. Antes de buscar:
+  `sed 's/\x1b\[[0-9;]*m//g'`. El log del EMECAS (con `nohup`) sale sin colores.
+- **Compilar a mano un plugin invalida su `.sig`**: `make sign-plugins` antes de `plugin-integ-test` (el bootstrap
+  del EMECAS firma tras compilar).
+- **Un fichero fabricado tiene que reproducir el error sin la configuración**: medirlo antes de dar el test por bueno.
+- **Un recuento se apunta con su comando**: el «16» de DAY346 no se pudo reproducir.
+- **En el pie de un fichero, ningún sha256**: dos veces (DAY347 y DAY348) se escribió uno sin copiarlo del cálculo;
+  el sha256 va solo en el mensaje, pegado de la salida.
