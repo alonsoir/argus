@@ -11399,3 +11399,127 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **Un ancla con `\n` no existe en la última línea de un fichero sin salto final** (`host-engine/CMakeLists.txt`).
 - **`gh pr create` con `Post "…/graphql": EOF`** es un corte: `gh auth status` y `gh api rate_limit` lo descartan;
   `gh pr view` confirma que no hay PR, y se repite.
+
+## DAY347-348 — el reactor sin `system()`, el antispoof determinista y el R3 por contadores [SAFEEXEC-002-D347]
+
+### Hecho DAY347-348 (tres PR, cada uno con su EMECAS, en orden; decisión de Alonso DAY347)
+- **#221** `fix/d347-antispoof-diag` (merge `9a91ed8f0`), **#222** `fix/d347-veredicto-r3` (`cf2a05415`, merge
+  `4e331e025`) y **#223** `fix/d347-reactor-safeexec` (`abc2520da` + merge de main `5741fa012`; merge `f34018ef1`). Las
+  tres ramas, con `git diff --stat <punta> main` vacío tras su merge.
+- **#223, el reactor**: DEBT-AUTONOMY-REACTOR-SAFEEXEC-002.
+  `IptablesExecutor` recibe el argv (`std::function<int(const std::vector<std::string>&)>`); el ejecutor por defecto,
+  `ejecutar_sin_shell`, usa `safe_exec_with_output` de `common/` con `/usr/sbin/iptables` (la ruta de
+  `iptables_wrapper.cpp`) y, si la orden sale con rc != 0, deja en el log la orden, el código y su salida (decisión de
+  Alonso DAY347: no se pierde la salida del comando; con `system()` iba al stderr del agente). Fuera el `std::system` y
+  su `nosemgrep`. Los comentarios de iptables van sin comillas (sin shell nadie las quita). El DRY-RUN escribe la orden
+  unida con espacios (ahora con `/usr/sbin/iptables`). `test_auto_isolate` 12 → 16 (T13 argv sin comillas, T14 un CIDR
+  con `;` y espacio llega como un solo argumento, T15 sin shell y con la salida en el log, T16 rc=0 sin log). Sin `-w`
+  (cambiaría lo que hacen los comandos: otro PR). Comentarios de `ip_cidr_validator.hpp`, `config_loader.cpp` y
+  `test_parse_autonomy_cidr_injection.cpp` al día.
+- **#221, el antispoof** (3 commits: `1f449beb8`, `9f23a610c`, `079ae8227`):
+  DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001. Diagnóstico [ANTISPOOF-DIAG-D347]: un `CHECK_CONTADOR` por contador con
+  el esperado, el leído, una relectura tras 1 s y el volcado de los tres contadores; A5 y A6 por separado; cada bloque
+  con su base. Arreglo [ANTISPOOF-TESTNET-D347]: las direcciones del test pasan de 192.168.100.20-23 (.21 y .22 son
+  control-2 y control-3) a TEST-NET-2, 198.51.100.20-23 (RFC 5737); .20 por una interfaz `dummy` propia (`as2`). El
+  antispoof no cambia: fallaba el test. Corrección de A10 (`079ae8227`): `sh()` añade `2>&1` y el `2>/dev/null` de
+  dentro no servía; ahora busca `" as2:"`.
+- **#222, el R3** (`d347_veredicto_r3.py`, sha256 `dca0c501e344d4175d3405984fc1e5d8e7dbed3ee236eba99099c0719a045406`):
+  DEBT-REINICIO-R3-DETALLE-TOPADO-001 (nueva DAY347). R3 del veredicto del reinicio (modo antes) por los contadores del
+  firewall [REINICIO-R3-CONTADOR-D347]; `d300_reinicio_e2e.sh` espera `ESPERA_CORTE_S` (15) con el sniffer parado
+  antes de marcar el corte (`marca corte`) [REINICIO-CORTE-D347]; `test_d303_veredicto_r3.sh` (9 casos, logs fabricados);
+  `make test-veredicto-reinicio` (en el defender) y su paso del EMECAS, tras `test-vigilancia-disco`.
+
+### Medido DAY347-348
+- **Los tres EMECAS+++ de DAY348, VERDES** (production, desde cero):
+  - #221 sobre `079ae8227`: **4h35m** (`emecas_20261206_063939.log`); antispoof 23/23; R3 de `antes` con 0 marcas tras
+    el reinicio.
+  - #222 sobre `cf2a05415`: **4h33m** (`emecas_20261206_150158.log`); `test_d303_veredicto_r3: 9/9 casos`; ningún
+    `AVISO: sin marca corte`; espera con el sniffer parado, **20,3 s** (15 de `sleep` más las llamadas a la VM).
+  - #223 sobre `5741fa012`: **4h32m** (`emecas_20261207_055153.log`); `test_auto_isolate`, `test_autonomy_subscriber` y
+    `test_autonomy_e2e` `Passed`; R3 de `antes` con **6 marcas** tras el reinicio, todas explicadas por los contadores
+    (frontera `alertas=13`, última 19). El EMECAS tiene ahora **56 pasos** (`test-veredicto-reinicio`).
+  - Razón de las marcas después/antes (dato, no decide; banda de DAY300 1,15-1,40): `ordenada` 1,147 y 1,231, `kill9`
+    1,222 y 1,163 (#222 y #223). Varía entre corridas; no se ve un efecto de la espera de 15 s.
+- **EMECAS+++ de `abc2520da`, dos corridas, dos fallos ajenos al reactor**:
+  - `emecas_20261205_085546.log`: FALLA en `test-firewall-e2e` a las 2h01m, `test_protegidos_antispoof_root`, `FALLA
+    linea 158` (A8).
+  - `emecas_20261205_124317.log`: `test-firewall-e2e` PASA; FALLA en `lab-e2e-reinicio-antes` a las 2h27m, R3.
+  - En el log del firewall de la segunda, **0 líneas `autonomy_reactor`**: el código del PR no se ejecutó.
+- **En el defender, con la rama del reactor** (antes de los EMECAS): `make pipeline-build` (production) salida 0;
+  `test-firewall` y `test-components` 95/95; `test_auto_isolate` 16/16. En el entorno de Claude (g++ 13.3, `-O3
+  -DNDEBUG -UNDEBUG`): 12/12 y 9/9 antes, 16/16 y 9/9 después; tres rojos a propósito (comentarios con comillas: cae
+  T13; ejecutor por `popen`: cae T15 y el `touch` se ejecuta; la orden partida por espacios: cae T14). semgrep 1.188.0
+  con `argus-taint.yml` y `--disable-nosem` sobre `autonomy_reactor.cpp`: 1 hallazgo antes, 0 después.
+- **R3 (segunda corrida), con las copias de `logs/lab/day303/lab_reinicio_antes/`**: R1 8511+84 = 8595 = 8595. Tras el
+  reinicio, 84 marcas del ml-detector, todas de origen protegido (192.168.100.12, el manager de Wazuh, → .1 por TCP),
+  **28 por periodo, una vez por minuto**; el firewall detalló 10 `ALERTA_PROTEGIDO` por periodo (el tope,
+  `anomalias_detalle_max`) y el R3 de DAY327 contaba esas líneas: 30. Contadores `[SOMBRA-DDOS] protegidos:` por
+  periodo: 1-2 antes del corte (todas detalladas), 28/28/28 después (10/10/10 detalladas). Frontera: el primer resumen
+  tras `linea_fw_parado` (641), línea 646, `alertas=9`, `drop_pendientes_fuera=0`, `drop_pendientes_episodio=8502`.
+  Balance exacto: antes 8502 (FIN del ataque) + 9 + 0 = 8511; después 93 − 9 = 84 + 0 aislados. El veredicto actual
+  sobre las copias reproduce el FALLA; el nuevo, PASA con esos números. `test_d303_veredicto_r3.sh`: 9/9 con el nuevo,
+  2/9 con el actual (mawk 1.3.4, el awk del defender).
+- **El corte del ml-detector salió bien por los datos, no por diseño**: último `[DDOS-V2]` antes del corte a las
+  14:05:16.620 UTC; `sniffer_parado` a las 14:05:20.9 UTC; el periodo siguiente (hasta 14:05:26.6) no tuvo marcas. Los
+  resúmenes del ml-detector van por temporizador cada 10 s (`kSummaryInterval`, `zmq_handler.cpp:213`); los del
+  firewall, al llegar un evento si han pasado `resumen_s`, y antes de sumar ese evento.
+- **Histórico del R3**: 36 corridas lo evaluaron, 2 FALLA (15-nov, la que llevó a `c8e21b4b`, y hoy); con el R3 de
+  DAY327, 25 corridas y 1 FALLA.
+- **Antispoof, de la hipótesis a la causa**:
+  - Histórico: `FALLA linea` en 4 de 29 logs con el test (158 tres veces; 146 y 149 juntas el 1-dic). Ninguna de
+    esas 4 corridas llegó al R3 (el EMECAS para en el primer fallo; `test-firewall-e2e` va antes que `lab-e2e`).
+  - En aislado, con el test de siempre: 20/20 bien (y 20/20 en DAY343).
+  - Con el diagnóstico, 200 corridas sin carga: **2 fallos**, los dos **un paquete de más** en `SPOOF-IF` (11 donde
+    se esperaban 10; la relectura tras 1 s, igual). No es carga ni paquetes contados tarde (las dos hipótesis de antes).
+  - `chronyc clients` en el defender: .21 y .22 consultan NTP (intervalos 2^8 y 2^7 s). Captura de 600 s en `eth2`, de
+    .21/.22/.23 al defender: **5 paquetes, todos NTP** (3 de .22, 2 de .21).
+  - Provocado: con un ping de control-2 al defender cada 0,2 s, **20 de 20 fallan** (en `SPOOF-IF`, de A2 a A8) y el
+    ping pierde el **88 %** (el test enruta .21 por su veth); con el ping del client (.50), **0 de 20** y 0 % perdido.
+  - Con el arreglo: `test-firewall-e2e` PASA (23/23); con el ping de control-2, **0 de 20** y **0 %** perdido; 200
+    corridas sin carga, **0 de 200**.
+- Un `tcpdump -i any` en el defender ve el tráfico etcd entre los nodos de control (`P`, para otro host): `eth2` está
+  en modo promiscuo. Esos paquetes no llegan a `PREROUTING` (dato del kernel, no medido aquí).
+- Mac: `AutoLogOutDelay` = 3600 (cierre de sesión tras 1 h sin teclado ni ratón; `caffeinate` no lo evita):
+  desactivado por Alonso DAY347. `brew upgrade` del 4-dic: `python3` es el 3.15.2 de Homebrew.
+
+### Deudas
+- **DEBT-AUTONOMY-REACTOR-SAFEEXEC-002 — CERRADA** (#223): sin `system()` ni `nosemgrep` en el firewall.
+- **DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 — CERRADA** (#221): causa medida (el test usaba IPs reales del lab) y
+  arreglada en el test; el antispoof no cambia.
+- **DEBT-REINICIO-R3-DETALLE-TOPADO-001 — CERRADA** (#222; nueva DAY347): el R3 contaba líneas de detalle topadas por
+  periodo; ahora, los contadores.
+- **DEBT-ML-RESUMEN-INTERVALO-JSON-001 — ABIERTA (nueva DAY347, menor)**: `kSummaryInterval` (10 s) del ml-detector
+  está fijado en `zmq_handler.cpp:213`, fuera del JSON.
+- **DEBT-REINICIO-R1-COLA-001 — ABIERTA (nueva DAY347, menor)**: R1 suma los `DROP=` de los resúmenes del firewall; un
+  DROP después del último resumen no entra (con logs fabricados, 3 de cola dan diferencia 3). R1 no ha fallado nunca
+  en los EMECAS guardados.
+- **DEBT-TEST-IPS-REALES-LAB-001 — ABIERTA (nueva DAY347, menor)**: revisar los demás tests con root y los E2E que
+  usen direcciones del lab como «de prueba» (lo que hacía el del antispoof).
+- Dato (no deuda): tras el reinicio en frío, .12 → .1 dio 28 alertas protegidas por minuto el 5-dic; 0 y 6 en total
+  en los EMECAS del 6 y el 7-dic; antes del corte, 1-2 por periodo. Sin medir por qué.
+
+### Lecciones DAY347-348
+- **En este repo `core.fileMode` es `false`**: git no ve el bit de ejecución, un fichero nuevo entra como `100644`
+  aunque en el disco sea `-rwxr-xr-x`, y un `git diff --summary` vacío no demuestra que un parcheador conserve el modo
+  (lo conserva en el disco): para eso, `ls -l` antes y después. Los 112 de `scripts/timebase/` son `100644` y se lanzan
+  con `bash`.
+- **Una rama con su EMECAS caído por causas ajenas**: arreglar esas causas en sus PR, mergearlos y traer main a la rama
+  (`git merge main`, sin reescribir) antes de repetir su EMECAS (DAY348: tres EMECAS seguidos, verdes).
+- **Un intermitente se provoca**: forzar la causa sospechada (ping de control-2: 20 de 20) con un control (el client:
+  0 de 20). Repetir el EMECAS no dice nada nuevo.
+- **Un test que toma direcciones reales del lab como «de prueba» recibe tráfico real**: TEST-NET (RFC 5737) o
+  direcciones que no existan, e interfaces propias del test.
+- **Un veredicto que cuenta líneas de detalle topadas falla en cuanto hay más que el tope**: contar con los contadores.
+- **Un corte entre «antes» y «después» tiene que caer donde los dos logs lo permiten**: resúmenes por temporizador
+  (ml-detector) y por evento (firewall); esperar más que los dos periodos con la fuente parada.
+- **El diagnóstico antes que el arreglo**: partir los CHECK compuestos y escribir el esperado, el leído y una relectura
+  convirtió «un fallo en la 158» en «un paquete de más, y no tarde».
+- **`sh()` de un test puede añadir `2>&1`**: un `2>/dev/null` dentro no sirve; probar la comprobación con el mismo
+  `sh()`.
+- **Un filtro de `tcpdump` en una interfaz promiscua capta tráfico para otros hosts**: `-Q in` y el destino.
+- **El EMECAS para en el primer fallo**: dos fallos en pasos distintos no pueden coincidir en los logs; su independencia
+  no se mide así.
+- **`timeout` sale con 124** al vencer; no es un error de la orden.
+- **Un pie de fichero también lleva números**: un sha256 escrito sin calcular en el pie de un fichero (de Claude,
+  DAY347) se corrigió en el mensaje; el sha256 se pega del cálculo, también ahí.
+- **macOS cierra la sesión por inactividad aunque `caffeinate` impida dormir** (`AutoLogOutDelay`).
