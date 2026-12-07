@@ -45,7 +45,19 @@ inline const char* autonomy_mode_str(FirewallAutonomyMode m) {
     return "UNKNOWN";
 }
 
-using IptablesExecutor = std::function<int(const std::string&)>;
+// [SAFEEXEC-002-D347] Una orden de iptables es un argv: cada elemento llega tal cual a execv, sin
+// shell. Antes era una cadena para std::system() (sh -c); un argumento ya no puede partirse en dos
+// ni encadenar otra orden, y los comentarios van sin comillas (no hay shell que las quite).
+using IptablesArgv     = std::vector<std::string>;
+using IptablesExecutor = std::function<int(const IptablesArgv&)>;
+
+// La orden unida con espacios, solo para el log (DRY-RUN y errores); nunca se ejecuta así.
+std::string unir_argv(const IptablesArgv& argv);
+
+// Ejecutor por defecto: fork+execv sin shell (safe_exec_with_output de common/). Devuelve el código
+// de salida (-1 si fork/execv no pudieron; 127 si el binario no existe). Si no es 0, escribe en
+// std::cerr la orden, el código y la salida recogida (stdout+stderr): no se pierde nada.
+int ejecutar_sin_shell(const IptablesArgv& argv);
 
 class FirewallAutonomyReactor {
 public:
@@ -56,6 +68,8 @@ public:
     static constexpr const char* COMMENT_ESTABLISHED = "argus-autonomy-established";
     static constexpr const char* COMMENT_PERMIT      = "argus-autonomy-permit";
     static constexpr const char* COMMENT_DENY        = "argus-autonomy-deny";
+    // Ruta absoluta (execv no busca en el PATH); la misma que usa iptables_wrapper.cpp.
+    static constexpr const char* IPTABLES_BIN        = "/usr/sbin/iptables";
 
     // whitelist_cidrs es OBLIGATORIO — vacío lanza std::invalid_argument.
     // Sin defaults: quien construye este objeto debe haber leído firewall.json.
@@ -79,8 +93,8 @@ public:
 private:
     void apply_default_deny();
     void lift_default_deny();
-    int  exec(const std::string& cmd);
-    int  run(const std::string& cmd);
+    int  exec(const IptablesArgv& argv);
+    int  run(const IptablesArgv& argv);
 
     std::atomic<FirewallAutonomyMode> mode_{FirewallAutonomyMode::NORMAL};
     std::atomic<bool>                 deny_active_{false};

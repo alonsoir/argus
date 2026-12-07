@@ -1,7 +1,7 @@
 // test_parse_autonomy_cidr_injection.cpp — DAY190 · DEBT-AUTONOMY-REACTOR-CWE78-001
 // Test de ATAQUE de integración: un CIDR malicioso en firewall.json["autonomy"]
 // DEBE hacer throw en ConfigLoader::parse_autonomy ANTES de que llegue a
-// autonomy_reactor::system("iptables ... -s <cidr>").
+// autonomy_reactor (iptables -s <cidr>; por system() hasta DAY347, hoy por execv sin shell).
 //
 // REQUISITO DE VISIBILIDAD: parse_autonomy debe ser invocable desde el test.
 //   - Si es público/estático en ConfigLoader: este test compila tal cual.

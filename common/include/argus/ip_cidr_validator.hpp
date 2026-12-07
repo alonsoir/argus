@@ -2,7 +2,8 @@
 // [PROTEGIDOS-MANIFIESTO-D318] en common: también lo usan los rangos de libs/protegidos (firewall y etcd-server).
 // H-2 / DEBT-AUTONOMY-REACTOR-CWE78-001: validación única de IP/CIDR, compartida
 // por ipset_wrapper (frontera ipset restore) y config_loader (frontera de carga:
-// autonomy.whitelist_cidrs → system("iptables ... -s <cidr>")). Una allowlist,
+// autonomy.whitelist_cidrs → argumento -s <cidr> de iptables; desde DAY347 por execv sin
+// shell, antes por system()). Una allowlist,
 // dos fronteras — mismo patrón que set_name_validator.hpp (evita divergencia DRY).
 #pragma once
 #include <string>
@@ -13,8 +14,8 @@
 namespace argus {
 
     /// SEGURIDAD: allowlist estricto [0-9a-fA-F.:/] ANTES de descomponer — excluye
-    /// \n \r \t espacio ; $ ` | & ( ) y todo metacarácter de shell (cierra CWE-78
-    /// al interpolar en system()/restore).
+    /// \n \r \t espacio ; $ ` | & ( ) y todo metacarácter de shell (cerraba CWE-78
+    /// al interpolar en system(); hoy, defensa en profundidad para execv y frontera de restore).
     /// ESTRUCTURAL (no de seguridad): dirección válida vía inet_pton + prefijo CIDR
     /// numérico en rango [0, 32|128].
     inline bool is_valid_ip_cidr(const std::string& ip) {

@@ -49,7 +49,7 @@ int main() {
 
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
 
         AutonomySubscriber sub(reactor,
             []{ return FirewallAutonomyMode::NORMAL; },  // poll_cb
@@ -73,7 +73,7 @@ int main() {
 
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
 
         AutonomySubscriber sub(reactor,
             []{ return FirewallAutonomyMode::NORMAL; },
@@ -99,7 +99,7 @@ int main() {
 
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
 
         AutonomySubscriber sub(reactor,
             []{ return FirewallAutonomyMode::NORMAL; },
@@ -123,7 +123,7 @@ int main() {
 
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
 
         AutonomySubscriber sub(reactor,
             []{ return FirewallAutonomyMode::NORMAL; },
@@ -148,7 +148,7 @@ int main() {
 
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
 
         // poll_cb devuelve AUTONOMOUS — el reconciliador debe activar el reactor
         AutonomySubscriber sub(reactor,
@@ -170,7 +170,7 @@ int main() {
 
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
 
         AutonomySubscriber sub(reactor,
             []{ return FirewallAutonomyMode::NORMAL; },
@@ -189,7 +189,7 @@ int main() {
         pub.bind(INPROC);
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         AutonomySubscriber sub(reactor,
             []{ return FirewallAutonomyMode::NORMAL; },
             INPROC, 3600);
@@ -210,7 +210,7 @@ int main() {
         pub.bind(INPROC);
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         using AtomicMode = std::atomic<FirewallAutonomyMode>;
         auto shared_mode = std::make_shared<AtomicMode>(FirewallAutonomyMode::NORMAL);
         auto poll_cb = [shared_mode]() -> FirewallAutonomyMode {
@@ -235,7 +235,7 @@ int main() {
         pub.bind(INPROC);
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
-            [&ex](const std::string& c){ return ex(c); });
+            [&ex](const std::vector<std::string>& a){ return ex(a); });
         using AtomicMode = std::atomic<FirewallAutonomyMode>;
         using AtomicNs   = std::atomic<int64_t>;
         auto shared_mode = std::make_shared<AtomicMode>(FirewallAutonomyMode::NORMAL);
