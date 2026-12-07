@@ -60,9 +60,9 @@ PluginResult plugin_process_message(MessageContext* ctx) {
     if (variant[0] == 'A') {
         ctx->result_code = 0;
         // Anotación informativa (campo write)
-        const char* ann = "variant-A-ok";
-        for (int i = 0; i < 63 && ann[i]; ++i) ctx->annotation[i] = ann[i];
-        ctx->annotation[63] = '\0';
+        // [CPPCHECK-TODO-REPO-D349] snprintf en vez del bucle a mano: deja el '\0' justo detrás y no lee de más
+        // (cppcheck 2.10 y 2.13 marcaban el bucle como acceso fuera de rango, un falso positivo)
+        std::snprintf(ctx->annotation, sizeof ctx->annotation, "%s", "variant-A-ok");
         fprintf(stderr, "[test-message] variant A: OK\n");
         return PLUGIN_OK;
     }

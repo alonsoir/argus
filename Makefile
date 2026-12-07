@@ -1338,6 +1338,7 @@ emecas:
 	@$(EMECAS_PASO) test-pyarrow-instalar -- $(MAKE) test-pyarrow-instalar
 	@$(EMECAS_PASO) test-semgrep-instalar -- $(MAKE) test-semgrep-instalar
 	@$(EMECAS_PASO) test-semgrep-reglas-instalar -- $(MAKE) test-semgrep-reglas-instalar
+	@$(EMECAS_PASO) test-audit-static -- $(MAKE) test-audit-static
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
@@ -1556,6 +1557,12 @@ test-semgrep-instalar:
 .PHONY: test-semgrep-reglas-instalar
 test-semgrep-reglas-instalar:
 	@bash scripts/terceros/test_semgrep_reglas_instalar.sh
+
+# [CPPCHECK-TODO-REPO-D349] make audit-static: el cableado de contrib/audit/audit.mk (todo el repo, sobre una copia) y,
+# con ficheros fabricados, que argus.cfg y --library=googletest hacen falta y bastan. En el defender (su cppcheck).
+.PHONY: test-audit-static
+test-audit-static:
+	@vagrant ssh defender -c "bash /vagrant/contrib/audit/test_audit_static.sh"
 
 # Tests del ayudante del avance (unittest, biblioteca estándar, directorio temporal; Mac)
 test-emecas-paso:
