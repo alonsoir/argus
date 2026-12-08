@@ -1338,6 +1338,7 @@ emecas:
 	@$(EMECAS_PASO) test-pyarrow-instalar -- $(MAKE) test-pyarrow-instalar
 	@$(EMECAS_PASO) test-semgrep-instalar -- $(MAKE) test-semgrep-instalar
 	@$(EMECAS_PASO) test-semgrep-reglas-instalar -- $(MAKE) test-semgrep-reglas-instalar
+	@$(EMECAS_PASO) test-clang-tidy-instalar -- $(MAKE) test-clang-tidy-instalar
 	@$(EMECAS_PASO) test-audit-static -- $(MAKE) test-audit-static
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
@@ -1557,6 +1558,13 @@ test-semgrep-instalar:
 .PHONY: test-semgrep-reglas-instalar
 test-semgrep-reglas-instalar:
 	@bash scripts/terceros/test_semgrep_reglas_instalar.sh
+
+# [CLANG-TIDY-D350] test-clang-tidy-instalar (Mac, sin VMs ni red): las funciones de clang_tidy_instalar.sh,
+# provisioning/clang-tidy/PAQUETES (las versiones medidas DAY350), su cableado en audit.mk (make
+# audit-clang-tidy-instalar) y que el Vagrantfile no lo instala; también contra funciones que lo aceptan todo.
+.PHONY: test-clang-tidy-instalar
+test-clang-tidy-instalar:
+	@bash scripts/terceros/test_clang_tidy_instalar.sh
 
 # [CPPCHECK-TODO-REPO-D349] make audit-static: el cableado de contrib/audit/audit.mk (todo el repo, sobre una copia) y,
 # con ficheros fabricados, que argus.cfg y --library=googletest hacen falta y bastan. En el defender (su cppcheck).

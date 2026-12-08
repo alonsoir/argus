@@ -1,0 +1,9 @@
+# [CLANG-TIDY-D350] DEBT-AUDIT-CLANG-TIDY-001: clang-tidy para make audit, opcional como semgrep (decisión de Alonso
+# DAY350): lo instala make audit-clang-tidy-instalar en el defender, no la provisión base. Sale del repositorio de
+# Debian del lab (el snapshot de argus_debian_snapshot; apt comprueba la firma del archivo de Debian). Una línea por
+# paquete, PAQUETE=VERSION exacta, en el orden de instalación; cada uno queda en hold. Medido DAY350 con
+# `apt-get install --simulate clang-tidy` en el defender (snapshot 20261115T000000Z): estos tres y nada más
+# (libllvm14 y libclang-cpp14 ya estaban). Cambiar la fecha de Debian puede cambiar estas versiones: se vuelven a medir.
+clang-tools-14=1:14.0.6-12
+clang-tidy-14=1:14.0.6-12
+clang-tidy=1:14.0-55.7~deb12u1

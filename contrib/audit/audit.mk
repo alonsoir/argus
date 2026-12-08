@@ -1,7 +1,7 @@
 # ============================================================================
 # SECURITY AUDIT (DAY 180) — analisis estatico + taint especifico de aRGus
 # ============================================================================
-.PHONY: audit audit-static audit-taint audit-tools audit-semgrep
+.PHONY: audit audit-static audit-taint audit-tools audit-semgrep audit-clang-tidy-instalar
 
 # [CPPCHECK-TODO-REPO-D349] cppcheck, como semgrep, sobre TODO el repo (los ficheros trackeados, copiados al disco del
 # defender; sobre /vagrant, vboxsf). Antes, solo AUDIT_DIRS (118 de 466 ficheros C/C++, medido DAY346). Medido DAY349
@@ -24,6 +24,12 @@ SEMGREP_REGLAS := /opt/argus/semgrep-reglas
 audit-semgrep:
 	@vagrant ssh defender -c "sudo SG_VENV=$(SEMGREP_VENV) bash /vagrant/scripts/terceros/semgrep_instalar.sh"
 	@vagrant ssh defender -c "sudo bash /vagrant/scripts/terceros/semgrep_reglas_instalar.sh"
+
+# [CLANG-TIDY-D350] DEBT-AUDIT-CLANG-TIDY-001: clang-tidy del repositorio de Debian del lab, en las versiones de
+# provisioning/clang-tidy/PAQUETES y en hold; si ya están, no baja nada. Opcional, como semgrep (decisión de Alonso
+# DAY350), fuera de la provisión base y del EMECAS. Lo prueba make test-clang-tidy-instalar.
+audit-clang-tidy-instalar:
+	@vagrant ssh defender -c "sudo bash /vagrant/scripts/terceros/clang_tidy_instalar.sh"
 
 audit-tools:
 	echo "🔧 Verificando herramientas de auditoria en el guest..."
