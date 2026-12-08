@@ -11578,3 +11578,81 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **Un recuento se apunta con su comando**: el «16» de DAY346 no se pudo reproducir.
 - **En el pie de un fichero, ningún sha256**: dos veces (DAY347 y DAY348) se escribió uno sin copiarlo del cálculo;
   el sha256 va solo en el mensaje, pegado de la salida.
+
+## DAY350 — clang-tidy medido en los 12 componentes; dos fallos de tests que destapó: #227 y #228 [CLANG-TIDY-D350]
+
+### Hecho DAY350 (dos PR, cada uno con su EMECAS; el tercero, el de clang-tidy, a medias)
+- **#227** `fix/d350-safe-exec-nulo` (`7332c927a`; merge `e28e92cbb`) [SAFE-EXEC-NULO-D350]:
+  `firewall-acl-agent/tests/unit/test_safe_exec.cpp`, `RejectsNullByteInArgument`: `"chain\x00evil"` →
+  `"chain\0evil"` y dos `ASSERT` del dato (nulo en la posición 5, `evil` detrás). `\x00e` es un solo carácter, 0x0E:
+  el único nulo era el terminador del literal, al final; el test no probaba el nulo interno que dice. Fallo del dato
+  del test, no de `safe_exec`: el test viejo sí detectaba un `safe_exec` sin `is_safe_for_exec` (por el nulo final).
+  La línea 48 (`"chain\x00null"`) está bien: `n` no es hexadecimal.
+- **#228** `fix/d350-assert-crypto` (`8507e39c7`; merge `44f26caa5`) [ASSERT-CRYPTO-D350]: regla DAY144 en
+  crypto-transport. `-UNDEBUG` en la macro `add_crypto_transport_test`; `#ifdef NDEBUG` → `#error` en `test_crypto`,
+  `test_compression` y `test_integration`; en `test-libs`, `$(MAKE) crypto-transport-test` en vez de
+  `ctest || echo "known LZ4 issues"` (tapaba cualquier fallo).
+- **DEBT-AUDIT-CLANG-TIDY-001, en curso**: rama `fix/d350-clang-tidy` (local, sin subir), dos commits:
+  `cce7aaa93` (clang-tidy opcional como semgrep: `make audit-clang-tidy-instalar`, `instalar_fijado` con las versiones
+  de `provisioning/clang-tidy/PAQUETES`, en hold; `test-clang-tidy-instalar`, 20 casos, en el EMECAS) y `d4082bce7`
+  (`set(CMAKE_EXPORT_COMPILE_COMMANDS ON)` en las 22 `CMakeLists.txt` de componente; ml-detector ya lo tenía).
+  Preparado, sin aplicar: `d350_clang_tidy_target.py` (sha256 `8f24927d689317d883475d6255a4b5e6441869ddd53ee48e2ae815d9f67280bf`;
+  para la rama con `git merge main` ya hecho): `.clang-tidy` en la raíz (`clang-analyzer-*`, `clang-diagnostic-*`,
+  `bugprone-*` sin narrowing-conversions, branch-clone, reserved-identifier ni easily-swappable-parameters;
+  `WarningsAsErrors: 'clang-analyzer-*'`, decisión de Alonso DAY350), `contrib/audit/clang-tidy-componentes` (12),
+  `contrib/audit/clang_tidy_auditar.sh` (copia en el defender; fuera lo generado: unidades dentro de un build y
+  `protobuf/`; falla con el analyzer o con una unidad caída sin diagnóstico), `test_clang_tidy_auditar.sh` (34 casos),
+  `audit-clang-tidy` en `make audit`, `test-clang-tidy-auditar` en el EMECAS (59 pasos) y `PcapBackend final`. Más
+  `git rm ml-detector/.clang-tidy` (vacío: con él, ml-detector ignoraría el de la raíz). Después: `make
+  pipeline-build`, `make audit-clang-tidy-instalar`, `make audit-clang-tidy` (predicción: sin avisos del analyzer),
+  commit y EMECAS.
+
+### Medido DAY350
+- **clang-tidy en el defender**: el snapshot 20261115 trae `clang-tidy 1:14.0-55.7~deb12u1`; instalarlo baja 3 paquetes
+  (`clang-tools-14`, `clang-tidy-14`, `clang-tidy`), 7.981 kB, 39,2 MB en disco (`libllvm14` y `libclang-cpp14` ya
+  estaban). Antes, solo ml-detector tenía `compile_commands.json`; con `d4082bce7` y `make pipeline-build`, los 12.
+- **Qué da, 12 componentes, J=6 (el defender tiene 6 hilos)**: con los checks por defecto (112 del analyzer), **34
+  avisos** fuera de lo generado: 3 del analyzer (2 `DeadStores` en tests de crypto-transport, 1 `VirtualCall` en
+  `pcap_backend.cpp:27`) y 31 `clang-diagnostic-*` (código muerto, moves `= default` que quedan borrados,
+  `,##__VA_ARGS__`). Con `bugprone-*`, **220 en nuestro código** (444 con lo generado de `protobuf/`): ruido masivo
+  (narrowing 140, branch-clone 125, reserved-identifier 69, swappable 68, con lo generado) y **un fallo real**: el de #227.
+- **Cuánto cuesta**: checks por defecto, 825 s de reloj en los 12 (507 s sin `tools`, donde `protobuf/network_security.pb.cc`
+  se lleva 318 s; el de ml-detector, más de 612 s sin terminar); `bugprone-*`, 334 s. ml-detector: 248 s de CPU.
+- **Los `DeadStores` eran los `assert` muertos de #228**: antes, flags `-DNDEBUG` (Release) y **0** textos de `assert`
+  en los binarios de los tres tests (48 `assert` en el fuente); recompilados aparte con `-UNDEBUG`, los tres pasaban.
+  Después: `-DNDEBUG -UNDEBUG`, textos presentes, `ctest` 5/5. Inventario del repo (por componente): el resto de tests
+  con `assert` ya tenían su `-UNDEBUG`.
+- **#227**: bytes del literal viejo `63 68 61 69 6e 0e 76 69 6c 00`. Con gtest fuera del lab: el test nuevo pasa; falla
+  con un `is_safe_for_exec` que lo acepta todo y con el dato viejo. En el defender, `firewall_tests` 82/82.
+- **`final` quita el `VirtualCall`** (clang-tidy 18, fuera del lab: 1 → 0); con el 14, pendiente de la corrida.
+- **EMECAS+++**: `7332c927a` (#227) VERDE en 4h26m (`emecas_20261208_070506.log`); `8507e39c7` (#228) VERDE en 4h30m
+  (`emecas_20261208_131418.log`), con `test_crypto`, `test_compression` y `test_integration` en `Passed` dentro de
+  `test-libs`.
+
+### Deudas
+- **DEBT-AUDIT-CLANG-TIDY-001 — EN CURSO** (rama `fix/d350-clang-tidy`; ver arriba).
+- **DEBT-CODIGO-AVISOS-CLANG-TIDY-001 — ABIERTA (nueva DAY350, menor)**: lo que señaló clang-tidy y no es un fallo
+  (decisión de Alonso DAY350: solo apuntarlo). Código muerto: `benign_prob` (`internal_trees_inline.hpp:1586`),
+  `internet_prob` (`traffic_trees_inline.hpp:1660`), `m_initialized` (`ransomware_detector.hpp:80`), tres miembros de
+  `ransomware_feature_extractor.hpp` (185-187), `string_to_bytes`/`bytes_to_string` (`zmq_subscriber.cpp:26,30`).
+  Moves `= default` que quedan borrados con un comentario que dice lo contrario (`zmq_pool_manager.hpp:42-43`,
+  `ransomware_feature_extractor.hpp:67-68`). `staleness_timeout_sec_` (`autonomy_subscriber.hpp:89`) sin leer: la
+  comprobación está en `main.cpp:867-875` con su copia del valor (dos sitios). `bugprone-exception-escape` en
+  `config_loader.hpp` (probable falso positivo de clang-tidy 14 con nlohmann, sin medir).
+- **DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 — ABIERTA (nueva DAY350, menor)**: en git hay artefactos de compilación:
+  `plugin-loader/build-enterprise/` (`libplugin_loader.so.1`, `.so.1.0.0`, `Makefile`, `cmake_install.cmake`) y
+  `ml-detector/build_detector_test/test_unit`.
+
+### Lecciones DAY350
+- **`\x` en un literal se come todos los dígitos hexadecimales que le siguen**: `"\x00e"` es 0x0E. Para un nulo, `\0`;
+  y un test comprueba su dato antes de usarlo.
+- **Un build Release de CMake añade `-DNDEBUG`**: los `assert` de un test desaparecen sin aviso. Se mide con
+  `strings` del binario (un `assert` vivo guarda su expresión) y se blinda con `#ifdef NDEBUG` / `#error`.
+- **clang-tidy hace `chdir` al `directory` de cada entrada de `compile_commands.json`**: una copia del build tiene que
+  crear esos directorios («Cannot chdir», rc 134).
+- **Un inventario por nombre de fichero choca entre componentes** (dos `test_compression`): buscar dentro de cada uno.
+- **`grep -w` toma el `-` como separador**: `audit-clang-tidy` casa dentro de `audit-clang-tidy-instalar`.
+- **El código de salida de una tubería es el del último**: `apt-get --assume-no … | tail` salió con 0.
+- **Un comodín `/vagrant/*/*` recorre por vboxsf cada directorio** (`logs/correlation`): `con_limite` lo cortó (142).
+- **No relanzar una medida que escribe en las mismas rutas con la anterior viva** (antes, «clang-tidy vivos: 0»).
+- **Complejidad lineal también en las herramientas propias**: un `difflib.SequenceMatcher` sobre el `Makefile` no terminó.
