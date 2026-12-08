@@ -1163,7 +1163,7 @@ test-libs:
 	@echo "Testing seed-client..."
 	@$(MAKE) seed-client-test
 	@echo "Testing crypto-transport..."
-	@vagrant ssh -c "cd /vagrant/crypto-transport/build && ctest" || echo "⚠️  crypto-transport has known LZ4 issues"
+	@$(MAKE) crypto-transport-test  # [ASSERT-CRYPTO-D350] sin «|| echo»: tapaba cualquier fallo (los 5 pasan, DAY350)
 	@echo "Testing etcd-client (HMAC only)..."
 	@vagrant ssh -c "cd /vagrant/etcd-client/build/tests && ./test_hmac_client"
 	@echo "Testing plugin-loader..."
