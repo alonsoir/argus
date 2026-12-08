@@ -3,6 +3,11 @@
 #include "crypto_transport/compression.hpp"
 #include "crypto_transport/utils.hpp"
 #include <iostream>
+// [ASSERT-CRYPTO-D350] regla DAY144: assert() vivo en todo test. El build de crypto-transport es Release
+// (-DNDEBUG); la macro add_crypto_transport_test pone -UNDEBUG. Sin él, este test no compila en vez de no probar nada.
+#ifdef NDEBUG
+#error "assert muerto: falta -UNDEBUG (regla DAY144)"
+#endif
 #include <cassert>
 #include <string>
 #include <cstring>
