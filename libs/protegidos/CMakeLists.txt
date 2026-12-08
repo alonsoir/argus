@@ -7,6 +7,9 @@
 # enlazan el firewall-acl-agent y el etcd-server (ADR-060 F-A: el etcd-server verifica con la misma clave compilada).
 # Opción ARGUS_PROTEGIDOS_TESTS (defecto OFF): el firewall la enciende con sus tests; el etcd-server no la repite.
 cmake_minimum_required(VERSION 3.16)
+# [CLANG-TIDY-D350] compile_commands.json en el directorio de build, para clang-tidy (DEBT-AUDIT-CLANG-TIDY-001);
+# como ml-detector. Aquí y no en el Makefile: vale para cualquier forma de configurar el componente.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 project(argus_protegidos LANGUAGES CXX)
 
 find_package(PkgConfig REQUIRED)
