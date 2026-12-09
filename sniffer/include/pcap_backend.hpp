@@ -19,7 +19,9 @@ struct PcapCallbackData {
     void* ctx;
 };
 
-class PcapBackend : public CaptureBackend {
+// [CLANG-TIDY-D350] final: ~PcapBackend() llama a close(), virtual; sin final, el analyzer avisa
+// (optin.cplusplus.VirtualCall: en el destructor no hay despacho virtual). Nadie hereda de PcapBackend.
+class PcapBackend final : public CaptureBackend {
 public:
     PcapBackend();
     ~PcapBackend() override;
