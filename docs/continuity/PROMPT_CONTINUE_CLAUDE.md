@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY351 (sigue de DAY350)
+# aRGus NDR — prompt de continuidad DAY352 (sigue de DAY351)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,16 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY351** (detalle en `docs/BACKLOG.md`, sección DAY351): main en el merge del PR de docs de DAY351; antes,
+  `1d4407afe` (merge del #230). Entró, con su EMECAS+++ verde (4h26m, 59 pasos):
+  - **#230**: DEBT-AUDIT-CLANG-TIDY-001 **CERRADA**. `make audit-clang-tidy` en `make audit` (`.clang-tidy` único en
+    la raíz; el analyzer, como error); `test-clang-tidy-auditar` (34 casos) en el EMECAS; `PcapBackend final`;
+    fuera `original_size` sin leer en `test_integration.cpp:201` (el `DeadStores` que quedaba: no era un `assert`
+    muerto, corrección de DAY350). Medido: 70 diagnósticos, 0 del analyzer, 686 s.
+  - Revisados sin fallo: 3 `unused-result` (`EXPECT_THROW`) y 1 `suspicious-memory-comparison` (`memcmp` de bits a
+    propósito); el resto, en DEBT-CODIGO-AVISOS-CLANG-TIDY-001.
+  - Ramas: `fix/d350-clang-tidy`, mergeada y borrada en local. Archivo: `archivo/parcheadores-d351`.
+  - Lab al cerrar DAY351: el del EMECAS verde de `c29c4d9dd`.
 - **DAY350** (detalle en `docs/BACKLOG.md`, sección DAY350): main en el merge del PR de docs de DAY350; antes,
   `44f26caa5` (merge del #228). Entraron, cada uno con su EMECAS+++ verde (4h26m y 4h30m):
   - **#227**: el test `RejectsNullByteInArgument` de `safe_exec` no probaba un nulo interno (`"\x00e"` es 0x0E);
@@ -19,9 +29,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   - **#228**: regla DAY144 en crypto-transport: sus tres tests con `assert` se compilaban con `-DNDEBUG` (Release) y
     los 48 `assert` no existían (medido: 0 textos en los binarios); `-UNDEBUG`, `#error` si falta y `test-libs` sin
     `|| echo`.
-  - **DEBT-AUDIT-CLANG-TIDY-001, en curso**: medido en los 12 componentes (34 avisos con los checks por defecto, 3 del
-    analyzer; 220 de bugprone, un fallo real: el de #227). Rama `fix/d350-clang-tidy` local, sin subir (`cce7aaa93`,
-    `d4082bce7`); falta `git merge main` y `d350_clang_tidy_target.py` (en `scripts/etcd_ha/`; pasos en el BACKLOG).
+  - **DEBT-AUDIT-CLANG-TIDY-001**: medido en los 12 componentes (34 avisos con los checks por defecto, 3 del analyzer;
+    220 de bugprone, un fallo real: el de #227). Cerrada DAY351 (#230).
   - Nuevas menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 y DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001.
   - Ramas `fix/d350-safe-exec-nulo` y `fix/d350-assert-crypto`: mergeadas (borrar en local). Archivo:
     `archivo/parcheadores-d350`.
@@ -94,12 +103,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY350)
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY351)
 1. **Primero la auditoría y después las lentes E y F** (decisión de Alonso DAY346; cada paso en su PR):
-   (a) **Auditoría** (el reactor, #223, y cppcheck sobre todo el repo, #225, hechos): DEBT-AUDIT-CLANG-TIDY-001 **en
-   curso** (medida hecha DAY350; queda el target: `git merge main` en `fix/d350-clang-tidy`, `d350_clang_tidy_target.py`,
-   `git rm ml-detector/.clang-tidy`, `make pipeline-build`, `make audit-clang-tidy-instalar`, `make audit-clang-tidy`,
-   commit y EMECAS; detalle en el BACKLOG, DAY350); y al final DEBT-AUDIT-EN-EMECAS-001 (`make audit` en el EMECAS; `audit-static` exige hoy semgrep vía `audit-tools`).
+   (a) **Auditoría** (el reactor, #223, cppcheck sobre todo el repo, #225, y clang-tidy, #230, hechos): **la siguiente,
+   DEBT-AUDIT-EN-EMECAS-001** (`make audit` en el EMECAS; `audit-static` exige hoy semgrep vía `audit-tools`, y
+   `audit-clang-tidy` pide antes `make audit-clang-tidy-instalar` y `make pipeline-build`; 686 s medidos DAY351).
    flawfinder, descartado.
    (b) **Lentes E y F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346): E, las reglas de
    `suricata-update` (`Vagrantfile`, hoy las del día en cada provisión); F, `box_download_checksum` para
@@ -153,7 +161,14 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-350)
+## Lecciones medidas (DAY334-351)
+- **Un test que lee el índice (`git ls-files`) se pasa después del `git add`** (DAY351): antes falla aunque el disco
+  esté bien.
+- **`make test-components` no corre los tests de crypto-transport** (van en `test-libs`, `make crypto-transport-test`):
+  se busca `Test #N: <nombre> … Passed`, no el nombre en el build.
+- **Un recuento atribuido a una causa se comprueba aviso por aviso** (DAY350: dos `DeadStores` dados por `assert`
+  muertos; uno era una variable sin leer, DAY351).
+- **`git commit -m … -- <ruta>` confirma solo esa ruta**: lo demás del índice sigue ahí para el siguiente commit.
 - **`\x` en un literal se come todos los dígitos hexadecimales que le siguen** (DAY350: `"\x00e"` es 0x0E): para un
   nulo, `\0`; un test comprueba su dato antes de usarlo.
 - **Un build Release de CMake añade `-DNDEBUG`** (DAY350, crypto-transport): un `assert` vivo deja su expresión en el
@@ -383,11 +398,12 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- clang-tidy (DAY350): opcional, `make audit-clang-tidy-instalar` (en la rama `fix/d350-clang-tidy`); versiones en
+- clang-tidy (DAY350-351): opcional, `make audit-clang-tidy-instalar` y después `make audit-clang-tidy` (en `make audit`
+  desde #230; necesita `make pipeline-build` antes; 70 diagnósticos, 0 del analyzer, 686 s, DAY351); versiones en
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
