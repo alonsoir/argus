@@ -1,0 +1,15 @@
+# [CLANG-TIDY-D350] componentes que pasa make audit-clang-tidy: COMPONENTE:DIRECTORIO_DE_BUILD (relativo al componente),
+# uno por línea. Son los 12 que compila make pipeline-build y dejan su compile_commands.json (CMAKE_EXPORT_COMPILE_COMMANDS
+# en su CMakeLists.txt). argus-network-isolate se configura en tools/build-argus-network-isolate, fuera de su fuente.
+crypto-transport:build
+libs/seed-client:build
+etcd-client:build
+plugin-loader:build
+plugins/test-message:build
+common:build
+etcd-server:build-production
+ml-detector:build-production
+sniffer:build-production
+firewall-acl-agent:build-production
+tools/build-argus-network-isolate:.
+tools:build-production

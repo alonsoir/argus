@@ -1339,6 +1339,7 @@ emecas:
 	@$(EMECAS_PASO) test-semgrep-instalar -- $(MAKE) test-semgrep-instalar
 	@$(EMECAS_PASO) test-semgrep-reglas-instalar -- $(MAKE) test-semgrep-reglas-instalar
 	@$(EMECAS_PASO) test-clang-tidy-instalar -- $(MAKE) test-clang-tidy-instalar
+	@$(EMECAS_PASO) test-clang-tidy-auditar -- $(MAKE) test-clang-tidy-auditar
 	@$(EMECAS_PASO) test-audit-static -- $(MAKE) test-audit-static
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
@@ -1562,6 +1563,13 @@ test-semgrep-reglas-instalar:
 # [CLANG-TIDY-D350] test-clang-tidy-instalar (Mac, sin VMs ni red): las funciones de clang_tidy_instalar.sh,
 # provisioning/clang-tidy/PAQUETES (las versiones medidas DAY350), su cableado en audit.mk (make
 # audit-clang-tidy-instalar) y que el Vagrantfile no lo instala; también contra funciones que lo aceptan todo.
+# [CLANG-TIDY-D350] test-clang-tidy-auditar (Mac, sin VMs ni red): las funciones de contrib/audit/clang_tidy_auditar.sh
+# con datos fabricados, el .clang-tidy único de la raíz, la lista de componentes, CMAKE_EXPORT_COMPILE_COMMANDS en cada
+# uno y el cableado de make audit-clang-tidy; también contra funciones que lo aceptan todo.
+.PHONY: test-clang-tidy-auditar
+test-clang-tidy-auditar:
+	@bash contrib/audit/test_clang_tidy_auditar.sh
+
 .PHONY: test-clang-tidy-instalar
 test-clang-tidy-instalar:
 	@bash scripts/terceros/test_clang_tidy_instalar.sh
