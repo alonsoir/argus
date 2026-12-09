@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
+# [CLANG-TIDY-D350] compile_commands.json en el directorio de build, para clang-tidy (DEBT-AUDIT-CLANG-TIDY-001);
+# como ml-detector. Aquí y no en el Makefile: vale para cualquier forma de configurar el componente.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 project(correlation_v1 VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)

@@ -16,6 +16,9 @@
 #    construye el componente SUELTO, así que no lo necesita.
 
 cmake_minimum_required(VERSION 3.16)
+# [CLANG-TIDY-D350] compile_commands.json en el directorio de build, para clang-tidy (DEBT-AUDIT-CLANG-TIDY-001);
+# como ml-detector. Aquí y no en el Makefile: vale para cualquier forma de configurar el componente.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # ¿Build suelto de este componente o incluido desde el raíz?
 set(WAZUH_ADAPTER_STANDALONE OFF)

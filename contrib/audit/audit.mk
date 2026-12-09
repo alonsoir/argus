@@ -1,7 +1,7 @@
 # ============================================================================
 # SECURITY AUDIT (DAY 180) — analisis estatico + taint especifico de aRGus
 # ============================================================================
-.PHONY: audit audit-static audit-taint audit-tools audit-semgrep
+.PHONY: audit audit-static audit-taint audit-tools audit-semgrep audit-clang-tidy-instalar audit-clang-tidy
 
 # [CPPCHECK-TODO-REPO-D349] cppcheck, como semgrep, sobre TODO el repo (los ficheros trackeados, copiados al disco del
 # defender; sobre /vagrant, vboxsf). Antes, solo AUDIT_DIRS (118 de 466 ficheros C/C++, medido DAY346). Medido DAY349
@@ -24,6 +24,20 @@ SEMGREP_REGLAS := /opt/argus/semgrep-reglas
 audit-semgrep:
 	@vagrant ssh defender -c "sudo SG_VENV=$(SEMGREP_VENV) bash /vagrant/scripts/terceros/semgrep_instalar.sh"
 	@vagrant ssh defender -c "sudo bash /vagrant/scripts/terceros/semgrep_reglas_instalar.sh"
+
+# [CLANG-TIDY-D350] DEBT-AUDIT-CLANG-TIDY-001: clang-tidy del repositorio de Debian del lab, en las versiones de
+# provisioning/clang-tidy/PAQUETES y en hold; si ya están, no baja nada. Opcional, como semgrep (decisión de Alonso
+# DAY350), fuera de la provisión base y del EMECAS. Lo prueba make test-clang-tidy-instalar.
+audit-clang-tidy-instalar:
+	@vagrant ssh defender -c "sudo bash /vagrant/scripts/terceros/clang_tidy_instalar.sh"
+
+# [CLANG-TIDY-D350] DEBT-AUDIT-CLANG-TIDY-001: clang-tidy sobre los componentes de contrib/audit/clang-tidy-componentes
+# (sus compile_commands.json, de make pipeline-build), con los checks del .clang-tidy de la raíz, sobre una copia en el
+# disco del defender. Falla con un aviso del analyzer o con una unidad fallida sin diagnóstico; el resto, contado y
+# listado. Fuera lo generado (unidades dentro de un build y protobuf/). Medido DAY350: ~10 min de reloj con J=6.
+# Necesita make audit-clang-tidy-instalar y make pipeline-build. Lo prueba make test-clang-tidy-auditar.
+audit-clang-tidy:
+	@vagrant ssh defender -c "bash /vagrant/contrib/audit/clang_tidy_auditar.sh"
 
 audit-tools:
 	echo "🔧 Verificando herramientas de auditoria en el guest..."
@@ -56,7 +70,7 @@ audit-taint: audit-tools
 	vagrant ssh -c "cd $(AUDIT_COPIA) && $(SEMGREP_SCAN) --config $(SEMGREP_REGLAS)/c ." && echo "✅ reglas de C: limpio" || (echo ""; echo "❌ AUDIT-TAINT: hallazgo en las reglas de C"; exit 1)
 	vagrant ssh -c "rm -rf $(AUDIT_COPIA)"
 
-audit: audit-static audit-taint
+audit: audit-static audit-taint audit-clang-tidy
 	echo ""
 	echo "✅ AUDIT COMPLETO — sin hallazgos de severidad ERROR"
 	echo "   medir, no votar: este gate mide; el Consejo decide el diseno."

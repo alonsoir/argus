@@ -198,7 +198,6 @@ void test_conditional_compression() {
 
     std::string small_data = "tiny";
     std::vector<uint8_t> data(small_data.begin(), small_data.end());
-    size_t original_size = data.size();
 
     auto key = generate_key();
 

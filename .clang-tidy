@@ -1,0 +1,17 @@
+# [CLANG-TIDY-D350] DEBT-AUDIT-CLANG-TIDY-001: los checks de clang-tidy para todo el repo, en un único lugar (lo leen make
+# audit-clang-tidy, contrib/audit/clang_tidy_auditar.sh, y los IDE). Medido DAY350 sobre los 12 componentes de
+# pipeline-build con clang-tidy 14: los de por defecto (clang-analyzer-*, clang-diagnostic-*) dieron 34 avisos y ningún
+# fallo real; bugprone-* dio 220 en nuestro código, con un fallo real (el test de safe_exec, #227). Fuera, por ruido
+# medido: narrowing-conversions (140), branch-clone (125), reserved-identifier (69) y easily-swappable-parameters (68).
+# Solo el analyzer hace fallar (WarningsAsErrors); el resto se cuenta y se lista. Nadie más pone un .clang-tidy: el más
+# cercano a cada fichero manda (el de ml-detector, vacío, dejaba los checks por defecto; borrado DAY350).
+Checks: >-
+  -*,
+  clang-analyzer-*,
+  clang-diagnostic-*,
+  bugprone-*,
+  -bugprone-narrowing-conversions,
+  -bugprone-branch-clone,
+  -bugprone-reserved-identifier,
+  -bugprone-easily-swappable-parameters
+WarningsAsErrors: 'clang-analyzer-*'

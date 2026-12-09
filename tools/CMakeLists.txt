@@ -4,6 +4,9 @@
 # Authors: Alonso Isidoro Roman + Claude (Anthropic)
 
 cmake_minimum_required(VERSION 3.20)
+# [CLANG-TIDY-D350] compile_commands.json en el directorio de build, para clang-tidy (DEBT-AUDIT-CLANG-TIDY-001);
+# como ml-detector. Aquí y no en el Makefile: vale para cualquier forma de configurar el componente.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 project(ml-defender-tools VERSION 1.0.0 LANGUAGES CXX)
 
 # ============================================================================
