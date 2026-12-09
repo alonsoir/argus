@@ -25,6 +25,12 @@ macro(add_crypto_transport_test test_name)
         target_link_libraries(${test_name} PRIVATE GTest::GTest GTest::Main)
     endif()
 
+    # [ASSERT-CRYPTO-D350] -UNDEBUG: assert() vivo en production (regla DAY144). crypto-transport se configura en
+    # Release (-DNDEBUG): sin esto, los 48 assert de test_crypto, test_compression y test_integration no existían en
+    # el binario (medido DAY350: 0 textos de assert en los tres; con -UNDEBUG, los tres pasan). Cada test lleva un
+    # #ifdef NDEBUG / #error que rompe el compilado si esto falta.
+    target_compile_options(${test_name} PRIVATE -UNDEBUG)
+
     add_test(NAME ${test_name} COMMAND ${test_name})
 endmacro()
 

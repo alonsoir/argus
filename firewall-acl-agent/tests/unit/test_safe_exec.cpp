@@ -185,7 +185,12 @@ TEST(SafeExecIntegration, RejectsNullByteInArgument) {
     // RED: argumento con null byte interno → safe_exec retorna -1 (fail-closed)
     // Con código antiguo sin is_safe_for_exec(), execv truncaría el argumento
     // y ejecutaría algo diferente a lo esperado sin error visible.
-    std::string arg_with_null("chain\x00evil", 10);
+    // [SAFE-EXEC-NULO-D350] "\0" y no "\x00": \x se come todos los dígitos hexadecimales que le siguen, y "\x00evil"
+    // era 0x0E + "vil" (medido DAY350; lo señaló clang-tidy, bugprone-string-constructor): el único nulo era el
+    // terminador del literal, al final, y el test no probaba el nulo interno que dice. El dato se comprueba antes.
+    std::string arg_with_null("chain\0evil", 10);
+    ASSERT_EQ(arg_with_null.find('\0'), 5u) << "el nulo tiene que ser interno, en la posición 5";
+    ASSERT_EQ(arg_with_null.substr(6), "evil") << "detrás del nulo, evil entero";
     int ret = safe_exec({"/bin/echo", arg_with_null});
     EXPECT_EQ(ret, -1) << "safe_exec debe rechazar null bytes en argumentos";
 }
