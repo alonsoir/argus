@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY352 (sigue de DAY351)
+# aRGus NDR — prompt de continuidad DAY353 (sigue de DAY352)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,20 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY352** (detalle en `docs/BACKLOG.md`, sección DAY352): main en el merge del PR de docs de DAY352; antes,
+  `e13b2dfc9` (merge del #233). Entraron dos PR apilados con un solo EMECAS+++ verde (5h06m, sobre `e715b6f83`;
+  `git diff --stat e715b6f83 main`, vacío):
+  - **#233**: DEBT-AUDIT-EN-EMECAS-001 **CERRADA**. Tras `test-all`, `audit-semgrep`, `audit-clang-tidy-instalar` y
+    `audit` (y `test-audit-limites`, 26 casos). En `audit.mk`, toda llamada al defender con su nombre y
+    `con_limite.pl` (`EN_DEFENDER`, `EN_DEFENDER_CORTA`); límite largo `argus_audit_llamada_limite_s: 3600` en
+    `all.yml` (`lab_comun.rb audit-limite`). La auditoría añade 27m33s al EMECAS (clang-tidy 1437 s dentro, con el
+    pipeline arrancado; 679 s fuera).
+  - **#232**: DEBT-SNIFFER-LOG-LINEA-PARTIDA-001, abierta y **CERRADA**. El 1.er EMECAS cayó en el R2 del reinicio
+    ordenado: la línea `[DDOS-ESTADO] restauradas` salió partida por la de etcd-client. Ahora las cinco líneas
+    `[DDOS-ESTADO]` salen con `escribir_linea` (un `sputn`); provocado con dos hilos: 12,3 % partidas antes, 0 ahora.
+  - Ramas `fix/d352-audit-emecas` y `fix/d352-sniffer-linea-entera`: mergeadas (borrar en local). Archivo:
+    `archivo/parcheadores-d352`.
+  - Lab al cerrar DAY352: el del EMECAS verde de `e715b6f83`, con semgrep y clang-tidy en el defender.
 - **DAY351** (detalle en `docs/BACKLOG.md`, sección DAY351): main en el merge del PR de docs de DAY351; antes,
   `1d4407afe` (merge del #230). Entró, con su EMECAS+++ verde (4h26m, 59 pasos):
   - **#230**: DEBT-AUDIT-CLANG-TIDY-001 **CERRADA**. `make audit-clang-tidy` en `make audit` (`.clang-tidy` único en
@@ -103,13 +117,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY351)
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY352)
 1. **Primero la auditoría y después las lentes E y F** (decisión de Alonso DAY346; cada paso en su PR):
-   (a) **Auditoría** (el reactor, #223, cppcheck sobre todo el repo, #225, y clang-tidy, #230, hechos): **la siguiente,
-   DEBT-AUDIT-EN-EMECAS-001** (`make audit` en el EMECAS; `audit-static` exige hoy semgrep vía `audit-tools`, y
-   `audit-clang-tidy` pide antes `make audit-clang-tidy-instalar` y `make pipeline-build`; 686 s medidos DAY351).
-   flawfinder, descartado.
-   (b) **Lentes E y F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346): E, las reglas de
+   (a) **Auditoría: HECHA** (el reactor, #223; cppcheck sobre todo el repo, #225; clang-tidy, #230; `make audit` en el
+   EMECAS, #233, DAY352). flawfinder, descartado.
+   (b) **La siguiente: lentes E y F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346): E, las reglas de
    `suricata-update` (`Vagrantfile`, hoy las del día en cada provisión); F, `box_download_checksum` para
    `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian). Una lente por PR, con su EMECAS. Al cerrarlas,
    el README de la línea 87 (hoy las nombra como excepciones).
@@ -161,7 +173,16 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-351)
+## Lecciones medidas (DAY334-352)
+- **Una duración medida fuera del EMECAS no vale para dentro** (DAY352: clang-tidy, 679 s con el pipeline parado y
+  1320-1437 s en el EMECAS): un límite se fija con la medida del sitio donde va a correr.
+- **Una línea de log escrita con varios `<<` la parte otro hilo** (DAY352, R2 del reinicio): se compone entera y se
+  escribe de una vez; se provoca con dos hilos y se cuenta.
+- **Un test que busca un texto en la salida de `make` lo encuentra también en la orden impresa** (receta sin `@`):
+  anclar al principio de la línea.
+- **Comprobar un paso por su nombre no ve la orden que lanza**: comparar la línea entera.
+- **Pila de dos PR sin reescribir** (DAY352, bien): B incorpora A con `git merge`; EMECAS sobre la punta; A contra main
+  y merge; B contra main y merge; `git diff --stat <punta> main`, vacío.
 - **Un test que lee el índice (`git ls-files`) se pasa después del `git add`** (DAY351): antes falla aunque el disco
   esté bien.
 - **`make test-components` no corre los tests de crypto-transport** (van en `test-libs`, `make crypto-transport-test`):
@@ -398,12 +419,13 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   (rama ya subida), `gh pr view <rama> --json number,baseRefName,state`, `gh pr diff <rama> --name-only`; el merge lo
   hace Alonso en la web, con «Create a merge commit». CodeRabbit comenta en cada PR pero no revisa (menos de 10
   estrellas).
-- clang-tidy (DAY350-351): opcional, `make audit-clang-tidy-instalar` y después `make audit-clang-tidy` (en `make audit`
-  desde #230; necesita `make pipeline-build` antes; 70 diagnósticos, 0 del analyzer, 686 s, DAY351); versiones en
+- clang-tidy (DAY350-352): `make audit-clang-tidy-instalar` y después `make audit-clang-tidy` (en `make audit` desde
+  #230; necesita `make pipeline-build` antes; 70 diagnósticos, 0 del analyzer; 679-686 s con el pipeline parado,
+  1320-1437 s dentro del EMECAS; los dos instaladores, pasos del EMECAS desde #233); versiones en
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
