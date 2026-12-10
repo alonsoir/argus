@@ -1306,6 +1306,12 @@ emecas:
 	@$(EMECAS_PASO) bootstrap -- $(MAKE) bootstrap
 	@$(EMECAS_PASO) emecas-frescura -- $(MAKE) emecas-frescura
 	@$(EMECAS_PASO) test-all -- $(MAKE) test-all
+	@# [AUDIT-EMECAS-D352] DEBT-AUDIT-EN-EMECAS-001 (decisión de Alonso DAY352): la auditoría estática (cppcheck,
+	@# semgrep y clang-tidy sobre todo el repo), justo tras test-all: el build de production ya está y un hallazgo se ve
+	@# pronto. Antes, sus herramientas en el defender (fuera de la provisión base): semgrep y sus reglas, y clang-tidy
+	@$(EMECAS_PASO) audit-semgrep -- $(MAKE) audit-semgrep
+	@$(EMECAS_PASO) audit-clang-tidy-instalar -- $(MAKE) audit-clang-tidy-instalar
+	@$(EMECAS_PASO) audit -- $(MAKE) audit
 	@# [PROTEGIDOS-BOOTSTRAP-D322] ADR-060 8e.5: argus-infra (VM etcd) y la vigilancia de 8e.4d (manager y argus-disco)
 	@$(EMECAS_PASO) test-argus-infra -- $(MAKE) test-argus-infra
 	@# [EMECAS-PLANO-CONTROL-D327] DEBT-EMECAS-PLANO-CONTROL-001 (decisión de Alonso DAY326): el clúster etcd de verdad y
@@ -1341,6 +1347,7 @@ emecas:
 	@$(EMECAS_PASO) test-clang-tidy-instalar -- $(MAKE) test-clang-tidy-instalar
 	@$(EMECAS_PASO) test-clang-tidy-auditar -- $(MAKE) test-clang-tidy-auditar
 	@$(EMECAS_PASO) test-audit-static -- $(MAKE) test-audit-static
+	@$(EMECAS_PASO) test-audit-limites -- $(MAKE) test-audit-limites
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
@@ -1579,6 +1586,14 @@ test-clang-tidy-instalar:
 .PHONY: test-audit-static
 test-audit-static:
 	@vagrant ssh defender -c "bash /vagrant/contrib/audit/test_audit_static.sh"
+
+# [AUDIT-EMECAS-D352] test-audit-limites (Mac, sin VMs ni red): en contrib/audit/audit.mk toda llamada al defender con
+# su nombre y con con_limite.pl; con un vagrant falso, que el límite corta una llamada que no contesta y que una que
+# contesta pasa; y que el EMECAS pasa audit-semgrep, audit-clang-tidy-instalar y audit justo tras test-all. Cada
+# comprobación, también contra un fichero roto a propósito.
+.PHONY: test-audit-limites
+test-audit-limites:
+	@bash contrib/audit/test_audit_limites.sh
 
 # Tests del ayudante del avance (unittest, biblioteca estándar, directorio temporal; Mac)
 test-emecas-paso:

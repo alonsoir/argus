@@ -5,6 +5,8 @@
 #   argus_debian_snapshot          AAAAMMDDTHHMMSSZ (UTC), fecha real, de 20240905T000000Z al momento actual.
 #                                  Sin defecto: falta o mal -> error (de fabricante); quien lo use para.
 #   argus_lab_llamada_vm_limite_s  entero [10, 600]. Falta o mal -> 60, con aviso.
+#   argus_audit_llamada_limite_s   [AUDIT-EMECAS-D352] entero [60, 7200]: límite de las llamadas largas de make audit
+#                                  (contrib/audit/audit.mk). Falta o mal -> 3600, con aviso.
 #   argus_lab_cache_descargas      [CACHE-DESCARGAS-D341] true o false (booleano de YAML, sin comillas). Falta o mal ->
 #                                  true (una sola descarga, en el defender), con aviso.
 #   argus_lab_cache_descargas_descripcion  texto de una línea, de 1 a 500 caracteres: qué hace el interruptor encendido
@@ -17,6 +19,8 @@
 #                  ruby lab_comun.rb limite <all.yml>  -> imprime el límite; la línea de origen a stderr
 #                  ruby lab_comun.rb cache <all.yml>   -> imprime true o false; a stderr, el valor aplicado, de dónde
 #                                                         sale y la descripción
+#                  ruby lab_comun.rb audit-limite <all.yml> -> imprime el límite de las llamadas largas de make audit;
+#                                                         la línea de origen a stderr
 require "yaml"
 
 module ArgusLabComun
@@ -27,6 +31,9 @@ module ArgusLabComun
   LIMITE_MAX = 600
   CACHE_DEFECTO = true  # el mismo valor que trae all.yml (decisión de Alonso DAY341)
   DESCRIPCION_MAX = 500
+  AUDIT_LIMITE_DEFECTO = 3600  # [AUDIT-EMECAS-D352] el mismo valor que trae all.yml (DAY308)
+  AUDIT_LIMITE_MIN = 60
+  AUDIT_LIMITE_MAX = 7200
   # La misma que trae all.yml (DAY308: los defectos del código son los valores del fichero).
   DESCRIPCION_DEFECTO = "true: el defender baja cada .deb o tarball de terceros una vez por corrida a dist/vendor/ (el " \
                         "EMECAS la vacía al empezar) y las demás VMs lo toman de ahí; si no está, FALLAN. false: cada " \
@@ -34,7 +41,7 @@ module ArgusLabComun
                         "antes de instalar. Hoy: Falco, el agente de Wazuh, Vault y el tarball de etcd."
   FABRICANTE = "ERROR DE FABRICANTE: avisar a aRGus (el laboratorio debió verlo antes); no es un fallo del despliegue"
 
-  # -> [fecha_o_nil, limite, errores, avisos, aplicados, cache, descripcion]
+  # -> [fecha_o_nil, limite, errores, avisos, aplicados, cache, descripcion, audit_limite]
   def self.cargar(ruta, ahora = Time.now.utc)
     errores = []
     avisos = []
@@ -43,7 +50,7 @@ module ArgusLabComun
       YAML.safe_load(File.read(ruta)) || {}
     rescue StandardError => e
       return [nil, LIMITE_DEFECTO, ["#{ruta}: no se puede leer (#{e.class}: #{e.message}). #{FABRICANTE}"], [], [],
-              CACHE_DEFECTO, DESCRIPCION_DEFECTO]
+              CACHE_DEFECTO, DESCRIPCION_DEFECTO, AUDIT_LIMITE_DEFECTO]
     end
     datos = {} unless datos.is_a?(Hash)
 
@@ -112,17 +119,31 @@ module ArgusLabComun
       aplicados << "argus_lab_cache_descargas_descripcion (de #{ruta})"
     end
 
-    [fecha, limite, errores, avisos, aplicados, cache, descripcion]
+    audit_limite = AUDIT_LIMITE_DEFECTO
+    al = datos["argus_audit_llamada_limite_s"]
+    arango = "entero [#{AUDIT_LIMITE_MIN}, #{AUDIT_LIMITE_MAX}]"
+    if al.nil?
+      avisos << "argus_audit_llamada_limite_s: falta en #{ruta} (#{arango}); se aplica #{AUDIT_LIMITE_DEFECTO}"
+      aplicados << "argus_audit_llamada_limite_s=#{AUDIT_LIMITE_DEFECTO} (defecto del código: falta en #{ruta})"
+    elsif !al.is_a?(Integer) || al < AUDIT_LIMITE_MIN || al > AUDIT_LIMITE_MAX
+      avisos << "argus_audit_llamada_limite_s: #{al.inspect} mal en #{ruta} (#{arango}); se aplica #{AUDIT_LIMITE_DEFECTO}"
+      aplicados << "argus_audit_llamada_limite_s=#{AUDIT_LIMITE_DEFECTO} (defecto del código: #{al.inspect} mal formado)"
+    else
+      audit_limite = al
+      aplicados << "argus_audit_llamada_limite_s=#{al} (de #{ruta})"
+    end
+
+    [fecha, limite, errores, avisos, aplicados, cache, descripcion, audit_limite]
   end
 end
 
 if $PROGRAM_NAME == __FILE__
   campo, ruta = ARGV
-  unless %w[fecha limite cache].include?(campo) && ruta
-    warn "uso: ruby #{File.basename(__FILE__)} fecha|limite|cache <all.yml>"
+  unless %w[fecha limite cache audit-limite].include?(campo) && ruta
+    warn "uso: ruby #{File.basename(__FILE__)} fecha|limite|cache|audit-limite <all.yml>"
     exit 2
   end
-  fecha, limite, errores, avisos, aplicados, cache, descripcion = ArgusLabComun.cargar(ruta)
+  fecha, limite, errores, avisos, aplicados, cache, descripcion, audit_limite = ArgusLabComun.cargar(ruta)
   avisos.each { |a| warn "[DEBIAN-FECHA-D329] ⚠️  AVISO #{a}" }
   if campo == "fecha"
     unless errores.empty?
@@ -134,6 +155,9 @@ if $PROGRAM_NAME == __FILE__
   elsif campo == "limite"
     aplicados.grep(/\Aargus_lab_llamada_vm_limite_s=/).each { |a| warn "[DEBIAN-FECHA-D329] aplicado #{a}" }
     puts limite
+  elsif campo == "audit-limite"
+    aplicados.grep(/\Aargus_audit_llamada_limite_s=/).each { |a| warn "[AUDIT-EMECAS-D352] aplicado #{a}" }
+    puts audit_limite
   else
     aplicados.grep(/\Aargus_lab_cache_descargas/).each { |a| warn "[CACHE-DESCARGAS-D341] aplicado #{a}" }
     warn "[CACHE-DESCARGAS-D341] #{descripcion}"

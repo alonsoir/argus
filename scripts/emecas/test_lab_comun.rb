@@ -7,7 +7,9 @@ require_relative "lab_comun"
 AHORA = Time.utc(2026, 11, 17, 6, 0, 0)
 # [CACHE-DESCARGAS-D341] los dos campos de la caché de descargas, válidos: los casos de fecha y límite los llevan para
 # que sus avisos no se cuenten.
-CACHE_OK = "argus_lab_cache_descargas: false\nargus_lab_cache_descargas_descripcion: \"una línea\"\n"
+# [AUDIT-EMECAS-D352] y el límite de make audit, válido, por lo mismo.
+CACHE_OK = "argus_lab_cache_descargas: false\nargus_lab_cache_descargas_descripcion: \"una línea\"\n" \
+           "argus_audit_llamada_limite_s: 900\n"
 $fallos = 0
 $casos = 0
 
@@ -24,7 +26,7 @@ def caso(nombre, contenido)
 end
 
 caso("fecha y límite válidos", "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 30\n" + CACHE_OK) do |f, l, e, a, ap|
-  f == "20261115T000000Z" && l == 30 && e.empty? && a.empty? && ap.size == 4
+  f == "20261115T000000Z" && l == 30 && e.empty? && a.empty? && ap.size == 5
 end
 caso("fecha ausente -> error de fabricante", "argus_lab_llamada_vm_limite_s: 30\n") do |f, _l, e, _a, _ap|
   f.nil? && e.size == 1 && e[0].include?("falta") && e[0].include?("ERROR DE FABRICANTE")
@@ -59,7 +61,7 @@ caso("fichero que no es un mapa", "- uno\n- dos\n") do |f, _l, e, _a, _ap|
 end
 
 # [CACHE-DESCARGAS-D341] argus_lab_cache_descargas y su descripción
-BASE = "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 30\n"
+BASE = "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 30\nargus_audit_llamada_limite_s: 900\n"
 DESC = "argus_lab_cache_descargas_descripcion: \"una línea\"\n"
 caso("caché true", BASE + "argus_lab_cache_descargas: true\n" + DESC) do |_f, _l, e, a, ap, c, d|
   c == true && d == "una línea" && e.empty? && a.empty? && ap.include?("argus_lab_cache_descargas=true (de #{ap[0][/\(de (.*)\)/, 1]})")
@@ -103,9 +105,40 @@ caso("descripción numérica -> la del código con aviso", BASE + "argus_lab_cac
   d == ArgusLabComun::DESCRIPCION_DEFECTO && a.size == 1
 end
 
+# [AUDIT-EMECAS-D352] argus_audit_llamada_limite_s. El defecto es 3600: los casos mal formados usan otros valores, para
+# que caer en el defecto se vea.
+AUD = "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 30\n" \
+      "argus_lab_cache_descargas: false\nargus_lab_cache_descargas_descripcion: \"una línea\"\n"
+caso("límite de audit 900", AUD + "argus_audit_llamada_limite_s: 900\n") do |_f, _l, e, a, ap, _c, _d, al|
+  al == 900 && e.empty? && a.empty? && ap.any? { |x| x.start_with?("argus_audit_llamada_limite_s=900 (de ") }
+end
+caso("límite de audit en los bordes: 60", AUD + "argus_audit_llamada_limite_s: 60\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 60 && a.empty?
+end
+caso("límite de audit en los bordes: 7200", AUD + "argus_audit_llamada_limite_s: 7200\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 7200 && a.empty?
+end
+caso("límite de audit ausente -> 3600 con aviso", AUD) do |_f, _l, e, a, ap, _c, _d, al|
+  al == 3600 && e.empty? && a.size == 1 && a[0].include?("argus_audit_llamada_limite_s: falta") &&
+    ap.any? { |x| x.start_with?("argus_audit_llamada_limite_s=3600 (defecto del código") }
+end
+caso("límite de audit 59 -> 3600 con aviso", AUD + "argus_audit_llamada_limite_s: 59\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 3600 && a.size == 1 && a[0].include?("mal")
+end
+caso("límite de audit 7201 -> 3600 con aviso", AUD + "argus_audit_llamada_limite_s: 7201\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 3600 && a.size == 1 && a[0].include?("mal")
+end
+caso("límite de audit entre comillas -> 3600 con aviso", AUD + "argus_audit_llamada_limite_s: \"900\"\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 3600 && a.size == 1 && a[0].include?("mal")
+end
+caso("límite de audit decimal -> 3600 con aviso", AUD + "argus_audit_llamada_limite_s: 900.5\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 3600 && a.size == 1 && a[0].include?("mal")
+end
+
 # El all.yml del repo: sin avisos ni errores, y su descripción es la del código.
 r = ArgusLabComun.cargar(File.expand_path(File.join(__dir__, "..", "..", "ansible", "inventory", "group_vars", "all.yml")), AHORA)
-ok = r[2].empty? && r[3].empty? && r[6] == ArgusLabComun::DESCRIPCION_DEFECTO && r[5] == ArgusLabComun::CACHE_DEFECTO
+ok = r[2].empty? && r[3].empty? && r[6] == ArgusLabComun::DESCRIPCION_DEFECTO && r[5] == ArgusLabComun::CACHE_DEFECTO &&
+     r[7] == ArgusLabComun::AUDIT_LIMITE_DEFECTO
 $casos += 1
 $fallos += 1 unless ok
 puts "#{ok ? '✅' : '❌'} all.yml del repo: sin avisos, con la descripción y el valor que trae el código"
