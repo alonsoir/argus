@@ -11725,3 +11725,88 @@ una rama de archivo; EMECAS+++ verde desde cero.
   muertos; uno era una variable sin leer).
 - **`git commit -m … -- <ruta>` confirma solo esa ruta**: el `git rm` que estaba en el índice siguió ahí para el
   commit siguiente.
+
+## DAY352 — `make audit` en el EMECAS (#233) y la línea partida del sniffer (#232): DEBT-AUDIT-EN-EMECAS-001 y DEBT-SNIFFER-LOG-LINEA-PARTIDA-001 CERRADAS [AUDIT-EMECAS-D352] [DDOS-LINEA-ENTERA-D352]
+
+### Hecho DAY352 (dos PR apilados, un EMECAS)
+- **#233** `fix/d352-audit-emecas` (merge `e13b2dfc9`) [AUDIT-EMECAS-D352], decisiones de Alonso DAY352: la auditoría,
+  pasos propios del EMECAS justo tras `test-all` (`audit-semgrep`, `audit-clang-tidy-instalar`, `audit`) y
+  `test-audit-limites`; las herramientas, en el defender de cada corrida (siguen fuera de la provisión base); en
+  `contrib/audit/audit.mk`, toda llamada al defender con su nombre y con límite.
+  - `6fb3e6e5f`: `argus_audit_llamada_limite_s` en `all.yml` (entero [60, 7200]), validado por `lab_comun.rb
+    audit-limite` (deja en la salida el valor aplicado y su origen); `test_lab_comun.rb` de 23 a 32 casos.
+  - `1b0c4e6a2`: las 13 llamadas de `audit.mk` por `$(EN_DEFENDER)` (largas) o `$(EN_DEFENDER_CORTA)` (las 4 cortas,
+    con `argus_lab_llamada_vm_limite_s`): `perl scripts/emecas/con_limite.pl <límite> vagrant ssh defender -c`. Antes,
+    `vagrant ssh -c` sin VM (iba a la `primary`) y sin límite. Los cuatro pasos en el EMECAS (59 → 63);
+    `contrib/audit/test_audit_limites.sh` (26 casos, Mac, sin VMs: cableado; un vagrant falso colgado, cortado por el
+    límite; uno que contesta, pasa; el orden en el EMECAS; cada comprobación contra un fichero roto a propósito); los
+    dos tests de semgrep, con la línea nueva de `audit-semgrep`.
+  - `416e8e416`: el límite, de 1800 a 3600 (ver Medido).
+  - `e715b6f83`: `git merge` de `fix/d352-sniffer-linea-entera` en esta rama (la pila).
+- **#232** `fix/d352-sniffer-linea-entera` (`50d42322a`; merge `71717932f`) [DDOS-LINEA-ENTERA-D352]:
+  `escribir_linea(os, linea)` en `sniffer/include/ddos_victim_board.hpp` (la línea con su `\n`, en un solo
+  `os.write`: un `sputn`, un `fwrite` con el `FILE` bloqueado; el sniffer no llama a `sync_with_stdio`); las cinco
+  líneas `[DDOS-ESTADO]` (tres a `cout`, dos a `cerr`), compuestas en un `std::ostringstream` y escritas con ella.
+  `test_ddos_victim_board.cpp`, bloque 16 (5 casos: cuenta las escrituras en el `streambuf` de `cout` y `cerr`).
+- **EMECAS+++ de `e715b6f83` (la punta de la pila): VERDE en 5h06m** (`emecas_20261210_133702.log`). Después, #232
+  contra main y mergeado; #233, abierto después, contra main y mergeado. `git diff --stat e715b6f83 main`, vacío.
+- Parcheadores: `archivo/parcheadores-d352` (`d352_audit_en_emecas.py`, `d352_audit_limite_3600.py`,
+  `d352_sniffer_linea_entera.py` y el de esta documentación).
+
+### Medido DAY352
+- **Antes de tocar nada**, en el defender del EMECAS de `c29c4d9dd` (recién encendido; predicción escrita y cumplida:
+  sin semgrep, sin sus reglas y sin clang-tidy; cppcheck, sí). Desde el Mac, con `time`: `make audit-semgrep` desde
+  cero 42,7 s (67 paquetes; la rueda de semgrep, 74,7 MB de PyPI), `make audit-clang-tidy-instalar` 11,8 s,
+  `make audit-static` 48,0 s, `make audit-taint` 43,8 s.
+- **`make audit` con el cableado nuevo, fuera del EMECAS** (pipeline parado): salida 0 en 12m23,9s; clang-tidy 70
+  diagnósticos, 0 del analyzer, 679 s (DAY351: 686 s).
+- **1.er EMECAS+++ (`1b0c4e6a2`, límite 1800): FALLA en 3h06m**, paso 55 `lab-e2e` (`emecas_20261210_063934.log`).
+  Antes, en verde: `audit-semgrep` 1m02s, `audit-clang-tidy-instalar` 18s, `audit` 23m48s (clang-tidy 1320 s, con el
+  pipeline arrancado: 1,94 veces lo de fuera), `test-audit-limites` 13s.
+  - Cayó en `lab-e2e-reinicio-ordenada`: **R2** (restauración) `restauradas=1 (1_bajo_presion=0)` con un volcado de
+    parada de 1 bajo presión. R1 y R3 pasaron. En `logs/lab/day303/lab_reinicio_ordenada/sniffer.log`, líneas 615-616:
+    `[DDOS-ESTADO] restauradas ✅ [etcd-client] Config uploaded successfully!` y, en la siguiente, `10 victimas (1 bajo
+    presion) de …, volcado de hace 45 s`: la línea del sniffer, partida por la de etcd-client
+    (`etcd-client/src/etcd_client.cpp:393`). La restauración fue bien; el veredicto lee la línea.
+  - En los 63 logs del EMECAS guardados, 3 con `RESULTADO FALLA (reinicio`: este (R2, ordenada) y los del 15-nov y del
+    5-dic (R3, reinicio antes): primera vez de R2. Predije R1 o R3: fallé.
+- **Provocado** (fuera del repo, en el entorno de Claude: dos hilos sobre el `stdout` real, 200 000 líneas): con varios
+  `<<`, el R2 no reconocería 24 559 (12,3 %); con `escribir_linea`, las 200 000. etcd-client sigue escribiendo su línea
+  en dos trozos (texto y `std::endl`): la del sniffer puede salir detrás de su texto, entera (23 642 de 200 000 en el
+  experimento); el veredicto la reconoce (no ancla al principio).
+- `test_ddos_victim_board` contra el código anterior: fallan exactamente los 5 casos nuevos (10, 4, 4, 7 y 3 escrituras
+  por línea); con el cambio, OK, 98 comprobaciones, sin avisos con `-Wall -Wextra`.
+- `test_audit_limites.sh` contra el código de main: 16 fallos; pasan solo los rechazos de ficheros rotos y «el vagrant
+  que contesta pasa» (cierto también con el código viejo); el vagrant colgado, sin límite, tardó 90 s (3 llamadas de
+  30 s).
+- **2.º EMECAS+++ (`e715b6f83`, límite 3600): VERDE en 5h06m.** `audit-semgrep` 1m08s, `audit-clang-tidy-instalar`
+  19s, `audit` 25m52s (clang-tidy 1437 s: 2,51 veces de margen con 3600; con 1800 habría sido 1,25; 70 diagnósticos, 0
+  del analyzer; cppcheck sin `[error]`, 11 avisos; semgrep limpio), `test-audit-limites` 14s: la auditoría, 27m33s.
+  Los tres reinicios, `RESULTADO PASA`; R2 en el ordenado, `restauradas=1 (1_bajo_presion=1)`, y la línea 614 de
+  `sniffer.log`, entera. Otros pasos: `vagrant-up` 26m55s, `vagrant-provision` 40m09s, `bootstrap` 30m10s,
+  `test-all` 16m07s, `lab-e2e` 1h53m, `mitre-check` 11m56s.
+- 5h06m frente a los 4h26m de DAY351: 40 min; 27m33s son la auditoría; el resto, repartido en pasos que el PR no toca
+  (sin comparar paso a paso).
+- Sin explicar, apuntado: clang-tidy contó 23 unidades en `common` fuera del EMECAS (sobre los builds de
+  `c29c4d9dd`) y 21 en el 1.er EMECAS (builds desde cero); 70 diagnósticos en las tres corridas.
+- Mac: `test-audit-limites` en verde también con el make 3.81 y el sed y grep BSD (el entorno de Claude tiene GNU make
+  4.3).
+
+### Deudas
+- **DEBT-AUDIT-EN-EMECAS-001 — CERRADA DAY352 (#233)**: `make audit` en el EMECAS, con sus instalaciones y con límite
+  en cada llamada al defender.
+- **DEBT-SNIFFER-LOG-LINEA-PARTIDA-001 — abierta y CERRADA DAY352 (#232)**: las cinco líneas `[DDOS-ESTADO]` del
+  sniffer, en una sola escritura. Fuera de esta deuda, sin medir: otras líneas del pipeline que se escriben con varios
+  `<<` desde hilos distintos (la de etcd-client, por ejemplo); solo importan si algo las lee.
+
+### Lecciones DAY352
+- **Una duración medida fuera del EMECAS no vale para dentro**: clang-tidy, 679 s con el pipeline parado y 1320-1437 s
+  dentro del EMECAS, con el pipeline arrancado. Un límite se fija con la medida del sitio donde va a correr.
+- **Una línea de log escrita con varios `<<` la parte otro hilo**: se compone entera y se escribe de una vez; para
+  verlo, se provoca con dos hilos y se cuenta.
+- **Un test que busca un texto en la salida de `make` lo encuentra también en la orden que make imprime** (receta sin
+  `@`): anclar al principio de la línea.
+- **Comprobar un paso por su nombre no ve la orden que lanza** (un `audit` que lanzara `audit-static` pasaba): comparar
+  la línea entera.
+- **Una pila de dos PR sin reescribir nada** (DAY352, bien): la rama B incorpora A con `git merge`; EMECAS sobre la
+  punta; A contra main y merge; B contra main y merge; `git diff --stat <punta> main`, vacío.
