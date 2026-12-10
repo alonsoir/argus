@@ -30,11 +30,26 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>  // [DDOS-LINEA-ENTERA-D352]
 #include <string>
 #include <system_error>
 #include <unordered_map>
 
 namespace sniffer {
+
+// [DDOS-LINEA-ENTERA-D352] DEBT-SNIFFER-LOG-LINEA-PARTIDA-001: una línea del log en UNA escritura (un sputn, con su \n
+// dentro). Con varios << seguidos, otro hilo escribe en medio y la parte (medido DAY352 en el EMECAS: «[DDOS-ESTADO]
+// restauradas ✅ [etcd-client] Config uploaded successfully!» y el resto en la línea siguiente; el veredicto R2 del
+// reinicio no la reconoció). cout y cerr siguen sincronizados con stdio (el sniffer no llama a sync_with_stdio): cada
+// sputn es un solo fwrite, que glibc hace con el FILE bloqueado. El flush va aparte y no escribe bytes. Lo prueba el
+// bloque 16 de test_ddos_victim_board.cpp.
+inline void escribir_linea(std::ostream& os, const std::string& linea) {
+    std::string s;
+    s.reserve(linea.size() + 1);
+    s.append(linea).push_back('\n');
+    os.write(s.data(), static_cast<std::streamsize>(s.size()));
+    os.flush();
+}
 
 struct DdosVictimCounts {
     uint64_t d_pkts = 0;
@@ -315,17 +330,20 @@ public:
         const uint64_t max_ns =
             static_cast<uint64_t>(static_cast<double>(p.estado_max_edad_ventanas) * p.interval_ms * 1.0e6);
         const RestauracionEstado r = restaurar_estado(p.estado_ruta, wall_now_ns(), max_ns);
+        std::ostringstream o;  // [DDOS-LINEA-ENTERA-D352] la línea entera, y una sola escritura
         if (r.ok) {
-            std::cout << "[DDOS-ESTADO] restauradas " << r.victimas << " victimas (" << r.bajo_presion
-                      << " bajo presion) de " << p.estado_ruta << ", volcado de hace " << r.edad_ns / 1000000000ULL
-                      << " s" << std::endl;
+            o << "[DDOS-ESTADO] restauradas " << r.victimas << " victimas (" << r.bajo_presion
+              << " bajo presion) de " << p.estado_ruta << ", volcado de hace " << r.edad_ns / 1000000000ULL << " s";
+            escribir_linea(std::cout, o.str());
         } else if (!r.existe) {
-            std::cout << "[DDOS-ESTADO] sin estado previo en " << p.estado_ruta
-                      << ": todas las victimas arrancan en frio (normal en la primera ejecucion)" << std::endl;
+            o << "[DDOS-ESTADO] sin estado previo en " << p.estado_ruta
+              << ": todas las victimas arrancan en frio (normal en la primera ejecucion)";
+            escribir_linea(std::cout, o.str());
         } else {
-            std::cerr << "[DDOS-ESTADO] AVISO estado previo descartado (" << r.motivo
-                      << "): todas las victimas arrancan en frio. Guia: docs/operaciones/GUIA_OPERACIONES.md "
-                         "seccion DDOS-ESTADO" << std::endl;
+            o << "[DDOS-ESTADO] AVISO estado previo descartado (" << r.motivo
+              << "): todas las victimas arrancan en frio. Guia: docs/operaciones/GUIA_OPERACIONES.md "
+                 "seccion DDOS-ESTADO";
+            escribir_linea(std::cerr, o.str());
         }
     }
 
@@ -334,11 +352,14 @@ public:
         std::string err;
         std::size_t bajo = 0;
         for (const auto& kv : ewma_) if (kv.second.bajo_presion) ++bajo;
+        std::ostringstream o;  // [DDOS-LINEA-ENTERA-D352] la línea entera, y una sola escritura
         if (volcar_estado(ewma_params_.estado_ruta, wall_now_ns(), err)) {
-            std::cout << "[DDOS-ESTADO] volcado de parada: " << ewma_.size() << " victimas (" << bajo
-                      << " bajo presion) en " << ewma_params_.estado_ruta << std::endl;
+            o << "[DDOS-ESTADO] volcado de parada: " << ewma_.size() << " victimas (" << bajo
+              << " bajo presion) en " << ewma_params_.estado_ruta;
+            escribir_linea(std::cout, o.str());
         } else {
-            std::cerr << "[DDOS-ESTADO] AVISO volcado de parada fallido: " << err << std::endl;
+            o << "[DDOS-ESTADO] AVISO volcado de parada fallido: " << err;
+            escribir_linea(std::cerr, o.str());
         }
     }
 
