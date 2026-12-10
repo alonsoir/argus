@@ -7,6 +7,8 @@
 #include <atomic>
 #include <cmath>  // [DDOS-H2-D286]
 #include <cstdio>
+#include <streambuf>  // [DDOS-LINEA-ENTERA-D352]
+#include <string>
 #include <thread>
 
 using namespace sniffer;
@@ -152,6 +154,97 @@ int main() {
         CHECK(!b1.volcar_estado("/proc/argus_d299_no/estado.csv", W, err) && !err.empty());
         std::filesystem::remove_all(dir);
         std::printf("ESTADO-PERSIST: 15a-15f\n");
+    }
+    {   // 16. [DDOS-LINEA-ENTERA-D352] DEBT-SNIFFER-LOG-LINEA-PARTIDA-001: cada línea [DDOS-ESTADO], en UNA escritura (un
+        // sputn con su \n). Con varios << seguidos, otro hilo puede escribir en medio (medido DAY352 en el EMECAS:
+        // «[DDOS-ESTADO] restauradas ✅ [etcd-client] Config uploaded successfully!» y el resto en la línea siguiente; el
+        // veredicto R2 del reinicio no la reconoció). Se cuentan las escrituras que llegan al streambuf de cout y de cerr.
+        namespace dd = ::argus::ddos;
+        struct Cuenta : std::streambuf {
+            int escrituras = 0;
+            std::string texto;
+            std::streamsize xsputn(const char* s, std::streamsize n) override {
+                ++escrituras;
+                texto.append(s, static_cast<std::size_t>(n));
+                return n;
+            }
+            int_type overflow(int_type c) override {
+                if (!traits_type::eq_int_type(c, traits_type::eof())) {
+                    ++escrituras;
+                    texto.push_back(traits_type::to_char_type(c));
+                }
+                return traits_type::not_eof(c);
+            }
+        };
+        // una sola escritura, una sola línea, terminada en \n y con lo esperado dentro
+        auto una_linea = [](const Cuenta& c, const char* dentro) {
+            return c.escrituras == 1 && !c.texto.empty() && c.texto.back() == '\n' &&
+                   c.texto.find('\n') == c.texto.size() - 1 && c.texto.find(dentro) != std::string::npos;
+        };
+        auto captura = [](std::ostream& os, Cuenta& c, auto&& f) {
+            std::streambuf* antes = os.rdbuf(&c);
+            f();
+            os.rdbuf(antes);
+        };
+        const std::string dir = "/tmp/argus_d352_linea_test";
+        std::filesystem::remove_all(dir);
+        std::filesystem::create_directories(dir);
+        const uint64_t ahora = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                         std::chrono::system_clock::now().time_since_epoch())
+                                                         .count());
+        auto escribe = [](const std::string& ruta, const std::string& txt) {
+            std::ofstream o(ruta, std::ios::trunc);
+            o << txt;
+        };
+        const std::string cab = "argus-ddos-victim-estado v1\n", col = "dst_ip,proto,ewma,seen,bajo_presion\n";
+        const std::string filas2 = "3232261121,17,10.5,5,1\n3232261132,6,30.25,100,0\n";  // .1 UDP bajo presion, .12 TCP
+        auto meta = [&](const char* iv) {
+            return "volcado_wall_ns=" + std::to_string(ahora - 2000000000ULL) + " interval_ms=" + iv + " filas=2\n";
+        };
+        dd::VictimEwmaParams p;
+        // 16a restauradas (cout)
+        p.estado_ruta = dir + "/bien.csv";
+        escribe(p.estado_ruta, cab + meta("1000") + col + filas2);
+        ::sniffer::DdosVictimBoard a;
+        a.set_ewma_params(p);
+        Cuenta c1;
+        captura(std::cout, c1, [&] { a.restaurar_al_arrancar(); });
+        CHECK(una_linea(c1, "[DDOS-ESTADO] restauradas 2 victimas (1 bajo presion) de "));
+        // 16b sin estado previo (cout)
+        p.estado_ruta = dir + "/no_existe.csv";
+        ::sniffer::DdosVictimBoard b16;
+        b16.set_ewma_params(p);
+        Cuenta c2;
+        captura(std::cout, c2, [&] { b16.restaurar_al_arrancar(); });
+        CHECK(una_linea(c2, "[DDOS-ESTADO] sin estado previo en "));
+        // 16c estado previo descartado (cerr): otro interval_ms
+        p.estado_ruta = dir + "/otro_intervalo.csv";
+        escribe(p.estado_ruta, cab + meta("500") + col + filas2);
+        ::sniffer::DdosVictimBoard d;
+        d.set_ewma_params(p);
+        Cuenta c3;
+        captura(std::cerr, c3, [&] { d.restaurar_al_arrancar(); });
+        CHECK(una_linea(c3, "[DDOS-ESTADO] AVISO estado previo descartado ("));
+        // 16d volcado de parada (cout), tras una foto
+        p.estado_ruta = dir + "/parada.csv";
+        ::sniffer::DdosVictimBoard v;
+        v.set_ewma_params(p);
+        v.activar_persistencia();
+        DdosWindow w = make_window(1'000'000'000ULL, 2'000'000'000ULL);
+        w.victims.push_back({0xC0A86401u, 17u, 100, 48'200});
+        v.publish_window(1, w);
+        Cuenta c4;
+        captura(std::cout, c4, [&] { v.volcar_parada(); });
+        CHECK(una_linea(c4, "[DDOS-ESTADO] volcado de parada: 1 victimas ("));
+        // 16e volcado de parada fallido (cerr): ruta no escribible
+        p.estado_ruta = "/proc/argus_d352_no/estado.csv";
+        v.set_ewma_params(p);
+        Cuenta c5;
+        captura(std::cerr, c5, [&] { v.volcar_parada(); });
+        CHECK(una_linea(c5, "[DDOS-ESTADO] AVISO volcado de parada fallido: "));
+        std::filesystem::remove_all(dir);
+        std::printf("LINEA-ENTERA: 16a-16e (escrituras %d %d %d %d %d)\n", c1.escrituras, c2.escrituras,
+                    c3.escrituras, c4.escrituras, c5.escrituras);
     }
     constexpr uint32_t GW = 0xC0A86401u;   // 192.168.100.1 (victima del flood cic2)
     constexpr uint32_t DNS = 0x08080808u;  // 8.8.8.8
