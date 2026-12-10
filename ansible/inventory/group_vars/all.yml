@@ -21,6 +21,15 @@ argus_debian_snapshot: "20261115T000000Z"
 # Ausente o mal: 60, avisando.
 argus_lab_llamada_vm_limite_s: 60
 
+# [AUDIT-EMECAS-D352] DEBT-AUDIT-EN-EMECAS-001: tiempo límite, en segundos, de cada llamada LARGA del anfitrión al
+# defender en make audit y en sus instalaciones (contrib/audit/audit.mk: copias del repo, cppcheck, semgrep,
+# clang-tidy, make audit-semgrep y make audit-clang-tidy-instalar). Las cortas (ver si una herramienta está, borrar una
+# copia) usan argus_lab_llamada_vm_limite_s. Medido DAY352 (lab del EMECAS de c29c4d9dd, desde el Mac): audit-semgrep
+# desde cero 42,7 s, audit-clang-tidy-instalar 11,8 s, audit-static 48,0 s, audit-taint 43,8 s; la más larga,
+# audit-clang-tidy, 686 s (DAY351). Valor elegido: 1800 (2,62 veces 686). Entero [60, 7200]. Ausente o mal: 1800,
+# avisando. Lo valida scripts/emecas/lab_comun.rb.
+argus_audit_llamada_limite_s: 1800
+
 # [CACHE-DESCARGAS-D341] DEBT-LAB-TERCEROS-CACHE-CORRIDA-001 (decisión de Alonso DAY336 y DAY341): caché de descargas
 # de software de terceros. Una sola VM descarga, el defender, una vez por corrida (el EMECAS vacía dist/vendor/ al
 # empezar: make cache-descargas-vaciar). La autoridad es el sha256 del repo (provisioning/<producto>/SHA256), comprobado
