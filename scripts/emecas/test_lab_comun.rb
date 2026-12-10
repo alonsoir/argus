@@ -105,7 +105,7 @@ caso("descripción numérica -> la del código con aviso", BASE + "argus_lab_cac
   d == ArgusLabComun::DESCRIPCION_DEFECTO && a.size == 1
 end
 
-# [AUDIT-EMECAS-D352] argus_audit_llamada_limite_s. El defecto es 1800: los casos mal formados usan otros valores, para
+# [AUDIT-EMECAS-D352] argus_audit_llamada_limite_s. El defecto es 3600: los casos mal formados usan otros valores, para
 # que caer en el defecto se vea.
 AUD = "argus_debian_snapshot: \"20261115T000000Z\"\nargus_lab_llamada_vm_limite_s: 30\n" \
       "argus_lab_cache_descargas: false\nargus_lab_cache_descargas_descripcion: \"una línea\"\n"
@@ -118,21 +118,21 @@ end
 caso("límite de audit en los bordes: 7200", AUD + "argus_audit_llamada_limite_s: 7200\n") do |_f, _l, _e, a, _ap, _c, _d, al|
   al == 7200 && a.empty?
 end
-caso("límite de audit ausente -> 1800 con aviso", AUD) do |_f, _l, e, a, ap, _c, _d, al|
-  al == 1800 && e.empty? && a.size == 1 && a[0].include?("argus_audit_llamada_limite_s: falta") &&
-    ap.any? { |x| x.start_with?("argus_audit_llamada_limite_s=1800 (defecto del código") }
+caso("límite de audit ausente -> 3600 con aviso", AUD) do |_f, _l, e, a, ap, _c, _d, al|
+  al == 3600 && e.empty? && a.size == 1 && a[0].include?("argus_audit_llamada_limite_s: falta") &&
+    ap.any? { |x| x.start_with?("argus_audit_llamada_limite_s=3600 (defecto del código") }
 end
-caso("límite de audit 59 -> 1800 con aviso", AUD + "argus_audit_llamada_limite_s: 59\n") do |_f, _l, _e, a, _ap, _c, _d, al|
-  al == 1800 && a.size == 1 && a[0].include?("mal")
+caso("límite de audit 59 -> 3600 con aviso", AUD + "argus_audit_llamada_limite_s: 59\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 3600 && a.size == 1 && a[0].include?("mal")
 end
-caso("límite de audit 7201 -> 1800 con aviso", AUD + "argus_audit_llamada_limite_s: 7201\n") do |_f, _l, _e, a, _ap, _c, _d, al|
-  al == 1800 && a.size == 1 && a[0].include?("mal")
+caso("límite de audit 7201 -> 3600 con aviso", AUD + "argus_audit_llamada_limite_s: 7201\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 3600 && a.size == 1 && a[0].include?("mal")
 end
-caso("límite de audit entre comillas -> 1800 con aviso", AUD + "argus_audit_llamada_limite_s: \"900\"\n") do |_f, _l, _e, a, _ap, _c, _d, al|
-  al == 1800 && a.size == 1 && a[0].include?("mal")
+caso("límite de audit entre comillas -> 3600 con aviso", AUD + "argus_audit_llamada_limite_s: \"900\"\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 3600 && a.size == 1 && a[0].include?("mal")
 end
-caso("límite de audit decimal -> 1800 con aviso", AUD + "argus_audit_llamada_limite_s: 900.5\n") do |_f, _l, _e, a, _ap, _c, _d, al|
-  al == 1800 && a.size == 1 && a[0].include?("mal")
+caso("límite de audit decimal -> 3600 con aviso", AUD + "argus_audit_llamada_limite_s: 900.5\n") do |_f, _l, _e, a, _ap, _c, _d, al|
+  al == 3600 && a.size == 1 && a[0].include?("mal")
 end
 
 # El all.yml del repo: sin avisos ni errores, y su descripción es la del código.

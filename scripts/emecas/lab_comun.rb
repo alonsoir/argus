@@ -6,7 +6,7 @@
 #                                  Sin defecto: falta o mal -> error (de fabricante); quien lo use para.
 #   argus_lab_llamada_vm_limite_s  entero [10, 600]. Falta o mal -> 60, con aviso.
 #   argus_audit_llamada_limite_s   [AUDIT-EMECAS-D352] entero [60, 7200]: límite de las llamadas largas de make audit
-#                                  (contrib/audit/audit.mk). Falta o mal -> 1800, con aviso.
+#                                  (contrib/audit/audit.mk). Falta o mal -> 3600, con aviso.
 #   argus_lab_cache_descargas      [CACHE-DESCARGAS-D341] true o false (booleano de YAML, sin comillas). Falta o mal ->
 #                                  true (una sola descarga, en el defender), con aviso.
 #   argus_lab_cache_descargas_descripcion  texto de una línea, de 1 a 500 caracteres: qué hace el interruptor encendido
@@ -31,7 +31,7 @@ module ArgusLabComun
   LIMITE_MAX = 600
   CACHE_DEFECTO = true  # el mismo valor que trae all.yml (decisión de Alonso DAY341)
   DESCRIPCION_MAX = 500
-  AUDIT_LIMITE_DEFECTO = 1800  # [AUDIT-EMECAS-D352] el mismo valor que trae all.yml (DAY308)
+  AUDIT_LIMITE_DEFECTO = 3600  # [AUDIT-EMECAS-D352] el mismo valor que trae all.yml (DAY308)
   AUDIT_LIMITE_MIN = 60
   AUDIT_LIMITE_MAX = 7200
   # La misma que trae all.yml (DAY308: los defectos del código son los valores del fichero).
