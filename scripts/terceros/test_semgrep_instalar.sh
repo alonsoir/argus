@@ -57,7 +57,7 @@ printf '      pip3 install semgrep-rules-manager\n' > "$tmp/vf_otro"
 
 lock_tiene() { sg_normaliza "$lock" | grep -q -x -E "$1"; }
 lock_paquetes() { [ "$(sg_normaliza "$lock" | wc -l | tr -d ' ')" = "$1" ]; }
-audit_semgrep_llama() { grep -q -E '^[[:space:]]+@vagrant ssh defender -c "sudo SG_VENV=\$\(SEMGREP_VENV\) bash /vagrant/scripts/terceros/semgrep_instalar\.sh"$' "$amk"; }
+audit_semgrep_llama() { grep -q -E '^[[:space:]]+@\$\(EN_DEFENDER\) "sudo SG_VENV=\$\(SEMGREP_VENV\) bash /vagrant/scripts/terceros/semgrep_instalar\.sh"$' "$amk"; }
 venv_un_sitio() {  # el venv de audit.mk es el defecto del instalador, y audit.mk ya no llama a un semgrep del PATH
   local m; m=$(sed -n 's/^SEMGREP_VENV[[:space:]]*:=[[:space:]]*//p' "$amk")
   [ -n "$m" ] && [ "$m" = "$(SG_VENV= ; unset SG_VENV; . "$aqui/semgrep_instalar.sh"; printf '%s' "$SG_VENV")" ] &&

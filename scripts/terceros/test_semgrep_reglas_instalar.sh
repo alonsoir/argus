@@ -57,7 +57,7 @@ sin_restos() { ! ls -d "$DEST".nuevo.* >/dev/null 2>&1; }
 
 # el COMMIT del repositorio y su cableado
 commit_real_valido() { [ "$(gf_commit_de_fichero "$raiz/provisioning/semgrep-reglas/COMMIT")" = a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2 ]; }
-audit_semgrep_trae_reglas() { grep -q -E '^[[:space:]]+@vagrant ssh defender -c "sudo bash /vagrant/scripts/terceros/semgrep_reglas_instalar\.sh"$' "$amk"; }
+audit_semgrep_trae_reglas() { grep -q -E '^[[:space:]]+@\$\(EN_DEFENDER\) "sudo bash /vagrant/scripts/terceros/semgrep_reglas_instalar\.sh"$' "$amk"; }
 # [AUDIT-TAINT-D346] audit-taint: las reglas fijadas, sin métricas, sobre una copia de todo el repo; ni p/c ni AUDIT_DIRS
 taint_usa_reglas() { grep -q -F -- '--config $(SEMGREP_REGLAS)/c .' "$amk"; }
 taint_sin_metricas() { grep -q -E '^SEMGREP_SCAN := .*--metrics off' "$amk"; }
