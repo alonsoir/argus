@@ -1,0 +1,12 @@
+# provisioning/suricata-reglas/URL — [SURICATA-REGLAS-D353] lente E de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001:
+# de dónde salen las reglas de Suricata. Decisión de Alonso (DAY346 y DAY353): por defecto, las ET Open más recientes
+# que publica el fabricante (Proofpoint), sin imponer un conjunto propio; el admin elige qué activa con
+# /etc/suricata/{enable,disable,modify}.conf de suricata-update. %VERSION% es la versión exacta de `suricata -V`.
+# Es la misma plantilla que usa suricata-update 1.2.7 para et/open (DEFAULT_ETOPEN_URL de suricata/update/sources.py):
+# con otra URL, `suricata-update --offline` no encuentra el fichero en su caché y la provisión FALLA (a propósito).
+# Medido DAY353 en el directorio de 7.0.10: Proofpoint publica el tarball y un .md5, sin firma (ni .sig ni .asc). El md5
+# viaja por el mismo HTTPS: detecta una descarga truncada o corrupta, no una manipulación; de quién viene lo dice solo
+# el TLS de rules.emergingthreats.net. ET publica a diario: dos provisiones no cargan las mismas reglas (medido DAY353:
+# md5 343ebac0… el 10-dic, a68294f7… el 11-dic); el sha256 de cada conjunto aceptado queda en el log.
+# Una sola línea sin comentar: https://rules.emergingthreats.net/…, con un único %VERSION%, acabada en .tar.gz.
+https://rules.emergingthreats.net/open/suricata-%VERSION%/emerging.rules.tar.gz

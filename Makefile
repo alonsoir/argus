@@ -1344,6 +1344,7 @@ emecas:
 	@$(EMECAS_PASO) test-pyarrow-instalar -- $(MAKE) test-pyarrow-instalar
 	@$(EMECAS_PASO) test-semgrep-instalar -- $(MAKE) test-semgrep-instalar
 	@$(EMECAS_PASO) test-semgrep-reglas-instalar -- $(MAKE) test-semgrep-reglas-instalar
+	@$(EMECAS_PASO) test-suricata-reglas-instalar -- $(MAKE) test-suricata-reglas-instalar
 	@$(EMECAS_PASO) test-clang-tidy-instalar -- $(MAKE) test-clang-tidy-instalar
 	@$(EMECAS_PASO) test-clang-tidy-auditar -- $(MAKE) test-clang-tidy-auditar
 	@$(EMECAS_PASO) test-audit-static -- $(MAKE) test-audit-static
@@ -1566,6 +1567,15 @@ test-semgrep-instalar:
 .PHONY: test-semgrep-reglas-instalar
 test-semgrep-reglas-instalar:
 	@bash scripts/terceros/test_semgrep_reglas_instalar.sh
+
+# [SURICATA-REGLAS-D353] test-suricata-reglas-instalar (Mac, sin VMs ni red): las funciones de
+# scripts/terceros/suricata_reglas_instalar.sh (provisioning/suricata-reglas/URL, versión de suricata -V, nombre en la
+# caché de suricata-update medido DAY353, md5 publicado, descarga comprobada con un wget de juguete: md5 distinto, ET
+# publicando entre tarball y .md5, sin .md5, tarball vacío, http://) y su cableado en el Vagrantfile; también contra
+# funciones que lo aceptan todo.
+.PHONY: test-suricata-reglas-instalar
+test-suricata-reglas-instalar:
+	@bash scripts/terceros/test_suricata_reglas_instalar.sh
 
 # [CLANG-TIDY-D350] test-clang-tidy-instalar (Mac, sin VMs ni red): las funciones de clang_tidy_instalar.sh,
 # provisioning/clang-tidy/PAQUETES (las versiones medidas DAY350), su cableado en audit.mk (make
