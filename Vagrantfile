@@ -1241,14 +1241,13 @@ BASHRC_EOF
 
       suricata --build-info | grep -i "version" || true
 
-      # [SURICATA-ARRANQUE-D323] reglas ET Open: hasta 3 intentos; sin reglas la provisión FALLA. Antes era `|| true` y
-      # un fallo de descarga habría pasado en silencio, con Suricata vivo y ciego (0 firmas, medido DAY323).
+      # [SURICATA-REGLAS-D353] lente E de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001: las ET Open más recientes del
+      # fabricante (decisión de Alonso DAY353), con su md5 publicado comprobado, aplicadas con --offline y probadas con
+      # suricata -T antes de copiarlas; cada conjunto, en /var/log/suricata/argus-reglas.log. Antes se bajaban sin
+      # comprobar nada (medido DAY353). Sin reglas comprobadas la provisión FALLA: Suricata vivo y ciego, con 0 firmas,
+      # es lo que vio DAY323 ([SURICATA-ARRANQUE-D323]).
+      bash /vagrant/scripts/terceros/suricata_reglas_instalar.sh || { echo "❌ reglas de Suricata"; exit 1; }
       REGLAS=/var/lib/suricata/rules/suricata.rules
-      for intento in 1 2 3; do
-        suricata-update --no-reload && [ -s "$REGLAS" ] && break
-        echo "⚠️  [SURICATA-ARRANQUE] suricata-update, intento $intento: sin reglas; reintento en 10 s"; sleep 10
-      done
-      [ -s "$REGLAS" ] || { echo "❌ [SURICATA-ARRANQUE] sin reglas tras 3 intentos de suricata-update"; exit 1; }
       echo "Rules: $REGLAS ($(wc -l < "$REGLAS") líneas)"
 
       sed -i 's/- interface: eth0/- interface: eth1/' /etc/suricata/suricata.yaml
