@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY353 (sigue de DAY352)
+# aRGus NDR — prompt de continuidad DAY354 (sigue de DAY353)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,17 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY353** (detalle en `docs/BACKLOG.md`, sección DAY353): main en el merge del PR de docs de DAY353; antes,
+  `aa3906869` (merge del #236). Entró, con su EMECAS+++ verde (4h49m, sobre `9c23e23d8`):
+  - **#236**: lente **E** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 **HECHA**. `suricata_reglas_instalar.sh`
+    (VM suricata): tarball de ET Open y su `.md5` del fabricante por HTTPS, md5 igual al publicado (3 intentos), a la
+    caché de `suricata-update` con su nombre (md5 de la URL), `suricata-update --offline`, `suricata -T` y solo
+    entonces a `/var/lib/suricata/rules/`; cada conjunto en `/var/log/suricata/argus-reglas.log`. Plantilla de la URL
+    en `provisioning/suricata-reglas/URL`. `test-suricata-reglas-instalar` (34 casos) en el EMECAS.
+  - Decisión de Alonso DAY353: las ET Open más recientes del fabricante, sin conjunto propio (cambian a diario). ET Open
+    no va firmado (solo `.md5`): el md5 detecta corrupción, no manipulación.
+  - Rama `fix/d353-lente-e-reglas-suricata`: mergeada (borrar en local). Archivo: `archivo/parcheadores-d353`.
+  - Lab al cerrar DAY353: el del EMECAS verde de `9c23e23d8`.
 - **DAY352** (detalle en `docs/BACKLOG.md`, sección DAY352): main en el merge del PR de docs de DAY352; antes,
   `e13b2dfc9` (merge del #233). Entraron dos PR apilados con un solo EMECAS+++ verde (5h06m, sobre `e715b6f83`;
   `git diff --stat e715b6f83 main`, vacío):
@@ -107,8 +118,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   corrida, medido en el entorno de Claude).
 - **Dependabot**: las 8 alertas del lock de semgrep siguen (DEBT-AUDIT-SEMGREP-DEPENDABOT-001; el push del 3-dic: 1
   high, 7 moderate); decisión de Alonso.
-- La deuda madre de terceros (DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001) sigue ABIERTA con las lentes **E** (reglas
-  de `suricata-update`) y **F** (caja de Vagrant sin `box_download_checksum`); la **G**, hecha DAY346 (#219).
+- La deuda madre de terceros (DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001) sigue ABIERTA con la lente **F** (caja de
+  Vagrant sin `box_download_checksum`); la **G**, hecha DAY346 (#219); la **E**, DAY353 (#236).
 - Siguen abiertas de DAY341: DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001 y DEBT-HARDENED-FALCO-DEB-SIN-HASH-001; de
   DAY339, DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 y DEBT-BRONCE-SINTETICO-EN-LAB-001.
 - Ramas: `fix/d346-auditoria-hallazgos`, borrada en local (en GitHub, comprobar). Archivo: `archivo/parcheadores-d346`
@@ -117,14 +128,14 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY352)
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY353)
 1. **Primero la auditoría y después las lentes E y F** (decisión de Alonso DAY346; cada paso en su PR):
    (a) **Auditoría: HECHA** (el reactor, #223; cppcheck sobre todo el repo, #225; clang-tidy, #230; `make audit` en el
    EMECAS, #233, DAY352). flawfinder, descartado.
-   (b) **La siguiente: lentes E y F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346): E, las reglas de
-   `suricata-update` (`Vagrantfile`, hoy las del día en cada provisión); F, `box_download_checksum` para
-   `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian). Una lente por PR, con su EMECAS. Al cerrarlas,
-   el README de la línea 87 (hoy las nombra como excepciones).
+   (b) **La siguiente: lente F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346; E hecha DAY353,
+   #236): `box_download_checksum` para `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian; medir
+   antes de dónde sale la caja y qué checksum da su metadato). Con su EMECAS. Al cerrarla, el README de la línea 87
+   (hoy la nombra como excepción) y la deuda madre.
 2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 y DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 (nuevas DAY350),
    DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
    DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 y DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 (nuevas DAY346),
@@ -173,7 +184,12 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-352)
+## Lecciones medidas (DAY334-353)
+- **Que una herramienta baje un `.md5` no quiere decir que lo compruebe** (DAY353, suricata-update: solo para su
+  caché): leer en su código para qué lo usa y mirar en el log qué hizo.
+- **Antes de fiarse de la salida 0 de un validador, hacerle fallar a propósito** (`suricata -T` con una regla rota: 1).
+- **Un recuento propio y el de la herramienta pueden contar cosas distintas** (Suricata: dos firmas por regla `<>`).
+- **Un ayudante de test que compara la salida de `$(…)` exige también su código de salida** (vacío contra `''` pasaba).
 - **Una duración medida fuera del EMECAS no vale para dentro** (DAY352: clang-tidy, 679 s con el pipeline parado y
   1320-1437 s en el EMECAS): un límite se fija con la medida del sitio donde va a correr.
 - **Una línea de log escrita con varios `<<` la parte otro hilo** (DAY352, R2 del reinicio): se compone entera y se
@@ -398,6 +414,10 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `download.falco.org` falla de vez en cuando (503/504).
 - Python del Mac: 3.15.2 de Homebrew desde el 4-dic (antes, el 3.9.6 de Apple de la lección de DAY343).
 - Direcciones de prueba de los tests con root: TEST-NET-2 (198.51.100.0/24); el antispoof, 198.51.100.20-23 (DAY347).
+- Suricata (VM suricata, DAY353): 7.0.10 de `bookworm-backports` (la única de la tabla; entra sin `-t`),
+  suricata-update 1.2.7-1+deb12u1 de `bookworm-security`. Reglas: `suricata_reglas_instalar.sh`; registro en
+  `/var/log/suricata/argus-reglas.log`. ET Open, solo con `.md5`. 53 680 activas el 11-dic (53 685 firmas internas:
+  5 reglas `<>`).
 - Binarios visibles desde el Mac: `ml-detector/build-production/ml-detector`, `sniffer/build-production/sniffer`.
 - libsodium: bookworm trae la 1.0.18 (`.so.23`); la nuestra, 1.0.19 (`.so.26`) en `/usr/local`, marca
   `/usr/local/lib/argus-libsodium.verificado`. libbpf: bookworm trae la 1.1.2; la nuestra, 1.4.6 en `/usr/lib64`, marca
@@ -425,7 +445,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
