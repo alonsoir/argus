@@ -8,7 +8,7 @@ set -u
 LC_ALL=C; export LC_ALL
 aqui=$(cd "$(dirname "$0")" && pwd)
 raiz=$aqui/../..
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d); trap 'rm -rf "$tmp" "${AO_DEB_TMP:-}"' EXIT  # [D354] y el temporal del modo directo
 mkdir -p "$tmp/bin"
 export AO_TEST_DIR="$tmp/estado"
 export AO_APT_ARCHIVOS="$tmp/archivos"  # [CACHE-DESCARGAS-D342] la caché de apt de juguete
@@ -73,7 +73,7 @@ acepta() { local n=$1; shift; casos=$((casos + 1)); if "$@" >/dev/null 2>&1; the
 rechaza() { local n=$1; shift; casos=$((casos + 1)); rechazos=$((rechazos + 1)); if "$@" >/dev/null 2>&1; then echo "❌ $n"; fallos=$((fallos + 1)); rechazos_vistos=$((rechazos_vistos + 1)); else echo "✅ $n"; fi; }
 
 limpio() { rm -rf "$AO_TEST_DIR" "$tmp/cache" "$AO_APT_ARCHIVOS"; mkdir -p "$AO_TEST_DIR" "$tmp/cache" "$AO_APT_ARCHIVOS"
-  AO_DEB=""; AO_DEB_TMP=""; }
+  [ -z "${AO_DEB_TMP:-}" ] || rm -rf "$AO_DEB_TMP"; AO_DEB=""; AO_DEB_TMP=""; }
 cuenta() { if [ -f "$AO_TEST_DIR/$1" ]; then grep -c . "$AO_TEST_DIR/$1"; else echo 0; fi; }
 preparar_ok() { echo x >> "$AO_TEST_DIR/preparar"; }
 preparar_falla() { echo x >> "$AO_TEST_DIR/preparar"; return 1; }
@@ -124,6 +124,10 @@ r_cache_vacia() { limpio; obtener cache; }
 r_cache_mala() { limpio; en_cache carga-mala; obtener cache; }
 r_descarga_mala() { limpio; AO_TEST_CARGA=carga-mala obtener descarga; }
 r_directo_malo() { limpio; AO_TEST_CARGA=carga-mala obtener directo; }
+# [D354] DEBT-TEST-APT-DEB-FIJADO-TMP-001: el temporal del modo directo existe tras obtener y limpio() lo borra,
+# esté donde esté (el mktemp -d de macOS no respeta TMPDIR).
+directo_sin_restos() { local t; limpio; obtener directo || return 1; t=$AO_DEB_TMP
+  [ -n "$t" ] && [ -d "$t" ] || return 1; limpio; [ ! -e "$t" ]; }
 r_preparar_falla() { limpio; obtener descarga 0.43.1 preparar_falla; }
 r_no_visible() { limpio; printf '%s  falco_0.44.0_amd64.deb\n' "$BUENO" >> "$FSHA"; obtener descarga 0.44.0; }
 r_origen() { limpio; obtener bajar; }
@@ -168,6 +172,7 @@ los_casos() {
   rechaza "descarga, el mantenedor da otros bytes: falla" r_descarga_mala
   acepta "descarga con otros bytes: los borra de la caché y lo dice" descarga_mala_la_borra
   rechaza "directo, otros bytes: falla" r_directo_malo
+  acepta "directo: limpio() borra su temporal (no queda nada fuera del test)" directo_sin_restos
   rechaza "descarga sin repositorio (PREPARAR falla): falla" r_preparar_falla
   rechaza "versión que no está en los índices: falla" r_no_visible
   rechaza "origen desconocido: falla" r_origen
