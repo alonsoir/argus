@@ -11930,3 +11930,93 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **Un hash propio no sustituye al del fabricante** (decisión de Alonso DAY354): fijado junto a los verificados, se lee
   como verificación oficial. Si no hay hash del mantenedor, se dice y se documenta la excepción.
 - **`vagrant destroy` no vuelve a bajar la caja**: un checksum de descarga solo actúa en un anfitrión nuevo.
+
+---
+
+## DAY354 (continuación) — la web con lock, limpieza del repo, SECURITY.md y dos menores con su EMECAS [DOCS-CI-LOCK-D354] [LIMPIEZA-REPO-D354] [SECURITY-MD-D354] [APT-TMP-D354] [IRP-AUTOISO-D354]
+
+### Hecho DAY354 (después del #238)
+- **#239**: DEBT-LAB-PROVISION-SCRIPT-MUERTO-001 **CERRADA**. Borrados seis ficheros que no llamaba nadie (`git grep` por
+  nombre, vacío fuera de `docs/` y `site/`): `scripts/vagrant-provision.sh`, `scripts/install-ml-detector-deps.sh`,
+  `scripts/install-sniffer-deps.sh` y su marca `sniffer/.deps-installed`, `setup_zeek_experiment.py` y
+  `ml-training/scripts/Vagrantfile_optimized`.
+- **#240**: DEBT-CI-DOCS-PIP-SIN-VERSION-001 **CERRADA**. `.github/workflows/docs.yml`: mkdocs-material desde
+  `provisioning/mkdocs/requirements.txt` (cierre de 9.8.2, 29 wheels con sha256 para CPython 3.12 manylinux x86_64,
+  medidos por pip download en Python 3.12 sobre Ubuntu 24.04 y por la API JSON de PyPI, 29 de 29 iguales),
+  `--require-hashes --no-deps --only-binary=:all:` y `pip check`; Python 3.12; `actions/checkout` y
+  `actions/setup-python` por commit (`11d5960a…`, v4.4.0; `a26af69b…`, v5.6.0).
+- **#241** y **#244**: DEBT-REPO-PARCHEADORES-EN-MAIN-001 avanza: fuera de la raíz y de `tools/` 54 parcheadores ya
+  aplicados (entre ellos `tools/fix_vagrantfile_day160.py` y `fix_firewall_odr.py`) y 4 scripts de un solo uso
+  (`build-hostfile.sh`, `verify_host_gold.py`, `validate_correlation_v1_scaffold.py`,
+  `tools/audit_config_boundaries.py`). Copia íntegra en `archivo/parcheadores-main-d354` (main en `91e829d`).
+- **#243**: DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 avanza: fuera `ml-detector/build_detector_test/test_unit`, un
+  ejecutable Mach-O compilado en el Mac (ya lo ignora `.gitignore:118`, `**/*_test`).
+- **#242** (desde la web, Alonso) puso la plantilla de GitHub de `SECURITY.md`; **#245** la sustituye por la política
+  real: solo `main`, reporte privado por GitHub con el arreglo dentro del aviso, acuse en 7 días, divulgación a 90,
+  alcance y exclusiones; sin correo (decisión de Alonso DAY354: el contacto, por la plataforma). Private vulnerability
+  reporting, **activado** (Settings, Advanced Security).
+- **#246**: DEBT-TEST-APT-DEB-FIJADO-TMP-001 **CERRADA**. `limpio()` y el `trap` de salida de
+  `test_apt_deb_fijado.sh` borran el `AO_DEB_TMP` del modo directo; caso nuevo `directo_sin_restos`.
+- **#247**: DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 **CERRADA**. `isolate.hpp`: `auto_isolate` por defecto
+  `false`, el valor de `config/isolate.json`; TEST-2a exigía `true` (el defecto equivocado) y ahora `false`; TEST-2e/2f
+  leen el JSON del repo (`ARGUS_ISOLATE_JSON` por `target_compile_definitions`) y exigen que el defecto sea su valor.
+- Los dos últimos, apilados (B incorpora A con `git merge`), con un solo EMECAS+++ **VERDE en 4h40m** sobre
+  `681e9fbc1`.
+
+### Medido DAY354
+- **Qué está vivo en la raíz y en `tools/`** (main `91e829d`): 126 candidatos (`.py`/`.sh`/`.rb` de la raíz y el primer
+  nivel de `tools/`); cierre transitivo de quién nombra a quién en los ficheros trackeados (sin `docs/`, `site/` ni
+  `*.md`): 23 vivos y 103 muertos; de los muertos, 54 parcheadores por su nombre. Ningún glob los llama. Con los 54
+  borrados, ningún fichero restante los nombra (0); con los 4, tampoco.
+- **Los 45 muertos que se quedan**: 44 son la procedencia de la cabeza DDoS v2 y de las cifras de
+  `docs/ml-heads/paper_apoyo_ddos_v2.md` (DAY270-294: `day287_*` a `day292_*`, `join_flood_escalation*.py`,
+  `profile_flood_pcap.py`, `ddos_signature_l1.py`, `snap_ddos.sh`, `snap_delta.py`, `check_mldetector_backlog.sh`);
+  `day292_consolidar.py` genera el consolidado `f3d6b261…` que declara `ddos_v2_forest_inline.hpp`. Y
+  `tools/scaffold_adapter.py`, que citan los README de los adapters. Los scripts solos no reproducen: leen
+  `logs/lab/day28x-29x/`, fuera del repo.
+- **Entre los 23 «vivos» hay falsos**: los nombra un `scripts/<tema>/dNNN_*` probablemente muerto (`d303_cierre.py`,
+  `d307_backlog.py`…), y `tools/provision.sh` sale vivo porque «provision» aparece en `provisioning/mkdocs`.
+- **La web**: la ejecución 48953141476 del workflow (merge del #240): 29 `Collecting`, los 29 instalados idénticos al
+  lock (`diff` vacío), `pip check` sin rotos, `success`. Al pasar el workflow por el parser de YAML: `- run: pip install
+  … --only-binary=:all: -r …` sin comillas es un mapeo (`: ` dentro del escalar); va entre comillas.
+- **`test-apt-deb-fijado`**: en el entorno de Claude, 2 temporales por corrida en `$TMPDIR` (69/69 casos). La primera
+  versión del arreglo ponía `TMPDIR` dentro del temporal del test y falló en el Mac: **el `mktemp -d` de macOS no
+  respeta `TMPDIR`** (con `TMPDIR=/tmp/x354` creó `/var/folders/…/T/tmp.…`). La segunda no depende de dónde nace el
+  temporal: 70/70; en el Mac, `getconf DARWIN_USER_TEMP_DIR` con 1 `tmp.*` antes y 1 después; rota a propósito (sin el
+  `rm` de `limpio()` ni el del `trap`): falla el caso nuevo y quedan 3 temporales.
+- **`test_isolate_config`** (en el entorno de Claude, g++ con `-Wall -Wextra -Wpedantic`, spdlog y nlohmann): 32/32
+  antes; 34/34 con el arreglo y 0 avisos; con el defecto en `true` a propósito, fallan TEST-2a y TEST-2f (2 de 34).
+- **Otros defectos de `isolate.hpp` que no son los de `isolate.json`** (sin tocar): `isolate_interface` `eth0` frente a
+  `eth1`; `whitelist_ips`, `whitelist_ports` y `auto_isolate_event_types`, vacías en el código y con valores en el JSON.
+
+### Deudas
+- **DEBT-LAB-PROVISION-SCRIPT-MUERTO-001 — CERRADA** (#239).
+- **DEBT-CI-DOCS-PIP-SIN-VERSION-001 — CERRADA** (#240).
+- **DEBT-TEST-APT-DEB-FIJADO-TMP-001 — CERRADA** (#246).
+- **DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 — CERRADA** (#247).
+- **DEBT-REPO-PARCHEADORES-EN-MAIN-001**: avanza (raíz y `tools/`, #241 y #244). Quedan los ~185 `dNNN_*` de `scripts/`
+  (calcular el cierre de las vivas incluyéndolos como candidatos) y los 44 de la evidencia DDoS v2, que no se borran.
+- **DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001**: avanza (#243). Queda `plugin-loader/build-enterprise/`:
+  `make test-dual-compilation` (`Makefile:1901`, fuera del EMECAS) hace `cd` a ese directorio y usa el Vault de
+  desarrollo del defender (`127.0.0.1:8200`, `argus-dev-token`); medir antes si ese target sigue funcionando.
+- **DEBT-PAPER-EVIDENCIA-DDOS-V2-001 — ABIERTA (nueva DAY354, menor)**. Decisión de Alonso DAY354: los 44 scripts de
+  la raíz que sostienen la cabeza DDoS v2 y las cifras de `docs/ml-heads/paper_apoyo_ddos_v2.md` se llevan a un sitio
+  propio, con sus targets en el Makefile y, como en `paper-artifacts/`, decidiendo qué datos pequeños se suben (hoy
+  leen `logs/lab/day28x-29x/`, fuera del repo). Las rutas entre ellos (`day292_post.sh` → `day292_medir.py`…), medidas
+  antes de mover.
+- Pendiente de decisión de Alonso: los otros defectos de `isolate.hpp` distintos de `isolate.json` (ver Medido; una
+  lista blanca vacía por defecto puede ser lo prudente o dejar sin SSH). `ml-detector/compile_test.sh` tampoco lo llama
+  nadie.
+
+### Lecciones DAY354
+- **El `mktemp -d` de macOS no respeta `TMPDIR`** (crea en `/var/folders/…/T/`): un test que corre en el Mac no puede
+  apoyarse en `TMPDIR` para encerrar los temporales; se comprueba que el temporal existe y que se borra, esté donde
+  esté. Y en el Mac los temporales se cuentan en `getconf DARWIN_USER_TEMP_DIR`, no en `/tmp`.
+- **En YAML, `: ` dentro de un escalar sin comillas lo parte**: un `run:` con `--only-binary=:all: -r` se pasa por el
+  parser antes de entregarlo.
+- **Antes de borrar un script muerto, mirar si es la procedencia de un dato publicado o por publicar**: «nadie lo
+  llama» no basta (DAY354: 44 de 49 sostenían cifras de la cabeza DDoS v2).
+- **«Nadie lo nombra» por subcadena da falsos vivos** (`provision` en `provisioning/`): sirve para no borrar de más, no
+  para decidir que algo está vivo.
+- **Un merge desde la web entre dos `git pull` (#242) trae cambios que no son de la sesión**: se leen en el stat del
+  fast-forward antes de seguir.
