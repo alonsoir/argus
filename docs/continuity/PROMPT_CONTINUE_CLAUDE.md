@@ -28,7 +28,13 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     `fix/d354-docs-ci-lock`, `fix/d354-parcheadores-raiz-tools`, `fix/d354-artefacto-test-unit`,
     `fix/d354-scripts-sueltos`, `docs/d354-security-md`, `fix/d354-test-apt-tmp`, `fix/d354-irp-autoiso-defecto`.
     Archivo: `archivo/parcheadores-d354`.
-  - Lab al cerrar DAY354: el del EMECAS verde de `681e9fbc1`.
+  - Medido por la tarde (lab del EMECAS de `681e9fbc1`), para el arreglo de DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001:
+    `make test-dual-compilation` sale verde, pero su verde no prueba que compile (cada paso acaba en `make … | tail
+    -2`: el código de salida es el de `tail`); compila dentro de `plugin-loader/build-enterprise/` y ensucia el árbol
+    (modificó el trackeado `libplugin_loader.so.1.0.0`, los otros 3 trackeados salieron idénticos, y dejó un
+    `compile_commands.json` que nadie ignora); y los pasos 3 y 4 dejan `common/build` del pipeline con
+    `ARGUS_VAULT_ENABLED=ON`. Árbol restaurado a mano (`git restore` y `rm`).
+  - Lab al cerrar DAY354: el del EMECAS verde de `681e9fbc1`, parado con `make halt` (8 VMs en poweroff, 146 s).
 - **DAY353** (detalle en `docs/BACKLOG.md`, sección DAY353): main en el merge del PR de docs de DAY353; antes,
   `aa3906869` (merge del #236). Entró, con su EMECAS+++ verde (4h49m, sobre `9c23e23d8`):
   - **#236**: lente **E** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 **HECHA**. `suricata_reglas_instalar.sh`
@@ -150,7 +156,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    (`isolate_interface` y tres listas). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
 2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 y DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 (nuevas DAY350; de la
-   segunda queda `plugin-loader/build-enterprise/`, medir antes `make test-dual-compilation`),
+   segunda queda `plugin-loader/build-enterprise/`: PR corto sin EMECAS, con lo medido DAY354 por la tarde: fuera del
+   índice sus 4 ficheros y el directorio ignorado, `mkdir -p` en el target y que cada paso falle si falla `make`),
    DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
    DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 (nueva DAY346), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
@@ -395,7 +402,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 
 ## Datos útiles
 - Nodos: control-1 `192.168.100.20`, control-2 `.21`, control-3 `.22`; 1024 MB, 2 vCPU. etcd 3.6.16 (cliente 2381,
-  peers 2382, mTLS, RBAC por CN). Vault 2.2.1 (solo en control-1). Clave transit: huella `a1b73e22cf85899a`.
+  peers 2382, mTLS, RBAC por CN). Vault 2.2.1 en control-1. Además, el defender corre un Vault de desarrollo (medido
+  DAY354: `vault server -dev`, 2.2.1, `inmem`, `argus-dev-token`, `127.0.0.1:8200`) del que leen `make
+  test-dual-compilation` y `test-e2e-vault`. Clave transit: huella `a1b73e22cf85899a`.
 - VMs en VirtualBox: `ml-defender-gateway-lab`, `ml-defender-client`, `argus-suricata`, `argus-zeek`, `argus-wazuh`,
   `argus-control-1/2/3`; en Vagrant: `defender`, `client`, `suricata`, `zeek`, `wazuh`, `control-1/2/3`. VirtualBox
   7.2.10; Guest Additions de la caja 6.0.0. Caja `debian/bookworm64` 12.20240905.1 en todas. apt 2.6.2.
