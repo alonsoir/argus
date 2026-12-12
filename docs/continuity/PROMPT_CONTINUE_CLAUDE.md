@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY354 (sigue de DAY353)
+# aRGus NDR — prompt de continuidad DAY355 (sigue de DAY354)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,23 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY354** (detalle en `docs/BACKLOG.md`, secciones DAY354 y DAY354 continuación): ocho PR sin EMECAS y dos
+  apilados con uno.
+  - **#238**: lente **F** medida: Debian no publica hash de la caja (`checksum_type: none`; la aloja HashiCorp; dejó
+    las cajas en 2025). Decisión de Alonso DAY354: no se fija un hash propio (se leería como del fabricante); la caja
+    queda como excepción documentada (README línea 87) y nueva DEBT-LAB-CAJA-PROPIA-DEBIAN-001 (épica, con trixie).
+  - **#239** DEBT-LAB-PROVISION-SCRIPT-MUERTO-001 y **#240** DEBT-CI-DOCS-PIP-SIN-VERSION-001, **CERRADAS** (la web,
+    con `provisioning/mkdocs/requirements.txt`, 29 wheels con hash, y las acciones por commit).
+  - **#241**, **#244** (DEBT-REPO-PARCHEADORES-EN-MAIN-001) y **#243** (DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001),
+    avanzan: 58 ficheros fuera de la raíz y `tools/` y el `test_unit` Mach-O. Copia en `archivo/parcheadores-main-d354`.
+  - **#245**: `SECURITY.md` real (sobre la plantilla del #242); private vulnerability reporting activado; sin correo.
+  - **#246** DEBT-TEST-APT-DEB-FIJADO-TMP-001 y **#247** DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001,
+    **CERRADAS**, con un EMECAS+++ verde (4h40m, sobre `681e9fbc1`).
+  - Ramas mergeadas (borrar en local): `docs/d354-lente-f-excepcion`, `fix/d354-scripts-muertos`,
+    `fix/d354-docs-ci-lock`, `fix/d354-parcheadores-raiz-tools`, `fix/d354-artefacto-test-unit`,
+    `fix/d354-scripts-sueltos`, `docs/d354-security-md`, `fix/d354-test-apt-tmp`, `fix/d354-irp-autoiso-defecto`.
+    Archivo: `archivo/parcheadores-d354`.
+  - Lab al cerrar DAY354: el del EMECAS verde de `681e9fbc1`.
 - **DAY353** (detalle en `docs/BACKLOG.md`, sección DAY353): main en el merge del PR de docs de DAY353; antes,
   `aa3906869` (merge del #236). Entró, con su EMECAS+++ verde (4h49m, sobre `9c23e23d8`):
   - **#236**: lente **E** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 **HECHA**. `suricata_reglas_instalar.sh`
@@ -114,12 +131,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - **DAY343**: #211 (Vault, una descarga por corrida). Nuevas abiertas: DEBT-LAB-ZEEK-REPO-HTTP-001 (Zeek por `http://`
   desde un espejo de OBS; la firma, comprobada) y DEBT-CRYPTO-POSTCUANTICA-001 (baja).
   DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 se amplió al bloque A2-A7.
-- Nueva DAY345, abierta (menor): DEBT-TEST-APT-DEB-FIJADO-TMP-001 (`test-apt-deb-fijado` deja 2 `tmp.*` en `/tmp` por
-  corrida, medido en el entorno de Claude).
 - **Dependabot**: las 8 alertas del lock de semgrep siguen (DEBT-AUDIT-SEMGREP-DEPENDABOT-001; el push del 3-dic: 1
   high, 7 moderate); decisión de Alonso.
-- La deuda madre de terceros (DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001) sigue ABIERTA con la lente **F** (caja de
-  Vagrant sin `box_download_checksum`); la **G**, hecha DAY346 (#219); la **E**, DAY353 (#236).
+- La deuda madre de terceros (DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001) sigue ABIERTA solo por la caja de Vagrant
+  (lente **F** medida DAY354: sin hash del fabricante, excepción documentada), hasta DEBT-LAB-CAJA-PROPIA-DEBIAN-001;
+  la **G**, hecha DAY346 (#219); la **E**, DAY353 (#236).
 - Siguen abiertas de DAY341: DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001 y DEBT-HARDENED-FALCO-DEB-SIN-HASH-001; de
   DAY339, DEBT-BRONCE-ANTERIOR-D229-IPS-INVERTIDAS-001 y DEBT-BRONCE-SINTETICO-EN-LAB-001.
 - Ramas: `fix/d346-auditoria-hallazgos`, borrada en local (en GitHub, comprobar). Archivo: `archivo/parcheadores-d346`
@@ -128,27 +144,23 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY353)
-1. **Primero la auditoría y después las lentes E y F** (decisión de Alonso DAY346; cada paso en su PR):
-   (a) **Auditoría: HECHA** (el reactor, #223; cppcheck sobre todo el repo, #225; clang-tidy, #230; `make audit` en el
-   EMECAS, #233, DAY352). flawfinder, descartado.
-   (b) **La siguiente: lente F** de DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001 (G hecha DAY346; E hecha DAY353,
-   #236): `box_download_checksum` para `debian/bookworm64` 12.20240905.1 (el hash, del que publique Debian; medir
-   antes de dónde sale la caja y qué checksum da su metadato). Con su EMECAS. Al cerrarla, el README de la línea 87
-   (hoy la nombra como excepción) y la deuda madre.
-2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 y DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 (nuevas DAY350),
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY354)
+1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
+   Pendiente de decisión de Alonso (DAY354): los otros defectos de `isolate.hpp` distintos de `isolate.json`
+   (`isolate_interface` y tres listas). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
+   de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
+2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 y DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 (nuevas DAY350; de la
+   segunda queda `plugin-loader/build-enterprise/`, medir antes `make test-dual-compilation`),
    DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
-   DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 y DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 (nuevas DAY346),
-   DEBT-TEST-APT-DEB-FIJADO-TMP-001 (DAY345), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
+   DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 (nueva DAY346), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
-   DEBT-LAB-APT-DEBIAN-UPDATE-SIN-COMPROBAR-001, DEBT-LAB-PROVISION-SCRIPT-MUERTO-001,
+   DEBT-LAB-APT-DEBIAN-UPDATE-SIN-COMPROBAR-001,
    DEBT-TERCEROS-DESCARGA-COMUN-001 (hoy `lib_cache_fichero.sh` es solo de etcd),
    DEBT-LAB-CURL-NODOS-001, DEBT-LAB-HARDENED-VAULT-CLAVE-001, DEBT-MAKE-CHECK-LIBBPF-001,
    DEBT-SNIFFER-LIBBPF-ORDEN-LDCONFIG-001 (RUNPATH o `libbpf.a`; medir con `/proc/<pid>/maps`),
    DEBT-BRONCE-SINTETICO-EN-LAB-001 (medir qué generador escribe `synthetic-*` en el bronce real),
    DEBT-TERCEROS-PIP-COMUN-001 (`me_*`, `pya_*`, `sg_*` a una biblioteca), DEBT-AUDIT-SEMGREP-DEPENDABOT-001 (vigilar
-   cada semgrep nuevo), DEBT-CI-DOCS-PIP-SIN-VERSION-001. En DEBT-LAB-PROVISION-SCRIPT-MUERTO-001 entran también
-   `scripts/install-ml-detector-deps.sh` y `setup_zeek_experiment.py`. En DEBT-LAB-VERSIONES-TERCEROS-001, Jenkins (se
+   cada semgrep nuevo). En DEBT-LAB-VERSIONES-TERCEROS-001, Jenkins (se
    instala la última de pkg.jenkins.io; clave por huella, versión sin fijar; medido DAY340).
 3. **DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001**: medir cuántos paquetes lleva cada flujo partido en el bronce (un número fijo
    apunta al tope de DEBT-SNIFFER-FLOW-PACKET-CAP-200; un tiempo fijo, a la caducidad de DAY307).
@@ -171,7 +183,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    `docs/XGBOOST-VALIDATION.md`, `docs/xgboost/`, README).
 7. Por medir: suelo del manifiesto (b) (DEBT-PROTEGIDOS-SUELO-REVAULT-001); después, borrar en el defender
    `/var/lib/ml-defender/firewall-linaje-anterior/`.
-8. Otras: DEBT-REPO-PARCHEADORES-EN-MAIN-001 (con `tools/fix_vagrantfile_day160.py` y `fix_firewall_odr.py`),
+8. Otras: DEBT-REPO-PARCHEADORES-EN-MAIN-001 (hechas la raíz y `tools/`, DAY354; quedan los `dNNN_*` de `scripts/`),
+   DEBT-LAB-CAJA-PROPIA-DEBIAN-001 (épica, con la migración a trixie; no antes de estabilizar),
    DEBT-LIBSODIUM-SO-VERSION-CONFLICT-001 (medir antes `/proc/<pid>/maps`), DEBT-CRYPTO-NONCE-REINICIO-001 (medir
    primero), DEBT-DDOS-COLATERAL-LEGITIMO-001 (después del PR2, antes de REA; para dar por buena la v2),
    DEBT-EMECAS-PROGRESO-REFERENCIA-001, DEBT-EMECAS-ESPERA-ANFITRION-001, DEBT-E2E-VAGRANT-SSH-RESTO-001,
@@ -184,7 +197,15 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-353)
+## Lecciones medidas (DAY334-354)
+- **El `mktemp -d` de macOS no respeta `TMPDIR`** (DAY354: crea en `/var/folders/…/T/`): un test del Mac comprueba
+  que el temporal existe y se borra; los temporales del Mac se cuentan en `getconf DARWIN_USER_TEMP_DIR`.
+- **En YAML, `: ` dentro de un escalar sin comillas lo parte** (`--only-binary=:all: -r`): pasar el fichero por el
+  parser antes de entregarlo.
+- **Antes de borrar un script muerto, mirar si es la procedencia de un dato publicado o por publicar** (DAY354: 44 de
+  49 sostenían cifras de la cabeza DDoS v2). «Nadie lo nombra» por subcadena da falsos vivos, nunca falsos muertos.
+- **Una lente que pide «el hash del fabricante» empieza midiendo si el fabricante lo publica** (DAY354: la caja,
+  `checksum_type: none`); un hash propio no se presenta como del fabricante (decisión de Alonso).
 - **Que una herramienta baje un `.md5` no quiere decir que lo compruebe** (DAY353, suricata-update: solo para su
   caché): leer en su código para qué lo usa y mirar en el log qué hizo.
 - **Antes de fiarse de la salida 0 de un validador, hacerle fallar a propósito** (`suricata -T` con una regla rota: 1).
@@ -391,7 +412,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `e31ac4d4…`), Kuzu 0.11.3 (SHA256 `e99f9671…`), Temurin `21.0.7.0.0+6-0` (clave `3B04D753…F8F04B`), pyarrow 26.0.1
   (`provisioning/pyarrow/requirements.txt`, wheel cp311 con sha256), el entorno de entrenamiento ML
   (`provisioning/ml-entreno/requirements.txt`, 10 wheels cp311 con sha256) y semgrep 1.187.0
-  (`provisioning/semgrep/requirements.txt`, 67 wheels cp311 con sha256; venv `/opt/argus/semgrep`) y sus reglas de C
+  (`provisioning/semgrep/requirements.txt`, 67 wheels cp311 con sha256; venv `/opt/argus/semgrep`), mkdocs-material
+  9.8.2 para la web en GitHub Actions (`provisioning/mkdocs/requirements.txt`, 29 wheels cp312; DAY354) y sus reglas de C
   (`semgrep/semgrep-rules` en el commit de `provisioning/semgrep-reglas/COMMIT`, `a5ad1714`, en
   `/opt/argus/semgrep-reglas`; sin tags: `gf_clonar_commit`). Los de git, con
   `scripts/terceros/lib_git_fijado.sh`; los de apt, con `scripts/vigilancia/lib_apt_oficial.sh` (`repo_oficial`,
@@ -445,7 +467,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
