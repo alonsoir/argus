@@ -30,7 +30,8 @@ struct IsolateConfig {
     int         rollback_timeout_sec = 300;
     std::vector<std::string> whitelist_ips;
     std::vector<int>         whitelist_ports;
-    bool                     auto_isolate           = true;
+    // [D354] DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001: el valor de config/isolate.json (DEBT-IRP-AUTOISO-FALSE-001).
+    bool                     auto_isolate           = false;
     double                   threat_score_threshold = 0.95;
     std::vector<std::string> auto_isolate_event_types;
     std::string              isolate_interface      = "eth0";

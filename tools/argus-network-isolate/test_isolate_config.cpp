@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <unistd.h>
 #include "isolate.hpp"
+#include <nlohmann/json.hpp>
 
 namespace fs = std::filesystem;
 
@@ -72,10 +73,22 @@ int main() {
         const std::string p = d + "/defaults.json";
         write_json(p, R"({})");
         auto cfg = argus::irp::IsolateConfig::from_file(p);
-        check(cfg.auto_isolate, "TEST-2a: default auto_isolate=true");
+        check(!cfg.auto_isolate, "TEST-2a: default auto_isolate=false");
         check(cfg.threat_score_threshold == 0.95, "TEST-2b: default threat_score_threshold=0.95");
         check(cfg.isolate_interface == "eth0", "TEST-2d: default isolate_interface=eth0");
         check(cfg.auto_isolate_event_types.empty(), "TEST-2c: default auto_isolate_event_types=[]");
+    }
+
+    // ── TEST 2e-2f [D354]: el defecto del código, el valor de config/isolate.json ──
+    {
+        std::ifstream in(ARGUS_ISOLATE_JSON);
+        nlohmann::json j;
+        bool leido = false;
+        try { in >> j; leido = j.contains("auto_isolate") && j["auto_isolate"].is_boolean(); }
+        catch (const std::exception& e) { std::cerr << "   " << ARGUS_ISOLATE_JSON << ": " << e.what() << "\n"; }
+        check(leido, "TEST-2e: config/isolate.json trae auto_isolate booleano");
+        check(leido && j["auto_isolate"].get<bool>() == argus::irp::IsolateConfig{}.auto_isolate,
+              "TEST-2f: defecto del código de auto_isolate == config/isolate.json");
     }
 
     // ── TEST 3: auto_isolate=false ────────────────────────────────────────

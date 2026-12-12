@@ -52,6 +52,9 @@ add_executable(test_isolate_config
 target_include_directories(test_isolate_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include)  # [IRP-SIN-SHELL-D346]
 target_link_libraries(test_isolate_config PRIVATE spdlog::spdlog nlohmann_json::nlohmann_json Threads::Threads)
+# [D354] TEST-2e/2f leen el JSON del repo: el defecto del código tiene que ser su valor.
+target_compile_definitions(test_isolate_config PRIVATE
+    ARGUS_ISOLATE_JSON="${CMAKE_CURRENT_SOURCE_DIR}/config/isolate.json")
 enable_testing()
 add_test(NAME test_isolate_config COMMAND test_isolate_config)
 
