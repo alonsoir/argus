@@ -6,6 +6,7 @@
 #include "firewall/config_loader.hpp"
 #include "firewall/set_name_validator.hpp"
 #include "argus/ip_cidr_validator.hpp"
+#include "argus/irp_config.hpp"  // [IRP-CARGADOR-D355]
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -514,42 +515,22 @@ IPTablesConfigNew ConfigLoader::parse_iptables(const Json::Value& json) {
 }
 
 IrpConfig ConfigLoader::parse_irp(const std::string& isolate_json_path) {
+    // [IRP-CARGADOR-D355] DEBT-IRP-ISOLATE-CONFIG-UN-CARGADOR-001: el cargador común (validado; no lanza nunca).
+    // Antes (DEBT-IRP-AUTOISO-FALSE-001, DAY144): sin fichero, JSON roto o sin auto_isolate, el agente no arrancaba.
+    // Ahora (regla de Alonso DAY291, decisión DAY355): arranca sin aislamiento automático (auto_isolate=false), lo dice
+    // con [CONFIG-DEFAULT] y avisa cada protegidos.aviso_sec ([IRP-AVISO]); el resto del firewall sigue protegiendo.
+    const auto c = argus::irp::IsolateConfig::cargar(isolate_json_path);
     IrpConfig cfg;
-    std::ifstream f(isolate_json_path);
-    if (!f.is_open()) {
-        // DEBT-IRP-AUTOISO-FALSE-001: isolate.json ausente = error de despliegue.
-        // No hay fallback silencioso — única fuente de verdad (ADR-042).
-        throw std::runtime_error(
-            "[IRP] isolate.json no encontrado en: " + isolate_json_path +
-            " — despliegue incompleto. Ejecute make bootstrap o provision.sh.");
-    }
-    try {
-        Json::Value j;
-        Json::CharReaderBuilder rb;
-        std::string errs;
-        if (!Json::parseFromStream(rb, f, &j, &errs)) {
-            throw std::runtime_error(
-                "[IRP] JSON malformado en: " + isolate_json_path + " — " + errs);
-        }
-        // DEBT-IRP-AUTOISO-FALSE-001: isolate.json es la ÚNICA fuente de verdad.
-        // Campo obligatorio — sin fallback. Si falta, es error de configuración.
-        if (!j.isMember("auto_isolate")) {
-            throw std::runtime_error("[IRP] 'auto_isolate' ausente en isolate.json. "
-                "Campo obligatorio. Revise la documentación ADR-042.");
-        }
-        cfg.auto_isolate = j["auto_isolate"].asBool();
-        cfg.threat_score_threshold = j.get("threat_score_threshold", 0.95).asDouble();
-        cfg.isolate_interface      = j.get("isolate_interface",      "eth0").asString();
-        cfg.isolate_config_path    = isolate_json_path;
-        if (j.isMember("auto_isolate_event_types")) {
-            for (const auto& v : j["auto_isolate_event_types"])
-                cfg.auto_isolate_event_types.push_back(v.asString());
-        }
-    } catch (const std::runtime_error&) {
-        throw;  // DEBT-IRP-AUTOISO-FALSE-001: no tragamos errores de config — relanzar
-    } catch (const std::exception& e) {
-        throw std::runtime_error(
-            std::string("[IRP] Error parseando isolate.json: ") + e.what());
+    cfg.auto_isolate             = c.auto_isolate;
+    cfg.threat_score_threshold   = static_cast<float>(c.threat_score_threshold);
+    cfg.isolate_interface        = c.isolate_interface;
+    cfg.isolate_config_path      = isolate_json_path;
+    cfg.auto_isolate_event_types = c.auto_isolate_event_types;
+    cfg.informe                  = c.informe;
+    cfg.avisos                   = argus::irp::avisos(c);
+    for (const auto& l : cfg.informe) {
+        if (l.rfind("[CONFIG-DEFAULT]", 0) == 0) std::cerr << "[IRP] " << l << std::endl;
+        else                                     std::cout << "[IRP] " << l << std::endl;
     }
     return cfg;
 }

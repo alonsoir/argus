@@ -647,9 +647,10 @@ void BatchProcessor::set_backpressure_callback(std::function<void(size_t)> callb
 // Internal Helper Methods (Day 50: Enhanced)
 //===----------------------------------------------------------------------===//
 
-// ── should_auto_isolate — lógica de decisión pura (testeable sin fork) ──
-bool BatchProcessor::should_auto_isolate(const protobuf::Detection& detection) const {
-    if (!irp_config_.auto_isolate) return false;
+// ── decision_irp / should_auto_isolate — lógica de decisión pura (testeable sin fork) ──
+// [IRP-CARGADOR-D355] la decisión la toma argus::irp::decidir (common/include/argus/irp_config.hpp); aquí solo se
+// traduce el tipo de la detección. Un tipo que no se aísla nunca llega como "" (TIPO_NO_ACTIVO).
+argus::irp::Decision BatchProcessor::decision_irp(const protobuf::Detection& detection) const {
     std::string event_type;
     switch (detection.type()) {
         case protobuf::DetectionType::DETECTION_RANSOMWARE:
@@ -659,19 +660,34 @@ bool BatchProcessor::should_auto_isolate(const protobuf::Detection& detection) c
         case protobuf::DetectionType::DETECTION_SUSPICIOUS_TRAFFIC:
             event_type = "c2_beacon"; break;
         default:
-            return false;
+            break;
     }
     // float == float: tipos unificados, sin cast ni tolerancia necesaria
-    if (detection.confidence() < irp_config_.threat_score_threshold)
-        return false;
-    const auto& types = irp_config_.auto_isolate_event_types;
-    return std::find(types.begin(), types.end(), event_type) != types.end();
+    return argus::irp::decidir(irp_config_.auto_isolate, irp_config_.threat_score_threshold,
+                               irp_config_.auto_isolate_event_types, irp_config_.isolate_interface,
+                               event_type, detection.confidence());
+}
+
+bool BatchProcessor::should_auto_isolate(const protobuf::Detection& detection) const {
+    return decision_irp(detection) == argus::irp::Decision::AISLAR;
 }
 
 // ── check_auto_isolate — ADR-042 IRP (DAY 143) ───────────────────────────
 // fork()+execv(): el firewall NO puede morir — operación atómica
-void BatchProcessor::check_auto_isolate(const protobuf::Detection& detection) {
-    if (!should_auto_isolate(detection)) return;
+argus::irp::Decision BatchProcessor::check_auto_isolate(const protobuf::Detection& detection) {
+    const auto d = decision_irp(detection);
+    if (d == argus::irp::Decision::SIN_INTERFAZ) {
+        // [IRP-CARGADOR-D355] tocaba aislar y no hay interfaz: no se lanza nada. Se avisa la primera vez aquí y,
+        // después, el bucle de main da el total cada protegidos.aviso_sec (sin una línea por detección).
+        if (irp_sin_interfaz_.fetch_add(1) == 0) {
+            FIREWALL_LOG_WARN("[IRP-AVISO] aislamiento automatico NO lanzado: falta isolate_interface en isolate.json",
+                "src_ip", detection.src_ip(),
+                "score",  detection.confidence(),
+                "type",   static_cast<int>(detection.type()));
+        }
+        return d;
+    }
+    if (d != argus::irp::Decision::AISLAR) return d;
     FIREWALL_LOG_WARN("IRP TRIGGER: auto-isolate activado",
         "src_ip",     detection.src_ip(),
         "score",      detection.confidence(),
@@ -684,7 +700,7 @@ void BatchProcessor::check_auto_isolate(const protobuf::Detection& detection) {
     pid_t pid = fork();
     if (pid < 0) {
         FIREWALL_LOG_ERROR("IRP fork() failed", "errno", errno);
-        return;
+        return d;
     }
     if (pid == 0) {
         // Proceso hijo — execv argus-network-isolate
@@ -709,6 +725,7 @@ void BatchProcessor::check_auto_isolate(const protobuf::Detection& detection) {
     FIREWALL_LOG_INFO("IRP: argus-network-isolate lanzado",
         "pid",       static_cast<int>(pid),
         "interface", irp_config_.isolate_interface);
+    return d;
 }
 
 

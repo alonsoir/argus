@@ -9,50 +9,17 @@
 
 #include "isolate.hpp"
 #include "argus/safe_exec.hpp"   // [IRP-SIN-SHELL-D346] fork+execv sin shell, compartido con el firewall
-#include "argus/ip_cidr_validator.hpp"
 #include <fstream>
 #include <sstream>
 #include <chrono>
 #include <cstdio>
 #include <stdexcept>
 #include <filesystem>
-#include <unordered_set>
 
 namespace fs = std::filesystem;
 namespace argus::irp {
 
-// ── Validadores [IRP-SIN-SHELL-D346] ─────────────────────────────────────
-// Bucles de caracteres, sin std::regex: lineales en la longitud y sin sorpresas de backtracking.
-static bool alnum_ascii(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-}
-
-bool interfaz_valida(const std::string& s) {
-    if (s.empty() || s.size() > 15 || s == "." || s == "..") return false;
-    for (char c : s)
-        if (!(alnum_ascii(c) || c == '_' || c == '.' || c == '-')) return false;
-    return true;
-}
-
-bool tabla_nft_valida(const std::string& s) {
-    if (s.empty() || s.size() > 32) return false;
-    if (!((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z'))) return false;
-    for (char c : s)
-        if (!(alnum_ascii(c) || c == '_')) return false;
-    return true;
-}
-
-bool ruta_absoluta_valida(const std::string& s) {
-    if (s.size() < 2 || s.size() > 4096 || s[0] != '/') return false;
-    for (char c : s)
-        if (!(alnum_ascii(c) || c == '_' || c == '.' || c == '-' || c == '/')) return false;
-    if (s.find("..") != std::string::npos || s.find("//") != std::string::npos) return false;
-    return true;
-}
-
-bool ipv4_o_cidr_valida(const std::string& s) {
-    return s.find(':') == std::string::npos && argus::is_valid_ip_cidr(s);
-}
+// [IRP-CARGADOR-D355] los validadores y la lectura de isolate.json, en common/include/argus/irp_config.hpp.
 
 bool backup_valido(const IsolateConfig& cfg, const std::string& ruta) {
     if (ruta.empty()) return true;
@@ -66,150 +33,6 @@ bool backup_valido(const IsolateConfig& cfg, const std::string& ruta) {
     for (char c : num)
         if (c < '0' || c > '9') return false;
     return true;
-}
-
-// ── IsolateConfig::from_file ──────────────────────────────────────────────
-// [IRP-SIN-SHELL-D346] Ningún campo se lee en silencio: aplicado -> "[CONFIG] campo=valor (JSON)";
-// ausente, de otro tipo o fuera de formato -> "[CONFIG-DEFAULT] ... se usa <defecto>". Un JSON
-// ilegible sigue lanzando (main avisa y usa todos los defectos, como antes).
-namespace {
-
-std::string lista(const std::vector<std::string>& v) {
-    std::string s = "[";
-    for (size_t i = 0; i < v.size(); ++i) s += (i ? "," : "") + v[i];
-    return s + "]";
-}
-
-std::string lista(const std::vector<int>& v) {
-    std::string s = "[";
-    for (size_t i = 0; i < v.size(); ++i) s += (i ? "," : "") + std::to_string(v[i]);
-    return s + "]";
-}
-
-void cadena(const nlohmann::json& j, const char* campo, const char* formato,
-            bool (*valida)(const std::string&), std::string& dst, std::vector<std::string>& inf) {
-    if (!j.contains(campo)) {
-        inf.push_back(std::string("[CONFIG-DEFAULT] ") + campo + " ausente (" + formato + "): se usa " + dst);
-        return;
-    }
-    const auto& v = j[campo];
-    if (!v.is_string() || !valida(v.get<std::string>())) {
-        inf.push_back(std::string("[CONFIG-DEFAULT] ") + campo + " no es una cadena valida (" + formato +
-                      "): se usa " + dst);
-        return;
-    }
-    dst = v.get<std::string>();
-    inf.push_back(std::string("[CONFIG] ") + campo + "=" + dst + " (JSON)");
-}
-
-void booleano(const nlohmann::json& j, const char* campo, bool& dst, std::vector<std::string>& inf) {
-    const char* def = dst ? "true" : "false";
-    if (!j.contains(campo) || !j[campo].is_boolean()) {
-        inf.push_back(std::string("[CONFIG-DEFAULT] ") + campo + " ausente o no booleano (true|false): se usa " + def);
-        return;
-    }
-    dst = j[campo].get<bool>();
-    inf.push_back(std::string("[CONFIG] ") + campo + "=" + (dst ? "true" : "false") + " (JSON)");
-}
-
-void entero(const nlohmann::json& j, const char* campo, int lo, int hi, int& dst, std::vector<std::string>& inf) {
-    if (!j.contains(campo) || !j[campo].is_number_integer() ||
-        j[campo].get<long long>() < lo || j[campo].get<long long>() > hi) {
-        inf.push_back(std::string("[CONFIG-DEFAULT] ") + campo + " ausente, no entero o fuera de rango (entero en [" +
-                      std::to_string(lo) + ", " + std::to_string(hi) + "]): se usa " + std::to_string(dst));
-        return;
-    }
-    dst = static_cast<int>(j[campo].get<long long>());
-    inf.push_back(std::string("[CONFIG] ") + campo + "=" + std::to_string(dst) + " (JSON)");
-}
-
-void real01(const nlohmann::json& j, const char* campo, double& dst, std::vector<std::string>& inf) {
-    if (!j.contains(campo) || !j[campo].is_number() ||
-        !(j[campo].get<double>() >= 0.0 && j[campo].get<double>() <= 1.0)) {
-        inf.push_back(std::string("[CONFIG-DEFAULT] ") + campo +
-                      " ausente, no numerico o fuera de rango (real en [0, 1]): se usa " + std::to_string(dst));
-        return;
-    }
-    dst = j[campo].get<double>();
-    inf.push_back(std::string("[CONFIG] ") + campo + "=" + std::to_string(dst) + " (JSON)");
-}
-
-}  // namespace
-
-IsolateConfig IsolateConfig::from_file(const std::string& path) {
-    std::ifstream f(path);
-    if (!f.is_open())
-        throw std::runtime_error("Cannot open config: " + path);
-    nlohmann::json j = nlohmann::json::parse(f);
-    IsolateConfig cfg;
-    cfg.config_path = path;
-    auto& inf = cfg.informe;
-    if (!j.is_object()) {
-        inf.push_back("[CONFIG-DEFAULT] " + path + " no es un objeto JSON: se usan todos los defectos");
-        return cfg;
-    }
-    const char* fr = "ruta absoluta, [A-Za-z0-9_.-/], sin '..' ni '//', 2..4096";
-    cadena(j, "nft_path",          fr, ruta_absoluta_valida, cfg.nft_path, inf);
-    cadena(j, "sudo_path",         fr, ruta_absoluta_valida, cfg.sudo_path, inf);
-    cadena(j, "systemctl_path",    fr, ruta_absoluta_valida, cfg.systemctl_path, inf);
-    cadena(j, "systemd_run_path",  fr, ruta_absoluta_valida, cfg.systemd_run_path, inf);
-    cadena(j, "ip_path",           fr, ruta_absoluta_valida, cfg.ip_path, inf);
-    cadena(j, "backup_dir",        fr, ruta_absoluta_valida, cfg.backup_dir, inf);
-    cadena(j, "log_path",          fr, ruta_absoluta_valida, cfg.log_path, inf);
-    cadena(j, "forensic_log_path", fr, ruta_absoluta_valida, cfg.forensic_log_path, inf);
-    cadena(j, "table_name", "empieza por letra, [A-Za-z0-9_], 1..32", tabla_nft_valida, cfg.table_name, inf);
-    cadena(j, "isolate_interface", "[A-Za-z0-9_.-], 1..15, ni '.' ni '..'", interfaz_valida,
-           cfg.isolate_interface, inf);
-    entero(j, "rollback_timeout_sec", 30, 3600, cfg.rollback_timeout_sec, inf);
-    booleano(j, "auto_isolate", cfg.auto_isolate, inf);
-    real01(j, "threat_score_threshold", cfg.threat_score_threshold, inf);
-
-    // Listas: un elemento mal formado se descarta (y se avisa); los demás se aplican.
-    if (!j.contains("whitelist_ips") || !j["whitelist_ips"].is_array()) {
-        inf.push_back("[CONFIG-DEFAULT] whitelist_ips ausente o no es una lista (IPv4 o IPv4/prefijo): se usa []");
-    } else {
-        size_t i = 0;
-        for (const auto& v : j["whitelist_ips"]) {
-            if (v.is_string() && ipv4_o_cidr_valida(v.get<std::string>()))
-                cfg.whitelist_ips.push_back(v.get<std::string>());
-            else
-                inf.push_back("[CONFIG-DEFAULT] whitelist_ips[" + std::to_string(i) +
-                              "] descartada: no es IPv4 ni IPv4/prefijo");
-            ++i;
-        }
-        inf.push_back("[CONFIG] whitelist_ips=" + lista(cfg.whitelist_ips) + " (JSON)");
-    }
-    if (!j.contains("whitelist_ports") || !j["whitelist_ports"].is_array()) {
-        inf.push_back("[CONFIG-DEFAULT] whitelist_ports ausente o no es una lista (enteros en [1, 65535]): se usa []");
-    } else {
-        size_t i = 0;
-        for (const auto& v : j["whitelist_ports"]) {
-            if (v.is_number_integer() && v.get<long long>() >= 1 && v.get<long long>() <= 65535)
-                cfg.whitelist_ports.push_back(static_cast<int>(v.get<long long>()));
-            else
-                inf.push_back("[CONFIG-DEFAULT] whitelist_ports[" + std::to_string(i) +
-                              "] descartado: no es un entero en [1, 65535]");
-            ++i;
-        }
-        inf.push_back("[CONFIG] whitelist_ports=" + lista(cfg.whitelist_ports) + " (JSON)");
-    }
-    static const std::unordered_set<std::string> tipos{"ransomware", "lateral_movement", "c2_beacon"};
-    if (!j.contains("auto_isolate_event_types") || !j["auto_isolate_event_types"].is_array()) {
-        inf.push_back("[CONFIG-DEFAULT] auto_isolate_event_types ausente o no es una lista "
-                      "(ransomware|lateral_movement|c2_beacon): se usa []");
-    } else {
-        size_t i = 0;
-        for (const auto& v : j["auto_isolate_event_types"]) {
-            if (v.is_string() && tipos.count(v.get<std::string>()))
-                cfg.auto_isolate_event_types.push_back(v.get<std::string>());
-            else
-                inf.push_back("[CONFIG-DEFAULT] auto_isolate_event_types[" + std::to_string(i) +
-                              "] descartado: no es ransomware|lateral_movement|c2_beacon");
-            ++i;
-        }
-        inf.push_back("[CONFIG] auto_isolate_event_types=" + lista(cfg.auto_isolate_event_types) + " (JSON)");
-    }
-    return cfg;
 }
 
 // ── to_string ─────────────────────────────────────────────────────────────

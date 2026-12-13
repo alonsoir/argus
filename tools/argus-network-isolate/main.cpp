@@ -54,13 +54,8 @@ int main(int argc, char* argv[]) {
         else if (arg == "--verbose")                 verbose        = true;
     }
 
-    argus::irp::IsolateConfig cfg;
-    try {
-        cfg = argus::irp::IsolateConfig::from_file(config_path);
-    } catch (const std::exception& e) {
-        std::cerr << "[argus-isolate] WARN: config no encontrado (" << config_path
-                  << "): " << e.what() << " -- usando defaults\n";
-    }
+    // [IRP-CARGADOR-D355] cargar() no lanza: sin fichero legible, todos los defectos y su [CONFIG-DEFAULT] en el informe
+    argus::irp::IsolateConfig cfg = argus::irp::IsolateConfig::cargar(config_path);
     cfg.config_path = config_path;  // [IRP-SIN-SHELL-D346] el rollback programado lee el mismo JSON
 
     setup_logging(cfg.log_path, verbose);

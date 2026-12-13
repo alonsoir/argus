@@ -22,6 +22,7 @@
 
 #pragma once
 #include "firewall/config_loader.hpp"
+#include "argus/irp_config.hpp"  // [IRP-CARGADOR-D355] argus::irp::Decision
 // alert_client.hpp movido al .cpp (DEBT-FIREWALL-HTTPLIB-ODR-001 — pimpl)
 #include <nlohmann/json.hpp>
 #include <memory>
@@ -254,7 +255,12 @@ public:
     void set_irp_config(const IrpConfig& irp) { irp_config_ = irp; }
     // Testeable sin fork — lógica de decisión pura (ADR-042)
     bool should_auto_isolate(const protobuf::Detection& detection) const;
-    void check_auto_isolate(const protobuf::Detection& detection);
+    // [IRP-CARGADOR-D355] la decisión entera (argus::irp::decidir); should_auto_isolate es decision_irp() == AISLAR
+    argus::irp::Decision decision_irp(const protobuf::Detection& detection) const;
+    // Devuelve la decisión; solo con AISLAR hace fork+execv. Con SIN_INTERFAZ no lanza nada, cuenta y avisa.
+    argus::irp::Decision check_auto_isolate(const protobuf::Detection& detection);
+    // [IRP-CARGADOR-D355] aislamientos que tocaban y no se lanzaron por falta de isolate_interface
+    uint64_t irp_no_lanzados_sin_interfaz() const { return irp_sin_interfaz_.load(); }
 
     /// RECIDIVISM-D276 + DAY277-NEVER-PERMANENT: valida y sanea la config
     /// (ningun timeout puede ser 0 = permanente ni superar kIpsetMaxTimeoutSec;
@@ -326,6 +332,7 @@ private:
     IPSetWrapper& ipset_;                    ///< IPSet wrapper
     BatchProcessorConfig config_;            ///< Configuration
     IrpConfig            irp_config_;         ///< ADR-042 auto-isolate config
+    std::atomic<uint64_t> irp_sin_interfaz_{0};  ///< [IRP-CARGADOR-D355] aislamientos no lanzados sin interfaz
     RecidivismConfig recidivism_config_;                          ///< RECIDIVISM-D276
     std::unordered_map<std::string, StrikeState> strike_states_;  ///< RECIDIVISM-D276, guardado por mutex_
     BatchProcessorMetrics metrics_;          ///< Performance metrics

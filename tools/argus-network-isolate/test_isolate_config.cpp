@@ -13,6 +13,8 @@
 #include <unistd.h>
 #include "isolate.hpp"
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <set>
 
 namespace fs = std::filesystem;
 
@@ -35,6 +37,21 @@ static std::string leer(const std::string& path) {
     std::stringstream ss;
     ss << f.rdbuf();
     return ss.str();
+}
+
+// [IRP-CARGADOR-D355] la configuración, como JSON, con los nombres del fichero (para comparar defectos y fichero)
+static nlohmann::json a_json(const argus::irp::IsolateConfig& c) {
+    return {{"nft_path", c.nft_path}, {"sudo_path", c.sudo_path}, {"systemctl_path", c.systemctl_path},
+            {"systemd_run_path", c.systemd_run_path}, {"ip_path", c.ip_path}, {"backup_dir", c.backup_dir},
+            {"rollback_timeout_sec", c.rollback_timeout_sec}, {"table_name", c.table_name},
+            {"whitelist_ips", c.whitelist_ips}, {"whitelist_ports", c.whitelist_ports}, {"log_path", c.log_path},
+            {"forensic_log_path", c.forensic_log_path}, {"auto_isolate", c.auto_isolate},
+            {"threat_score_threshold", c.threat_score_threshold},
+            {"auto_isolate_event_types", c.auto_isolate_event_types}, {"isolate_interface", c.isolate_interface}};
+}
+
+static bool hay(const std::vector<std::string>& v, const std::string& prefijo) {
+    return std::any_of(v.begin(), v.end(), [&](const std::string& l) { return l.rfind(prefijo, 0) == 0; });
 }
 
 // from_file sin lanzar: un JSON con un campo de tipo erróneo no debe tumbar la carga
@@ -75,7 +92,7 @@ int main() {
         auto cfg = argus::irp::IsolateConfig::from_file(p);
         check(!cfg.auto_isolate, "TEST-2a: default auto_isolate=false");
         check(cfg.threat_score_threshold == 0.95, "TEST-2b: default threat_score_threshold=0.95");
-        check(cfg.isolate_interface == "eth0", "TEST-2d: default isolate_interface=eth0");
+        check(cfg.isolate_interface.empty(), "TEST-2d: default isolate_interface=\"\" (sin interfaz) [D355]");
         check(cfg.auto_isolate_event_types.empty(), "TEST-2c: default auto_isolate_event_types=[]");
     }
 
@@ -116,7 +133,7 @@ int main() {
         argus::irp::IsolateConfig cfg;
         // Sin campos de tipo erroneo: el codigo anterior carga este JSON y aplica lo malicioso.
         check(cargar(p, cfg), "TEST-4a: carga del JSON malicioso");
-        check(cfg.isolate_interface == "eth0", "TEST-4: isolate_interface maliciosa -> eth0");
+        check(cfg.isolate_interface.empty(), "TEST-4: isolate_interface maliciosa -> \"\" (sin interfaz) [D355]");
         check(cfg.table_name == "argus_isolate", "TEST-5: table_name maliciosa -> argus_isolate");
         check(cfg.nft_path == "/usr/sbin/nft", "TEST-6a: nft_path maliciosa -> /usr/sbin/nft");
         check(cfg.backup_dir == "/run/argus/irp", "TEST-6b: backup_dir con '..' -> /run/argus/irp");
@@ -230,6 +247,121 @@ int main() {
               "TEST-15: el informe dice valor y origen de cada campo");
     }
     // ---- API-D346 (fin) ----
+
+    // ---- IRP-CARGADOR-D355 (inicio): cargador único, defectos propios, avisos y decisión ----
+    // TEST-17..19: cargar() no lanza nunca (regla DAY291): fichero ausente, JSON roto, JSON que no es un objeto
+    {
+        const std::string ausente = d + "/no_existe.json";
+        const std::string roto = d + "/roto.json";
+        const std::string lista = d + "/lista.json";
+        write_json(roto, "{\"auto_isolate\": tru");
+        write_json(lista, "[1, 2]");
+        bool ok = true;
+        for (const auto& p : {ausente, roto, lista}) {
+            argus::irp::IsolateConfig cfg;
+            try { cfg = argus::irp::IsolateConfig::cargar(p); }
+            catch (...) { ok = false; std::cerr << "   cargar lanzo con " << p << "\n"; continue; }
+            const bool bien = !cfg.leido && !cfg.auto_isolate && cfg.isolate_interface.empty() &&
+                              cfg.por_defecto == std::vector<std::string>{"(todos)"} &&
+                              hay(cfg.informe, "[CONFIG-DEFAULT] " + p) && cfg.config_path == p;
+            if (!bien) { ok = false; std::cerr << "   " << p << ": defectos o informe incorrectos\n"; }
+        }
+        check(ok, "TEST-17: cargar() sin fichero, con JSON roto o sin objeto: no lanza, todos los defectos y su aviso");
+        bool lanza = false;
+        try { (void)argus::irp::IsolateConfig::from_file(ausente); } catch (const std::exception&) { lanza = true; }
+        check(lanza, "TEST-18: from_file() sigue lanzando sin fichero (lo usan los tests)");
+        auto cfg = argus::irp::IsolateConfig::cargar(lista);
+        check(hay(cfg.informe, "[CONFIG-DEFAULT] " + lista + " no es un objeto JSON"),
+              "TEST-19: un JSON que no es un objeto se dice como tal");
+    }
+    // TEST-20: por_defecto nombra los campos ausentes, mal formados y las listas con elementos descartados
+    {
+        const std::string p = d + "/parcial.json";
+        write_json(p, R"({"auto_isolate": "si", "whitelist_ports": [22, 0], "table_name": "argus_isolate"})");
+        auto cfg = argus::irp::IsolateConfig::cargar(p);
+        auto tiene = [&](const char* c) {
+            return std::find(cfg.por_defecto.begin(), cfg.por_defecto.end(), c) != cfg.por_defecto.end();
+        };
+        check(cfg.leido && tiene("auto_isolate") && tiene("whitelist_ports") && tiene("nft_path") &&
+              tiene("isolate_interface") && !tiene("table_name") && cfg.por_defecto.size() == 15 &&
+              cfg.whitelist_ports == std::vector<int>{22},
+              "TEST-20: por_defecto = ausentes + mal formados + listas con descartes (15 de 16 aqui)");
+    }
+    // TEST-21: avisos periódicos
+    {
+        using argus::irp::avisos;
+        auto sin = argus::irp::IsolateConfig::cargar(d + "/no_existe.json");
+        const auto a1 = avisos(sin);
+        check(a1.size() == 1 && a1[0].find("no se pudo leer") != std::string::npos,
+              "TEST-21a: sin fichero, un aviso: no se pudo leer");
+        auto real = argus::irp::IsolateConfig::cargar(ARGUS_ISOLATE_JSON);
+        check(avisos(real).empty(), "TEST-21b: con config/isolate.json, ningun aviso");
+        const std::string p = d + "/activo.json";
+        write_json(p, R"({"auto_isolate": true})");
+        const auto a3 = avisos(argus::irp::IsolateConfig::cargar(p));
+        check(a3.size() == 3 && hay(a3, "[IRP-AVISO] " + p + ": campos con su defecto") &&
+              hay(a3, "[IRP-AVISO] auto_isolate=true sin isolate_interface") &&
+              hay(a3, "[IRP-AVISO] auto_isolate=true sin auto_isolate_event_types"),
+              "TEST-21c: auto_isolate=true sin interfaz ni tipos: tres avisos");
+        auto real_sin_iface = real;
+        real_sin_iface.auto_isolate = true;
+        real_sin_iface.isolate_interface.clear();
+        const auto a4 = avisos(real_sin_iface);
+        check(a4.size() == 1 && hay(a4, "[IRP-AVISO] auto_isolate=true sin isolate_interface"),
+              "TEST-21d: solo falta la interfaz: un aviso");
+    }
+    // TEST-22: decidir(), cada rama; umbral en float: 0.95 aísla con 0.95 exacto y no con el float anterior
+    {
+        using argus::irp::decidir;
+        using argus::irp::Decision;
+        const std::vector<std::string> tipos{"ransomware", "c2_beacon"};
+        const float u = static_cast<float>(0.95);
+        const float justo_debajo = std::nextafter(u, 0.0f);
+        check(decidir(false, u, tipos, "eth1", "ransomware", 1.0f) == Decision::NO_ACTIVADO, "TEST-22a: NO_ACTIVADO");
+        check(decidir(true, u, tipos, "eth1", "lateral_movement", 1.0f) == Decision::TIPO_NO_ACTIVO &&
+              decidir(true, u, tipos, "eth1", "", 1.0f) == Decision::TIPO_NO_ACTIVO &&
+              decidir(true, u, {}, "eth1", "ransomware", 1.0f) == Decision::TIPO_NO_ACTIVO,
+              "TEST-22b: TIPO_NO_ACTIVO (tipo fuera de la lista, vacío, o lista vacía)");
+        check(decidir(true, u, tipos, "eth1", "ransomware", justo_debajo) == Decision::BAJO_UMBRAL,
+              "TEST-22c: BAJO_UMBRAL con el float justo por debajo");
+        check(decidir(true, u, tipos, "", "ransomware", 0.95f) == Decision::SIN_INTERFAZ,
+              "TEST-22d: SIN_INTERFAZ solo cuando todo lo demás pide aislar");
+        check(decidir(true, u, tipos, "", "ransomware", justo_debajo) == Decision::BAJO_UMBRAL,
+              "TEST-22e: bajo el umbral y sin interfaz: BAJO_UMBRAL (no hay aislamiento perdido que avisar)");
+        check(decidir(true, u, tipos, "eth1", "c2_beacon", 0.95f) == Decision::AISLAR, "TEST-22f: AISLAR con 0.95 exacto");
+    }
+    // TEST-23..24 (regla DAY308): config/isolate.json frente a los defectos del código
+    {
+        std::ifstream in(ARGUS_ISOLATE_JSON);
+        nlohmann::json j;
+        try { in >> j; } catch (const std::exception& e) { std::cerr << "   " << e.what() << "\n"; }
+        const nlohmann::json def = a_json(argus::irp::IsolateConfig{});
+        std::set<std::string> campos_json, campos_codigo;
+        for (auto it = j.begin(); j.is_object() && it != j.end(); ++it)
+            if (it.key().rfind('_', 0) != 0) campos_json.insert(it.key());
+        for (auto it = def.begin(); it != def.end(); ++it) campos_codigo.insert(it.key());
+        check(!campos_json.empty() && campos_json == campos_codigo,
+              "TEST-23a: config/isolate.json trae exactamente los 16 campos del código");
+        const auto& propios = argus::irp::campos_con_defecto_propio();
+        std::string distintos;
+        for (const auto& c : campos_codigo) {
+            const bool propio = std::find(propios.begin(), propios.end(), c) != propios.end();
+            if (!propio && j.contains(c) && j[c] != def[c]) distintos += " " + c;
+        }
+        check(campos_json == campos_codigo && distintos.empty(),
+              "TEST-23b: fuera de los de defecto propio, el defecto del código == config/isolate.json" + distintos);
+        const auto cfg = argus::irp::IsolateConfig{};
+        check(propios.size() == 4 && cfg.isolate_interface.empty() && cfg.whitelist_ips.empty() &&
+              cfg.whitelist_ports.empty() && cfg.auto_isolate_event_types.empty(),
+              "TEST-23c: los 4 de defecto propio: interfaz \"\" y listas [] (decisión DAY355)");
+        auto real = argus::irp::IsolateConfig::cargar(ARGUS_ISOLATE_JSON);
+        check(real.leido && real.por_defecto.empty(), "TEST-23d: config/isolate.json se lee entero, sin defectos");
+        std::string sin_comentario;
+        for (const auto& c : campos_codigo)
+            if (!j.contains("_comment_" + c) || !j["_comment_" + c].is_string()) sin_comentario += " " + c;
+        check(sin_comentario.empty(), "TEST-24: cada campo con su _comment_<campo>" + sin_comentario);
+    }
+    // ---- IRP-CARGADOR-D355 (fin) ----
 
     std::error_code ec;
     fs::remove_all(dir, ec);

@@ -1103,12 +1103,13 @@ clean: clean-components
 # [ARGUS-CLEAN-HOST-D303] limpieza de los build* en el MAC (carpeta del repo, sobrevive a vagrant destroy), con las
 # VMs destruidas y ANTES de vagrant up: provision.sh compila seed-client, crypto-transport, plugin-loader y
 # etcd-client en sus build/ durante el up (medido DAY303). No toca adapters ni cmake-build-* (CLion).
+# [DUAL-COMP-D355] también plugin-loader/build-* (build-enterprise, que test-dual-compilation creaba antes de DAY355).
 .PHONY: clean-host-builds
 clean-host-builds:
 	@test -f Makefile -a -d .git -a -f Vagrantfile || { echo "[CLEAN-HOST] FALLA: no estoy en la raiz del repo"; exit 1; }
-	@echo "[CLEAN-HOST] borrando en el Mac: sniffer/build sniffer/build-* ml-detector/build ml-detector/build-* firewall-acl-agent/build firewall-acl-agent/build-* etcd-server/build etcd-server/build-* tools/build tools/build-* common/build host-engine/build correlation-engine/build libs/seed-client/build libs/correlation-v1/build libs/host-domain-v1/build crypto-transport/build etcd-client/build plugin-loader/build"
-	@rm -rf sniffer/build sniffer/build-* ml-detector/build ml-detector/build-* firewall-acl-agent/build firewall-acl-agent/build-* etcd-server/build etcd-server/build-* tools/build tools/build-* common/build host-engine/build correlation-engine/build libs/seed-client/build libs/correlation-v1/build libs/host-domain-v1/build crypto-transport/build etcd-client/build plugin-loader/build
-	@q=$$(ls -d sniffer/build sniffer/build-* ml-detector/build ml-detector/build-* firewall-acl-agent/build firewall-acl-agent/build-* etcd-server/build etcd-server/build-* tools/build tools/build-* common/build host-engine/build correlation-engine/build libs/seed-client/build libs/correlation-v1/build libs/host-domain-v1/build crypto-transport/build etcd-client/build plugin-loader/build 2>/dev/null | wc -l | tr -d ' '); if [ "$$q" != "0" ]; then echo "[CLEAN-HOST] FALLA: quedan $$q directorios"; exit 1; fi; echo "[CLEAN-HOST] PASA: 0 directorios de build en el Mac"
+	@echo "[CLEAN-HOST] borrando en el Mac: sniffer/build sniffer/build-* ml-detector/build ml-detector/build-* firewall-acl-agent/build firewall-acl-agent/build-* etcd-server/build etcd-server/build-* tools/build tools/build-* common/build host-engine/build correlation-engine/build libs/seed-client/build libs/correlation-v1/build libs/host-domain-v1/build crypto-transport/build etcd-client/build plugin-loader/build plugin-loader/build-*"
+	@rm -rf sniffer/build sniffer/build-* ml-detector/build ml-detector/build-* firewall-acl-agent/build firewall-acl-agent/build-* etcd-server/build etcd-server/build-* tools/build tools/build-* common/build host-engine/build correlation-engine/build libs/seed-client/build libs/correlation-v1/build libs/host-domain-v1/build crypto-transport/build etcd-client/build plugin-loader/build plugin-loader/build-*
+	@q=$$(ls -d sniffer/build sniffer/build-* ml-detector/build ml-detector/build-* firewall-acl-agent/build firewall-acl-agent/build-* etcd-server/build etcd-server/build-* tools/build tools/build-* common/build host-engine/build correlation-engine/build libs/seed-client/build libs/correlation-v1/build libs/host-domain-v1/build crypto-transport/build etcd-client/build plugin-loader/build plugin-loader/build-* 2>/dev/null | wc -l | tr -d ' '); if [ "$$q" != "0" ]; then echo "[CLEAN-HOST] FALLA: quedan $$q directorios"; exit 1; fi; echo "[CLEAN-HOST] PASA: 0 directorios de build en el Mac"
 
 clean-all:
 	@echo ""
@@ -1887,10 +1888,12 @@ test-enterprise-plugin:
 	  (echo "FAILED: test-enterprise-plugin -- Vault dev mode corriendo?" && exit 1)
 	@echo "=== test-enterprise-plugin PASSED ==="
 
-# [DUAL-COMP-D355] DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001: cada paso, con «set -o pipefail» (sin él, el código de
-# salida de «make | tail -2» es el de tail y un make roto salía verde) y con el nombre de la VM; build-enterprise ya no
-# está en el índice (lo ignora .gitignore) y el paso 2 lo crea. Fuera del EMECAS; necesita el Vault de desarrollo del
-# defender. Pendiente: el límite de cada llamada y que los pasos 3 y 4 dejan common/build con ARGUS_VAULT_ENABLED=ON.
+# [DUAL-COMP-D355] DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001: cada paso falla si falla cmake o make (antes, el código
+# de salida era el de tail). Cada paso, en scripts/testing/dual_compilation.sh, en el defender y con el límite largo de
+# all.yml ($(EN_DEFENDER) de contrib/audit/audit.mk): compila en /tmp/argus-dual-compilation/<paso> del defender, fuera
+# del repo y de los build del pipeline (antes, common/build quedaba con ARGUS_VAULT_ENABLED=ON y plugin-loader/build en
+# Debug; el paso 2 escribía en plugin-loader/build-enterprise), con el nproc del defender (antes, el del Mac en 1, 3 y 4).
+# Fuera del EMECAS; necesita el Vault de desarrollo del defender. Su test: make test-dual-compilation-receta.
 test-dual-compilation:
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -1899,16 +1902,16 @@ test-dual-compilation:
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@echo ""
 	@echo "── [1/4] plugin-loader community (ARGUS_VAULT_ENABLED=OFF) ──"
-	@vagrant ssh defender -c "set -o pipefail && cd /vagrant/plugin-loader/build && cmake -DCMAKE_BUILD_TYPE=Debug .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
+	@$(EN_DEFENDER) "bash /vagrant/scripts/testing/dual_compilation.sh plugin-loader-off"
 	@echo "✅ plugin-loader community OK"
 	@echo "── [2/4] plugin-loader enterprise (ARGUS_VAULT_ENABLED=ON) ──"
-	@vagrant ssh defender -c 'set -o pipefail && PUBKEY_HEX=$$(VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault kv get -field=hex secret/argus/enterprise/vendor-pubkey) && mkdir -p /vagrant/plugin-loader/build-enterprise && cd /vagrant/plugin-loader/build-enterprise && cmake -DCMAKE_BUILD_TYPE=Debug -DARGUS_VAULT_ENABLED=ON -DARGUS_ENTERPRISE_PUBKEY_HEX=$$PUBKEY_HEX .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2'
+	@$(EN_DEFENDER) "bash /vagrant/scripts/testing/dual_compilation.sh plugin-loader-on"
 	@echo "✅ plugin-loader enterprise OK"
 	@echo "── [3/4] common/ community (ARGUS_VAULT_ENABLED=OFF) ──"
-	@vagrant ssh defender -c "set -o pipefail && cd /vagrant/common/build && cmake -DARGUS_VAULT_ENABLED=OFF .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
+	@$(EN_DEFENDER) "bash /vagrant/scripts/testing/dual_compilation.sh common-off"
 	@echo "✅ common/ community OK"
 	@echo "── [4/4] common/ enterprise (ARGUS_VAULT_ENABLED=ON) ──"
-	@vagrant ssh defender -c "set -o pipefail && cd /vagrant/common/build && cmake -DARGUS_VAULT_ENABLED=ON .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
+	@$(EN_DEFENDER) "bash /vagrant/scripts/testing/dual_compilation.sh common-on"
 	@echo "✅ common/ enterprise OK"
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -1917,8 +1920,9 @@ test-dual-compilation:
 	@echo "╚════════════════════════════════════════════════════════════╝"
 
 # [DUAL-COMP-D355] test-dual-compilation-receta (Mac, sin VMs ni red): con vagrant, cmake, make, vault y nproc falsos,
-# un make roto en cualquiera de los 4 pasos hace fallar test-dual-compilation y para ahí; el paso 2 crea
-# build-enterprise si falta; las 4 llamadas, a «defender». Cada comprobación, también contra la receta rota a propósito.
+# un cmake o un make roto en cualquiera de los 4 pasos hace fallar test-dual-compilation y para ahí; las 4 llamadas, a
+# «defender» con con_limite.pl; cada paso compila en su directorio fuera del repo; clean-host-builds borra
+# plugin-loader/build-*. Cada comprobación, también contra la receta o el script rotos a propósito.
 .PHONY: test-dual-compilation-receta
 test-dual-compilation-receta:
 	@bash scripts/testing/test_dual_compilation_receta.sh
