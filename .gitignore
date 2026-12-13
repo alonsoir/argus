@@ -151,6 +151,8 @@ build/
 */build-tsan/
 */build-asan/
 */build/
+# [DUAL-COMP-D355] lo crea make test-dual-compilation (paso 2); antes, 4 ficheros trackeados desde DAY162
+plugin-loader/build-enterprise/
 !*/build-*/config/  # Exception: keep config symlinks*/build-*/
 rm --cached ml-detector/build-asan/ml-detector
 /build-*/config/
