@@ -24,8 +24,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     `test_irp_config_firewall` nuevo (9) y `test_isolate_config` 34 → 53. Además, `test-dual-compilation` con límite,
     fuera del repo (`/tmp/argus-dual-compilation` del defender) y con el `nproc` del defender; `clean-host-builds` borra
     `plugin-loader/build-*`.
-  - Pendiente de decisión de Alonso: si el `stringop-overflow` de `argus-network-isolate` con `-O3 -flto` (ya estaba;
-    hoy se compila con `-O0`) merece deuda propia.
+  - Por la tarde: el `stringop-overflow` de `argus-network-isolate` con `-O3 -flto` era del entorno de Claude (`fmt`);
+    en el defender compila con los flags de production. Sin deuda propia (decisión de Alonso). Recuperada
+    DEBT-LAB-RUNTIME-STANDARD-001 (DAY296): `argus-network-isolate` en Debug fijo desde `6480e234` sin motivo escrito.
   - Ramas mergeadas (borrar en local): `fix/d355-build-enterprise`, `fix/d355-irp-cargador`. Archivo:
     `archivo/parcheadores-d355`.
   - Lab al cerrar DAY355: el del EMECAS verde de `137de5e47`.
@@ -171,7 +172,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
    Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
-2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350),
+2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350), DEBT-LAB-RUNTIME-STANDARD-001 (DAY296, recuperada
+   DAY355: `argus-network-isolate` en Debug fijo, dos `.hpp.broken` en el firewall y cuatro puntos sin medir; ver
+   BACKLOG DAY355 tarde),
    DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
    DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 (nueva DAY346), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
@@ -223,7 +226,10 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   los avisos que `-Werror` convierte en error; el `make pipeline-build` del defender, antes del EMECAS, lo cazó (DAY355;
   la lección de DAY339, otra vez).
 - **GCC 12.2 con `-O3 -flto` da `stringop-overflow` en `const char* + std::string`**: se escribe con `+=`. Ni g++ 13 ni
-  g++ 12.4 lo reproducen: manda el compilador del defender.
+  g++ 12.4 lo reproducen: manda el compilador del defender. Y al revés (DAY355, tarde): el g++ 12.4 de Claude da uno en
+  `fmt` que el defender no da; antes de abrir una deuda por un aviso, se mide en el defender.
+- **Una deuda que solo vive en una línea del BACKLOG se pierde** (DEBT-LAB-RUNTIME-STANDARD-001, de DAY296 a DAY355):
+  al abrir una deuda, va también a «Lo siguiente».
 - **`$(…)` entre comillas dobles en un `vagrant ssh -c "…"` se expande en el Mac**, no en la VM; lo que tenga que
   ejecutarse en la VM, en un script de la VM o entre comillas simples.
 - **El log del EMECAS no dice sobre qué commit corrió**: se ata con el push antes de lanzar y `git diff --stat <commit>
