@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY355 (sigue de DAY354)
+# aRGus NDR — prompt de continuidad DAY356 (sigue de DAY355)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,23 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY355** (detalle en `docs/BACKLOG.md`, sección DAY355): dos PR; main en el merge del PR de docs de DAY355; antes,
+  `3f2ff2691` (merge del #251).
+  - **#250** (sin EMECAS): DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 **CERRADA**: `plugin-loader/build-enterprise/`
+    fuera del índice e ignorado; `test-dual-compilation` falla si falla un `make`; `make test-dual-compilation-receta`.
+  - **#251** (cuatro deudas, un EMECAS+++ **VERDE en 5h03m** sobre `137de5e47`): DEBT-IRP-ISOLATE-CONFIG-UN-CARGADOR-001,
+    abierta y **CERRADA**: `common/include/argus/irp_config.hpp`, lectura única de `isolate.json` para
+    `argus-network-isolate` y el firewall; defectos propios (decisión de Alonso DAY355): interfaz `""` (sin ella, el
+    firewall no aísla y avisa), `whitelist_*` y `auto_isolate_event_types` `[]`; el firewall arranca sin `isolate.json`
+    (regla DAY291) y avisa cada `protegidos.aviso_sec`; un `_comment_<campo>` por campo en el JSON;
+    `test_irp_config_firewall` nuevo (9) y `test_isolate_config` 34 → 53. Además, `test-dual-compilation` con límite,
+    fuera del repo (`/tmp/argus-dual-compilation` del defender) y con el `nproc` del defender; `clean-host-builds` borra
+    `plugin-loader/build-*`.
+  - Pendiente de decisión de Alonso: si el `stringop-overflow` de `argus-network-isolate` con `-O3 -flto` (ya estaba;
+    hoy se compila con `-O0`) merece deuda propia.
+  - Ramas mergeadas (borrar en local): `fix/d355-build-enterprise`, `fix/d355-irp-cargador`. Archivo:
+    `archivo/parcheadores-d355`.
+  - Lab al cerrar DAY355: el del EMECAS verde de `137de5e47`.
 - **DAY354** (detalle en `docs/BACKLOG.md`, secciones DAY354 y DAY354 continuación): ocho PR sin EMECAS y dos
   apilados con uno.
   - **#238**: lente **F** medida: Debian no publica hash de la caja (`checksum_type: none`; la aloja HashiCorp; dejó
@@ -150,14 +167,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY354)
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY355)
 1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
-   Pendiente de decisión de Alonso (DAY354): los otros defectos de `isolate.hpp` distintos de `isolate.json`
-   (`isolate_interface` y tres listas). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
+   Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
-2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 y DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 (nuevas DAY350; de la
-   segunda queda `plugin-loader/build-enterprise/`: PR corto sin EMECAS, con lo medido DAY354 por la tarde: fuera del
-   índice sus 4 ficheros y el directorio ignorado, `mkdir -p` en el target y que cada paso falle si falla `make`),
+2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350),
    DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
    DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 (nueva DAY346), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
@@ -204,7 +218,21 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
 
-## Lecciones medidas (DAY334-354)
+## Lecciones medidas (DAY334-355)
+- **Probar con los flags y el compilador del perfil que va al EMECAS**: un test enlazado a mano sin `-O3 -flto` no ve
+  los avisos que `-Werror` convierte en error; el `make pipeline-build` del defender, antes del EMECAS, lo cazó (DAY355;
+  la lección de DAY339, otra vez).
+- **GCC 12.2 con `-O3 -flto` da `stringop-overflow` en `const char* + std::string`**: se escribe con `+=`. Ni g++ 13 ni
+  g++ 12.4 lo reproducen: manda el compilador del defender.
+- **`$(…)` entre comillas dobles en un `vagrant ssh -c "…"` se expande en el Mac**, no en la VM; lo que tenga que
+  ejecutarse en la VM, en un script de la VM o entre comillas simples.
+- **El log del EMECAS no dice sobre qué commit corrió**: se ata con el push antes de lanzar y `git diff --stat <commit>
+  main` vacío al mergear.
+- **Un parcheador que se niega porque el sha256 ya es el de llegada**: el cambio ya está en el disco; se comprueban los
+  sha256 de llegada de todos los ficheros (`shasum -a 256 -c`) antes de commitear.
+- **En `CMakeCache.txt`, una variable que el CMake no declara con `option()` sale como `UNINITIALIZED`**: el valor vale,
+  el tipo no.
+- **En un `git worktree`, `.git` es un fichero**: un parcheador que comprueba la raíz con `isdir(".git")` falla ahí.
 - **El `mktemp -d` de macOS no respeta `TMPDIR`** (DAY354: crea en `/var/folders/…/T/`): un test del Mac comprueba
   que el temporal existe y se borra; los temporales del Mac se cuentan en `getconf DARWIN_USER_TEMP_DIR`.
 - **En YAML, `: ` dentro de un escalar sin comillas lo parte** (`--only-binary=:all: -r`): pasar el fichero por el
@@ -404,7 +432,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Nodos: control-1 `192.168.100.20`, control-2 `.21`, control-3 `.22`; 1024 MB, 2 vCPU. etcd 3.6.16 (cliente 2381,
   peers 2382, mTLS, RBAC por CN). Vault 2.2.1 en control-1. Además, el defender corre un Vault de desarrollo (medido
   DAY354: `vault server -dev`, 2.2.1, `inmem`, `argus-dev-token`, `127.0.0.1:8200`) del que leen `make
-  test-dual-compilation` y `test-e2e-vault`. Clave transit: huella `a1b73e22cf85899a`.
+  test-dual-compilation` (paso 2; desde DAY355 compila en `/tmp/argus-dual-compilation/<paso>` del defender, con
+  `scripts/testing/dual_compilation.sh`) y `test-e2e-vault`. Clave transit: huella `a1b73e22cf85899a`.
 - VMs en VirtualBox: `ml-defender-gateway-lab`, `ml-defender-client`, `argus-suricata`, `argus-zeek`, `argus-wazuh`,
   `argus-control-1/2/3`; en Vagrant: `defender`, `client`, `suricata`, `zeek`, `wazuh`, `control-1/2/3`. VirtualBox
   7.2.10; Guest Additions de la caja 6.0.0. Caja `debian/bookworm64` 12.20240905.1 en todas. apt 2.6.2.
@@ -443,6 +472,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   Debian; uso: `/opt/argus/ml-entreno/bin/python3 <script>`). La v2 de DDoS se entrenó con sklearn 1.9.0
   (`ddos_v2_fact_rf@day293-f3d6b261`); su consolidado está en `logs/lab/day292/`, fuera del repo (en el Mac).
   `download.falco.org` falla de vez en cuando (503/504).
+- IRP (DAY355): `isolate.json` lo leen `argus-network-isolate` y el firewall con `common/include/argus/irp_config.hpp`
+  (`cargar` no lanza; `[IRP] [CONFIG]` por campo en el log del firewall, 16 por arranque; `[IRP-AVISO]` si falta algo);
+  `campos_con_defecto_propio()`: interfaz, `whitelist_ips`, `whitelist_ports`, `auto_isolate_event_types`.
 - Python del Mac: 3.15.2 de Homebrew desde el 4-dic (antes, el 3.9.6 de Apple de la lección de DAY343).
 - Direcciones de prueba de los tests con root: TEST-NET-2 (198.51.100.0/24); el antispoof, 198.51.100.20-23 (DAY347).
 - Suricata (VM suricata, DAY353): 7.0.10 de `bookworm-backports` (la única de la tabla; entra sin `-t`),
@@ -476,7 +508,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
