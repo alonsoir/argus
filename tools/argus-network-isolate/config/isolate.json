@@ -1,34 +1,47 @@
 {
-  "_comment": "argus-network-isolate config — ADR-042 IRP",
-  "_version": "1.0.0",
-  "_formato": "[IRP-SIN-SHELL-D346] rutas (*_path, backup_dir): absolutas, [A-Za-z0-9_.-/], sin .. ni //, 2..4096. table_name: empieza por letra, [A-Za-z0-9_], 1..32. isolate_interface: [A-Za-z0-9_.-], 1..15. rollback_timeout_sec: entero en [30, 3600]. threat_score_threshold: real en [0, 1]. whitelist_ips: IPv4 o IPv4/prefijo. whitelist_ports: enteros en [1, 65535]. auto_isolate_event_types: ransomware|lateral_movement|c2_beacon. Campo ausente o mal formado: su defecto y [CONFIG-DEFAULT] en el log; un elemento malo de una lista se descarta.",
+  "_comment": "argus-network-isolate config — ADR-042 IRP. Lo leen argus-network-isolate y el firewall con el mismo cargador (common/include/argus/irp_config.hpp, [IRP-CARGADOR-D355]). Los valores son los del lab y funcionan como ejemplo vivo; cada campo lleva al lado su _comment_<campo> con el formato, qué poner en una instalación y el defecto si falta. Campo ausente o mal formado: su defecto y [CONFIG-DEFAULT] en el log, y un [IRP-AVISO] periódico en el firewall; un elemento malo de una lista se descarta. Fichero ausente o ilegible: todos los defectos (auto_isolate=false) y el firewall arranca igual.",
+  "_version": "1.1.0",
   "nft_path": "/usr/sbin/nft",
+  "_comment_nft_path": "Ruta absoluta de nft: [A-Za-z0-9_.-/], sin .. ni //, 2..4096. Defecto: /usr/sbin/nft.",
   "sudo_path": "/usr/bin/sudo",
+  "_comment_sudo_path": "Ruta absoluta de sudo (mismo formato). Defecto: /usr/bin/sudo.",
   "systemctl_path": "/usr/bin/systemctl",
+  "_comment_systemctl_path": "Ruta absoluta de systemctl (mismo formato). Defecto: /usr/bin/systemctl.",
   "systemd_run_path": "/usr/bin/systemd-run",
+  "_comment_systemd_run_path": "Ruta absoluta de systemd-run, que programa el rollback (mismo formato). Defecto: /usr/bin/systemd-run.",
   "ip_path": "/usr/sbin/ip",
+  "_comment_ip_path": "Ruta absoluta de ip, para el corte de emergencia de la interfaz (mismo formato). Defecto: /usr/sbin/ip.",
   "backup_dir": "/run/argus/irp",
+  "_comment_backup_dir": "Directorio de las copias del ruleset (mismo formato). DEBT-IRP-BACKUP-DIR-001: tmpfs volátil; /var/lib/argus/irp/ para estado persistente futuro. Defecto: /run/argus/irp.",
   "rollback_timeout_sec": 300,
+  "_comment_rollback_timeout_sec": "Segundos hasta deshacer el aislamiento si nadie lo confirma: entero en [30, 3600]. Defecto: 300.",
   "table_name": "argus_isolate",
+  "_comment_table_name": "Tabla de nftables del aislamiento: empieza por letra, [A-Za-z0-9_], 1..32. Defecto: argus_isolate.",
   "whitelist_ips": [
     "127.0.0.1",
     "10.0.2.2",
     "10.0.2.15",
     "192.168.56.1"
   ],
+  "_comment_whitelist_ips": "IPs o redes que siguen hablando con el host aislado: IPv4 o IPv4/prefijo (sin IPv6: la tabla es ip). En una instalación: la estación del administrador, el bastión, el SIEM (p. ej. 10.20.0.5 o 10.20.0.0/24). Las del lab: loopback, el NAT de VirtualBox (10.0.2.2 y 10.0.2.15) y el Mac en la red host-only (192.168.56.1). Defecto si falta: [] (el aislamiento lo corta todo, también SSH, hasta el rollback); el código no copia estas IPs porque solo valen en el lab.",
   "whitelist_ports": [
     22
   ],
+  "_comment_whitelist_ports": "Puertos TCP que siguen abiertos durante el aislamiento: enteros en [1, 65535] (p. ej. 22 para SSH de gestión). Defecto si falta: [] (sin SSH hasta el rollback).",
   "log_path": "/var/log/argus/network-isolate.log",
+  "_comment_log_path": "Log de argus-network-isolate (ruta absoluta, mismo formato). Defecto: /var/log/argus/network-isolate.log.",
   "forensic_log_path": "/var/log/argus/network-isolate-forensic.jsonl",
+  "_comment_forensic_log_path": "Log forense, una línea JSON por paso (ruta absoluta, mismo formato). Defecto: /var/log/argus/network-isolate-forensic.jsonl.",
   "auto_isolate": false,
+  "_comment_auto_isolate": "true|false. Si el firewall aísla el host solo. DEBT-IRP-AUTOISO-FALSE-001: false por defecto, Consejo 8/8 unánime: un FP sobre un ventilador mecánico es un evento clínico, no un bug. Activar solo con onboarding explícito. Defecto si falta o no hay fichero: false.",
   "threat_score_threshold": 0.95,
+  "_comment_threat_score_threshold": "Confianza mínima de la detección para aislar: real en [0, 1] (se compara en float con Detection::confidence; 0.95 aísla con 0.95 exacto). Defecto: 0.95.",
   "auto_isolate_event_types": [
     "ransomware",
     "lateral_movement",
     "c2_beacon"
   ],
+  "_comment_auto_isolate_event_types": "Tipos de detección que se aíslan: lista de ransomware | lateral_movement | c2_beacon (son todos los que hay; aquí, los tres). Un tipo desconocido se descarta. Defecto si falta: [] (el aislamiento automático no salta nunca).",
   "isolate_interface": "eth1",
-  "_comment_auto_isolate": "DEBT-IRP-AUTOISO-FALSE-001: false por defecto. Consejo 8/8 unanime. Un FP sobre ventilador mecanico es un evento clinico, no un bug. Activar solo con onboarding explicito.",
-  "_comment_backup_dir": "DEBT-IRP-BACKUP-DIR-001: tmpfs volatil. /var/lib/argus/irp/ para estado persistente futuro."
+  "_comment_isolate_interface": "Interfaz que aísla el firewall: [A-Za-z0-9_.-], 1..15, ni . ni .. (p. ej. eth1, enp3s0, bond0). En el lab, eth1 es la interfaz WAN del defender (192.168.56.20). Defecto si falta: ninguna; el firewall no lanza el aislamiento y avisa cada periodo (no hay una interfaz que valga para todas las instalaciones). argus-network-isolate la recibe siempre por --interface."
 }
