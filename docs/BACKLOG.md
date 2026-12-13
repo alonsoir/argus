@@ -12020,3 +12020,89 @@ una rama de archivo; EMECAS+++ verde desde cero.
   para decidir que algo está vivo.
 - **Un merge desde la web entre dos `git pull` (#242) trae cambios que no son de la sesión**: se leen en el stat del
   fast-forward antes de seguir.
+
+## DAY355 — `build-enterprise` fuera del índice (#250) y lectura única de `isolate.json`, con `test-dual-compilation` fuera del repo (#251) [DUAL-COMP-D355] [IRP-CARGADOR-D355]
+
+### Hecho DAY355
+- **#250** (sin EMECAS; `test-dual-compilation` no está en él): DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 **CERRADA**.
+  Fuera del índice los 4 ficheros de `plugin-loader/build-enterprise/` (trackeados desde `e87ae12c`, DAY162) y la
+  línea `plugin-loader/build-enterprise/` en `.gitignore`; en `test-dual-compilation`, `set -o pipefail` (antes, el
+  código de salida de `make … | tail -2` era el de `tail`), `vagrant ssh defender -c` y `mkdir -p` del directorio; y
+  `make test-dual-compilation-receta` (Mac, sin VMs). Commits `58e688c28` y `cccfc0e78`; merge `7137e6a2f`.
+- **#251** (un PR con cuatro deudas y un EMECAS, decisión de Alonso DAY355): commits `784b2aef8`, `b287ac5e4`,
+  `567be9904` y `137de5e47`; merge `3f2ff2691`. EMECAS+++ desde cero sobre `137de5e47`: **VERDE en 5h03m**, 28 de 28
+  hitos (`emecas_20261213_091947.log`); `git diff --stat 137de5e47 main`, vacío.
+  - **DEBT-IRP-ISOLATE-CONFIG-UN-CARGADOR-001** (abierta y **CERRADA** DAY355). `common/include/argus/irp_config.hpp`
+    (como `safe_exec.hpp`): `IsolateConfig`, sus validadores, `from_file` (lanza, para los tests), `cargar` (no lanza
+    nunca), `avisos()` y `decidir()`. Lo usan `argus-network-isolate` y el `parse_irp` del firewall (antes, jsoncpp
+    sin validar ni log). Decisiones de Alonso DAY355: defectos propios para los campos con datos del lab
+    (`campos_con_defecto_propio()`): `isolate_interface` `""` (sin interfaz: el firewall no lanza el aislamiento, cuenta
+    y avisa; `argus-network-isolate` sigue exigiendo `--interface`), `whitelist_ips`, `whitelist_ports` y
+    `auto_isolate_event_types` `[]`; los demás, el valor del JSON (DAY308), comprobado por test. El firewall arranca sin
+    `isolate.json` o con él roto (regla DAY291, antes no arrancaba: decisión DAY144) con `auto_isolate=false` y
+    `[IRP-AVISO]` al arrancar y cada `protegidos.aviso_sec`. `config/isolate.json`: los valores del lab como ejemplo
+    vivo y un `_comment_<campo>` por campo (formato, qué poner en una instalación, defecto).
+  - **test-dual-compilation**: cada paso en `scripts/testing/dual_compilation.sh`, en el defender con `$(EN_DEFENDER)`
+    (`con_limite.pl`, el límite largo de `all.yml`, 3600 s); compila en `/tmp/argus-dual-compilation/<paso>` del
+    defender, vaciado al empezar, fuera del repo y de los build del pipeline; el `nproc` del defender; si `cmake` falla,
+    enseña su salida.
+  - **clean-host-builds**: también `plugin-loader/build-*`.
+  - Arreglo durante la prueba (`137de5e47`): `lista()` y `avisos()` sin `const char* + std::string`.
+
+### Medido DAY355
+- **`test_isolate_config`** (entorno de Claude, g++ 13 con `-Wall -Wextra -Wpedantic -Werror`): 34 → 53 casos; contra
+  10 variantes rotas a propósito (interfaz `eth0`, sin `SIN_INTERFAZ`, umbral con `<=`, avisos sin la interfaz, listas
+  sin marcar descartes, rollback 301, `cargar` con `leido=true`, JSON sin un `_comment_`, sin `whitelist_ports` o con
+  otra `table_name`), cada una falla donde le toca.
+- **`test_irp_config_firewall`** (nuevo, GTest, 9 casos): desde DAY154 (`f27f3f9c`, la reescritura de
+  `test_auto_isolate.cpp`) ningún test nombraba `parse_irp`, `should_auto_isolate` ni `check_auto_isolate`. Contra 6
+  variantes rotas (`parse_irp` con `from_file`, sin contar `SIN_INTERFAZ`, `INTERNAL_THREAT` como `c2_beacon`, sin
+  copiar la interfaz, sin avisos, umbral − 0,01), las 6 se ven. Una interfaz maliciosa (`eth1;reboot`) ya no llega al
+  `execv` (antes, el firewall la pasaba sin mirar).
+- **`test-dual-compilation-receta`**: 21 casos en #250 (contra main, 11 fallos: con `make` roto en cualquiera de los 4
+  pasos, salida 0); 36 en #251 (contra la receta de #250, 15 fallos).
+- **El build del defender**: GCC 12.2 con `-O3 -march=native -flto -Werror` (perfil production) daba
+  `stringop-overflow` en `lista()` (`irp_config.hpp:128`, `(i ? "," : "") + std::to_string(v[i])`) y no enlazaban
+  `firewall-acl-agent`, `firewall_tests` ni `test_irp_config_firewall`. En el entorno de Claude no se reprodujo: ni
+  g++ 13 ni el g++ 12.4 de Ubuntu con los mismos flags. Con dos `+=`: `make pipeline-build` 0, `make test-components`
+  96/96, `test_isolate_config` y `test_irp_config_firewall` `Passed`.
+- **`argus-network-isolate` con `-O3 -flto -Werror`** (g++ 12.4, entorno de Claude): otro `stringop-overflow`
+  (`__builtin_memmove`, `stl_algobase.h:434`), también con el código anterior a DAY355. No afecta: el Makefile lo
+  compila en Debug con `-O0`.
+- **`test-dual-compilation` en el lab** (defender del `vagrant up` de DAY355, con el Vault de desarrollo): salida 0,
+  los 4 pasos OK; `git status` sin cambios; en `/tmp/argus-dual-compilation`, `common-off`, `common-on`,
+  `plugin-loader-off` y `plugin-loader-on`, con `ARGUS_VAULT_ENABLED` OFF, ON, OFF y ON (en el plugin-loader,
+  `UNINITIALIZED`: su CMake no lo declara con `option()`); `common/build` del pipeline, `OFF`.
+- **En el EMECAS de #251**: `[CLEAN-HOST] PASA` (1); `test_irp_config_firewall` y `test_isolate_config` `Passed`; en
+  `logs/lab/firewall-agent.log`, 32 `[IRP] [CONFIG]` (16 campos, dos arranques), 0 `[IRP] [CONFIG-DEFAULT]` y 0
+  `[IRP-AVISO]`.
+- **clang-tidy 18** (entorno de Claude, `.clang-tidy` del repo) sobre lo tocado: 0 del analyzer; un
+  `bugprone-exception-escape` nuevo en el `main` de `test_isolate_config` (cuenta, no falla); los tres `empty-catch`
+  de `argus-network-isolate` ya estaban.
+- **El Mac tiene `nproc`** (`/usr/local/bin/nproc`): los pasos 1, 3 y 4 de la receta anterior, con `$$(nproc)` entre
+  comillas dobles, compilaban en el defender con el número de hilos del Mac.
+
+### Deudas
+- **DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 — CERRADA** (#250).
+- **DEBT-IRP-ISOLATE-CONFIG-UN-CARGADOR-001 — abierta y CERRADA DAY355** (#251). Cierra también lo pendiente de DAY354:
+  los otros defectos de `isolate.hpp`.
+- Lo que quedaba de `test-dual-compilation` (sin límite, `common/build` en ON tras los pasos 3 y 4, el `nproc` del
+  Mac) y `clean-host-builds` sin `build-enterprise`: **hecho** en #251.
+- Pendiente de decisión de Alonso: si el `stringop-overflow` de `argus-network-isolate` con `-O3 -flto` (ver Medido)
+  merece deuda propia, ya que hoy no se compila así.
+
+### Lecciones DAY355
+- **Probar con los flags y el compilador del perfil que va al EMECAS**: un test enlazado a mano sin `-O3 -flto` no ve
+  los avisos que `-Werror` convierte en error; el `make pipeline-build` del defender, antes del EMECAS, lo cazó (la
+  lección de DAY339, otra vez).
+- **GCC 12.2 con `-O3 -flto` da `stringop-overflow` en `const char* + std::string`**: se escribe con `+=`. Ni g++ 13 ni
+  g++ 12.4 lo reproducen: manda el compilador del defender.
+- **`$(…)` entre comillas dobles en un `vagrant ssh -c "…"` se expande en el Mac**, no en la VM; lo que tenga que
+  ejecutarse en la VM, en un script de la VM o entre comillas simples.
+- **El log del EMECAS no dice sobre qué commit corrió**: se ata con el push antes de lanzar y `git diff --stat <commit>
+  main` vacío al mergear.
+- **Un parcheador que se niega porque el sha256 ya es el de llegada**: el cambio ya está en el disco; se comprueban los
+  sha256 de llegada de todos los ficheros (`shasum -a 256 -c`) antes de commitear.
+- **En `CMakeCache.txt`, una variable que el CMake no declara con `option()` sale como `UNINITIALIZED`**: el valor vale,
+  el tipo no.
+- **En un `git worktree`, `.git` es un fichero**: un parcheador que comprueba la raíz con `isdir(".git")` falla ahí.
