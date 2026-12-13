@@ -12088,8 +12088,7 @@ una rama de archivo; EMECAS+++ verde desde cero.
   los otros defectos de `isolate.hpp`.
 - Lo que quedaba de `test-dual-compilation` (sin límite, `common/build` en ON tras los pasos 3 y 4, el `nproc` del
   Mac) y `clean-host-builds` sin `build-enterprise`: **hecho** en #251.
-- Pendiente de decisión de Alonso: si el `stringop-overflow` de `argus-network-isolate` con `-O3 -flto` (ver Medido)
-  merece deuda propia, ya que hoy no se compila así.
+- El `stringop-overflow` de `argus-network-isolate` con `-O3 -flto`: no es deuda (ver DAY355, tarde).
 
 ### Lecciones DAY355
 - **Probar con los flags y el compilador del perfil que va al EMECAS**: un test enlazado a mano sin `-O3 -flto` no ve
@@ -12106,3 +12105,35 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **En `CMakeCache.txt`, una variable que el CMake no declara con `option()` sale como `UNINITIALIZED`**: el valor vale,
   el tipo no.
 - **En un `git worktree`, `.git` es un fichero**: un parcheador que comprueba la raíz con `isdir(".git")` falla ahí.
+
+## DAY355 (tarde) — el `stringop-overflow` de `argus-network-isolate` era del entorno de Claude; DEBT-LAB-RUNTIME-STANDARD-001, recuperada [RUNTIME-STANDARD-D355]
+
+### Medido DAY355 (tarde)
+- **El aviso no es nuestro ni existe en el defender**: en el entorno de Claude (g++ 12.4 de Ubuntu) la cadena entera
+  está en `fmt` (`fmt/format.h:2792`, `assign` → `resize` → `grow` → `std::uninitialized_copy`). En el defender, con los
+  flags del perfil production (`-O3 -march=native -DNDEBUG -flto -Werror`), `argus-network-isolate` compila: `make`
+  sale con 0 (libfmt-dev 9.1.0+ds1-2, libspdlog-dev 1:1.10.0+ds-0.4). Decisión de Alonso DAY355: sin deuda propia.
+- **Por qué compila en Debug**: el `-DCMAKE_BUILD_TYPE=Debug … -g -O0` de `argus-network-isolate-build` entró con el
+  primer commit del binario (`6480e234`, 5-may, «ADR-042 IRP sesión 1/3»), sin motivo en el mensaje ni en los ADR-042.
+  `argus-network-isolate-install` copia ese binario a `/usr/local/bin`: el que el firewall ejecuta como root.
+- **DEBT-LAB-RUNTIME-STANDARD-001** (abierta DAY296, línea única del BACKLOG, nunca en el prompt): repaso de sus puntos
+  sobre main `15455b30`, leyendo el código:
+  - `argus-network-isolate` en Debug fijo: **sigue**; con los flags de production compila en el defender (arriba).
+  - `build-debug` escrito a mano en el Makefile: **hecho** (0 apariciones).
+  - `logging.level` de sniffer y ml-detector (hipótesis DEBUG): hoy `INFO` en los dos y `info` en el firewall.
+  - Aviso periódico de `[CONFIG-DEFAULT]`: **hecho para el IRP** (#251, `[IRP-AVISO]`); en los demás, sin medir.
+  - `firewall-acl-agent/include/crash_diagnostics.hpp.broken` y `firewall_observability_logger.hpp.broken`: **siguen**
+    trackeados; nadie los nombra fuera de `docs/`.
+  - PROFILE frente a `build-active` (DEBT-PROFILE-COHERENCE-001), la config del firewall por enlace en
+    `/etc/ml-defender`, el doble vaciado por línea del logger del firewall y el `Permission denied` de `/vagrant/*.sh` en
+    el client: sin medir.
+
+### Deudas
+- **DEBT-LAB-RUNTIME-STANDARD-001 — ABIERTA** (DAY296, recuperada DAY355; decisión de Alonso DAY355): entra en la lista
+  de menores del prompt. Antes de programarla, medir los cuatro puntos sin medir.
+
+### Lecciones DAY355 (tarde)
+- **Una deuda que solo vive en una línea del BACKLOG se pierde** (DEBT-LAB-RUNTIME-STANDARD-001: de DAY296 a DAY355 sin
+  nombrarse): al abrir una deuda, va también a la lista de «Lo siguiente» del prompt.
+- **Al revés que por la mañana: un aviso del compilador de mi entorno puede no existir en el defender**: antes de
+  abrir una deuda por un aviso, se mide con el compilador y las bibliotecas del defender.
