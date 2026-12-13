@@ -394,6 +394,26 @@ if(BUILD_TESTS)
     )
     add_test(NAME test_auto_isolate COMMAND test_auto_isolate)
 
+    # [IRP-CARGADOR-D355] test_irp_config_firewall — parse_irp con el cargador común y la decisión del IRP (GTest)
+    add_executable(test_irp_config_firewall
+            tests/unit/test_irp_config_firewall.cpp
+            tests/test_globals_stub.cpp
+    )
+    target_include_directories(test_irp_config_firewall
+            PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/core
+    )
+    target_compile_definitions(test_irp_config_firewall PRIVATE
+            ARGUS_ISOLATE_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../tools/argus-network-isolate/config/isolate.json")
+    target_link_libraries(test_irp_config_firewall
+            PRIVATE
+            firewall_core
+            GTest::gtest
+            GTest::gtest_main
+    )
+    add_test(NAME test_irp_config_firewall COMMAND test_irp_config_firewall)
+
     # test_autonomy_subscriber — standalone (propio main, sin GTest)
     add_executable(test_autonomy_subscriber
             tests/test_autonomy_subscriber.cpp

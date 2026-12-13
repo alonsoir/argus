@@ -168,13 +168,19 @@ struct LoggingConfigNew {
 //===----------------------------------------------------------------------===//
 // IRP Configuration (ADR-042 — auto-isolate via argus-network-isolate)
 //===----------------------------------------------------------------------===//
+// [IRP-CARGADOR-D355] DEBT-IRP-ISOLATE-CONFIG-UN-CARGADOR-001: parse_irp lee isolate.json con el cargador común
+// (common/include/argus/irp_config.hpp, el mismo que argus-network-isolate). Los defectos son los de ese cargador:
+// sin fichero o sin auto_isolate, false (sin aislamiento automático) y el agente arranca (regla DAY291); sin
+// isolate_interface, "" (no se lanza el aislamiento y se avisa); sin auto_isolate_event_types, [].
 struct IrpConfig {
-    bool        auto_isolate           = false;  // sin política — siempre sobreescrito por isolate.json (única fuente de verdad)
+    bool        auto_isolate           = false;
     float       threat_score_threshold = 0.95f;  // float: consistente con Detection::confidence (protobuf float)
-    std::string isolate_interface      = "eth0";
+    std::string isolate_interface;               // "" = sin interfaz: no se lanza el aislamiento [IRP-CARGADOR-D355]
     std::string isolate_config_path    = "/etc/ml-defender/firewall-acl-agent/isolate.json";
     std::string isolate_binary_path    = "/usr/local/bin/argus-network-isolate";
     std::vector<std::string> auto_isolate_event_types;
+    std::vector<std::string> informe;  // [IRP-CARGADOR-D355] [CONFIG]/[CONFIG-DEFAULT], una línea por campo
+    std::vector<std::string> avisos;   // [IRP-CARGADOR-D355] [IRP-AVISO], al arrancar y cada protegidos.aviso_sec
 };
 
     //===----------------------------------------------------------------------===//

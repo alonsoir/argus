@@ -1178,6 +1178,9 @@ int main(int argc, char** argv) {
             "irp_threshold",    config.irp.threat_score_threshold,
             "irp_interface",    config.irp.isolate_interface);
 
+        // [IRP-CARGADOR-D355] lo que hay que arreglar en isolate.json (se repite cada protegidos.aviso_sec)
+        for (const auto& a : config.irp.avisos) std::cerr << a << std::endl;
+
         // DEBT-IRP-AUTOISO-FALSE-001: WARNING prominente cuando IRP desactivado
         if (!config.irp.auto_isolate) {
             FIREWALL_LOG_WARN("════════════════════════════════════════════════════════");
@@ -1342,6 +1345,13 @@ int main(int argc, char** argv) {
                 if (std::chrono::duration_cast<std::chrono::seconds>(now - last_protegidos).count() >=
                     config.protegidos.aviso_sec) {
                     protegidos_vigilar(*protegidos, config);  // [PROTEGIDOS-MANIFIESTO-D318]
+                    for (const auto& a : config.irp.avisos) {  // [IRP-CARGADOR-D355]
+                        std::cerr << a << " (periódico)" << std::endl;
+                    }
+                    if (const uint64_t n = processor.irp_no_lanzados_sin_interfaz(); n > 0) {
+                        std::cerr << "[IRP-AVISO] aislamientos automaticos NO lanzados por falta de isolate_interface: "
+                                  << n << " desde el arranque (periódico)" << std::endl;
+                    }
                     protegidos_rp_filter(*protegidos);        // [PROTEGIDOS-RP-FILTER-D321]
                     if (config.operation.dry_run) {  // [PROTEGIDOS-VIGIA-D320]
                         std::cerr << "[PROTEGIDOS-VIGIA] dry_run: no se compara el kernel con el manifiesto" << std::endl;
