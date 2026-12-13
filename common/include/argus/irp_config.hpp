@@ -119,13 +119,19 @@ namespace detalle {
 
 inline std::string lista(const std::vector<std::string>& v) {
     std::string s = "[";
-    for (size_t i = 0; i < v.size(); ++i) s += (i ? "," : "") + v[i];
+    for (size_t i = 0; i < v.size(); ++i) {  // sin const char* + string: GCC 12 -O3 -flto daba stringop-overflow
+        if (i) s += ',';
+        s += v[i];
+    }
     return s + "]";
 }
 
 inline std::string lista(const std::vector<int>& v) {
     std::string s = "[";
-    for (size_t i = 0; i < v.size(); ++i) s += (i ? "," : "") + std::to_string(v[i]);
+    for (size_t i = 0; i < v.size(); ++i) {  // ídem
+        if (i) s += ',';
+        s += std::to_string(v[i]);
+    }
     return s + "]";
 }
 
@@ -292,7 +298,10 @@ inline std::vector<std::string> avisos(const IsolateConfig& cfg) {
                     "(auto_isolate=false, sin aislamiento automatico)");
     } else if (!cfg.por_defecto.empty()) {
         std::string c;
-        for (size_t i = 0; i < cfg.por_defecto.size(); ++i) c += (i ? ", " : "") + cfg.por_defecto[i];
+        for (size_t i = 0; i < cfg.por_defecto.size(); ++i) {  // ídem
+            if (i) c += ", ";
+            c += cfg.por_defecto[i];
+        }
         a.push_back("[IRP-AVISO] " + cfg.config_path + ": campos con su defecto (ausentes o mal formados): " + c);
     }
     if (cfg.auto_isolate && cfg.isolate_interface.empty())
