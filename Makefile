@@ -1887,6 +1887,10 @@ test-enterprise-plugin:
 	  (echo "FAILED: test-enterprise-plugin -- Vault dev mode corriendo?" && exit 1)
 	@echo "=== test-enterprise-plugin PASSED ==="
 
+# [DUAL-COMP-D355] DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001: cada paso, con «set -o pipefail» (sin él, el código de
+# salida de «make | tail -2» es el de tail y un make roto salía verde) y con el nombre de la VM; build-enterprise ya no
+# está en el índice (lo ignora .gitignore) y el paso 2 lo crea. Fuera del EMECAS; necesita el Vault de desarrollo del
+# defender. Pendiente: el límite de cada llamada y que los pasos 3 y 4 dejan common/build con ARGUS_VAULT_ENABLED=ON.
 test-dual-compilation:
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -1895,22 +1899,29 @@ test-dual-compilation:
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@echo ""
 	@echo "── [1/4] plugin-loader community (ARGUS_VAULT_ENABLED=OFF) ──"
-	@vagrant ssh -c "cd /vagrant/plugin-loader/build && cmake -DCMAKE_BUILD_TYPE=Debug .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
+	@vagrant ssh defender -c "set -o pipefail && cd /vagrant/plugin-loader/build && cmake -DCMAKE_BUILD_TYPE=Debug .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
 	@echo "✅ plugin-loader community OK"
 	@echo "── [2/4] plugin-loader enterprise (ARGUS_VAULT_ENABLED=ON) ──"
-	@vagrant ssh -c 'PUBKEY_HEX=$$(VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault kv get -field=hex secret/argus/enterprise/vendor-pubkey) && cd /vagrant/plugin-loader/build-enterprise && cmake -DCMAKE_BUILD_TYPE=Debug -DARGUS_VAULT_ENABLED=ON -DARGUS_ENTERPRISE_PUBKEY_HEX=$$PUBKEY_HEX .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2'
+	@vagrant ssh defender -c 'set -o pipefail && PUBKEY_HEX=$$(VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault kv get -field=hex secret/argus/enterprise/vendor-pubkey) && mkdir -p /vagrant/plugin-loader/build-enterprise && cd /vagrant/plugin-loader/build-enterprise && cmake -DCMAKE_BUILD_TYPE=Debug -DARGUS_VAULT_ENABLED=ON -DARGUS_ENTERPRISE_PUBKEY_HEX=$$PUBKEY_HEX .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2'
 	@echo "✅ plugin-loader enterprise OK"
 	@echo "── [3/4] common/ community (ARGUS_VAULT_ENABLED=OFF) ──"
-	@vagrant ssh -c "cd /vagrant/common/build && cmake -DARGUS_VAULT_ENABLED=OFF .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
+	@vagrant ssh defender -c "set -o pipefail && cd /vagrant/common/build && cmake -DARGUS_VAULT_ENABLED=OFF .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
 	@echo "✅ common/ community OK"
 	@echo "── [4/4] common/ enterprise (ARGUS_VAULT_ENABLED=ON) ──"
-	@vagrant ssh -c "cd /vagrant/common/build && cmake -DARGUS_VAULT_ENABLED=ON .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
+	@vagrant ssh defender -c "set -o pipefail && cd /vagrant/common/build && cmake -DARGUS_VAULT_ENABLED=ON .. > /dev/null 2>&1 && make -j$$(nproc) 2>&1 | tail -2"
 	@echo "✅ common/ enterprise OK"
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
 	@echo "║  ✅ DUAL-COMPILATION PASSED — community + enterprise OK   ║"
 	@echo "║  DEBT-EMECAS-DUAL-COMPILATION-001: CERRADA               ║"
 	@echo "╚════════════════════════════════════════════════════════════╝"
+
+# [DUAL-COMP-D355] test-dual-compilation-receta (Mac, sin VMs ni red): con vagrant, cmake, make, vault y nproc falsos,
+# un make roto en cualquiera de los 4 pasos hace fallar test-dual-compilation y para ahí; el paso 2 crea
+# build-enterprise si falta; las 4 llamadas, a «defender». Cada comprobación, también contra la receta rota a propósito.
+.PHONY: test-dual-compilation-receta
+test-dual-compilation-receta:
+	@bash scripts/testing/test_dual_compilation_receta.sh
 
 vault-dev-seed:
 	@echo "── Preparando seed enterprise en Vault dev ──"
