@@ -405,7 +405,8 @@ if(BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/src/core
     )
     target_compile_definitions(test_irp_config_firewall PRIVATE
-            ARGUS_ISOLATE_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../tools/argus-network-isolate/config/isolate.json")
+            ARGUS_ISOLATE_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../tools/argus-network-isolate/config/isolate.json"
+            FIREWALL_JSON="${CMAKE_CURRENT_SOURCE_DIR}/config/firewall.json")  # [RUTA-CONFIG-D356]
     target_link_libraries(test_irp_config_firewall
             PRIVATE
             firewall_core
@@ -483,6 +484,16 @@ if(BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/include
     )
     add_test(NAME test_observability_logger COMMAND test_observability_logger)
+    # test_config_log - DAY356, common/include/argus/config_log.hpp (líneas de configuración clave=valor); aquí porque
+    # los tests de common/ no se lanzan (DEBT-COMMON-CTEST-SIN-LANZAR-001). Header-only, CHECK propio [CONFIG-CLAVE-VALOR-D356]
+    add_executable(test_config_log
+            tests/unit/test_config_log.cpp
+    )
+    target_include_directories(test_config_log
+            PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../common/include
+    )
+    add_test(NAME test_config_log COMMAND test_config_log)
 
 # ── Test A: Autonomy E2E DAY 156 ─────────────────────────────────────────────
 add_executable(test_autonomy_e2e

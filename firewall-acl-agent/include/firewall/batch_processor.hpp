@@ -96,7 +96,7 @@ struct BatchProcessorConfig {
     // Filtering
     float confidence_threshold{0.8f};         ///< Minimum confidence to block
     bool block_low_confidence{false};         ///< Block IPs with low confidence
-    nlohmann::json alerting_json{{"alerting", {{"enabled", false}}}};  ///< DEBT-ALERTING-EDGE-SOS-001
+    // [RUTA-CONFIG-D356] fuera alerting_json: nadie lo leía (alert_client se retiró del firewall, DEBT-ALERTING-VAULT-001)
 };
 
 //===----------------------------------------------------------------------===//

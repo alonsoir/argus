@@ -31,6 +31,7 @@
 #include <nlohmann/json.hpp>
 #include "firewall/zmq_subscriber.hpp"
 #include "firewall/etcd_client.hpp"
+#include "argus/config_log.hpp"  // [RUTA-CONFIG-D356]
 #include "firewall/autonomy_subscriber.hpp"
 #include "firewall/autonomy_reactor.hpp"
 
@@ -637,7 +638,9 @@ int main(int argc, char** argv) {
         std::abort();
     });
     // Parse command line arguments
-    std::string config_path = "/etc/ml-defender/firewall-acl-agent/firewall.json";  // ✅ Prod path — symlink → /vagrant/ en dev
+    // [RUTA-CONFIG-D356] el JSON de -c manda; el defecto (config_loader.hpp), solo si no llega -c
+    std::string config_path = mldefender::firewall::kRutaConfigDefecto;
+    std::string config_origen = "defecto";
     bool test_config = false;
     bool verbose = false;
     bool quiet = false;
@@ -654,6 +657,7 @@ int main(int argc, char** argv) {
         } else if (arg == "-c" || arg == "--config") {
             if (i + 1 < argc) {
                 config_path = argv[++i];  // ✅ Use user-provided path
+                config_origen = "-c";
             } else {
                 std::cerr << "[ERROR] --config requires a file path" << std::endl;
                 return 1;
@@ -665,6 +669,23 @@ int main(int argc, char** argv) {
         } else if (arg == "--quiet") {
             quiet = true;
         }
+    }
+
+    // [RUTA-CONFIG-D356] una sola ruta para todo el proceso: absoluta y normalizada, dicha en el log; la reciben el
+    // cargador, el plugin-loader, el cliente etcd (también para su semilla) y el SeedClient del suscriptor ZMQ.
+    {
+        std::error_code ec;
+        const auto absoluta = std::filesystem::absolute(config_path, ec);
+        if (!ec && !config_path.empty()) config_path = absoluta.lexically_normal().string();
+        argus::config_log::Campo c;
+        c.comp = "firewall-acl-agent";
+        c.campo = "fichero";
+        c.valor = config_path;
+        c.origen = config_origen;
+        c.id = config_origen == "-c" ? "CFG_FICHERO_C" : "CFG_FICHERO_DEFECTO";
+        c.msg = config_origen == "-c" ? "JSON de configuración recibido con -c"
+                                      : "sin -c: JSON de configuración por defecto";
+        argus::config_log::escribir(std::cout, c);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -824,7 +845,8 @@ int main(int argc, char** argv) {
         try {
             etcd_client = std::make_unique<mldefender::firewall::EtcdClient>(
                 lectura_etcd.config,
-                "firewall-acl-agent"
+                "firewall-acl-agent",
+                config_path  // [RUTA-CONFIG-D356] la semilla del cifrado, del mismo JSON
             );
             etcd_client->arrancar(config_path);
         } catch (const std::exception& e) {
@@ -1116,11 +1138,9 @@ int main(int argc, char** argv) {
 
         FIREWALL_LOG_INFO("Initializing batch processor");
         BatchProcessor processor(ipset, batch_config);
-        // ── AlertClient config (DEBT-ALERTING-EDGE-SOS-001) ──────────────────
-        try {
-            std::ifstream falert("/etc/ml-defender/firewall-acl-agent/firewall.json");
-            if (falert.good()) batch_config.alerting_json = nlohmann::json::parse(falert);
-        } catch (...) {}
+        // [RUTA-CONFIG-D356] aquí se leía «alerting» de una ruta fija, en silencio (catch (...)) y después de crear
+        // el BatchProcessor, que no lo usaba: código muerto, fuera. El bloque, si llega, lo avisa el cargador
+        // ([CONFIG-OBSOLETO]; DEBT-ALERTING-VAULT-001, DEBT-CONFIG-OBSOLETOS-RETIRAR-001).
         processor.set_irp_config(config.irp);  // ADR-042
 
     // ── Recidivism config (RECIDIVISM-D276) ──────────────────────────────────
@@ -1202,6 +1222,7 @@ int main(int argc, char** argv) {
 
         ZMQSubscriber::Config zmq_config;
         zmq_config.endpoint = config.zmq.endpoint;
+        zmq_config.ruta_config = config_path;  // [RUTA-CONFIG-D356] la semilla del CryptoTransport, del mismo JSON
         zmq_config.topic = config.zmq.topic;
         zmq_config.recv_timeout_ms = config.zmq.recv_timeout_ms;
         zmq_config.linger_ms = config.zmq.linger_ms;

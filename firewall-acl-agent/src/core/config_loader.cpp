@@ -7,8 +7,10 @@
 #include "firewall/set_name_validator.hpp"
 #include "argus/ip_cidr_validator.hpp"
 #include "argus/irp_config.hpp"  // [IRP-CARGADOR-D355]
+#include "argus/config_log.hpp"  // [RUTA-CONFIG-D356]
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <safe_path/safe_path.hpp>
 #include <stdexcept>
@@ -153,8 +155,10 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     if (root.isMember("recidivism")) {
         config.recidivism = parse_recidivism(root["recidivism"]);
     }
-    // ADR-042: cargar IRP config desde isolate.json (path fijo producción)
-    config.irp = parse_irp("/etc/ml-defender/firewall-acl-agent/isolate.json");
+    // ADR-042: cargar IRP config desde isolate.json. [RUTA-CONFIG-D356] su ruta, del campo irp.isolate_json de este
+    // JSON (antes, fija en el código); y los bloques que ya no se aplican, avisados.
+    config.irp = parse_irp(leer_ruta_isolate(root, std::cout));
+    avisar_obsoletos(root, std::cout);
 
     // [DDOS-SHADOW-D293] política por víctima en sombra. El JSON manda; campo ausente o inválido -> defecto validado,
     // aviso [CONFIG-DEFAULT] con campo, formato y límites, y el agente arranca igual. Validación explícita (sin get_optional).
@@ -512,6 +516,67 @@ IPTablesConfigNew ConfigLoader::parse_iptables(const Json::Value& json) {
     config.create_chain = get_optional<bool>(json, "create_chain", true);
     config.insert_rule_position = get_optional<int>(json, "insert_rule_position", 1);
     return config;
+}
+
+// [RUTA-CONFIG-D356] irp.isolate_json (ver config_loader.hpp)
+std::string ConfigLoader::leer_ruta_isolate(const Json::Value& root, std::ostream& log) {
+    namespace cl = argus::config_log;
+    cl::Campo c;
+    c.comp = "firewall-acl-agent";
+    c.campo = "irp.isolate_json";
+    const auto defecto = [&](const char* motivo, const std::string& msg) {
+        c.nivel = cl::Nivel::defecto;
+        c.valor = kRutaIsolateDefecto;
+        c.origen = "defecto";
+        c.motivo = motivo;
+        c.id = std::string("CFG_DEFECTO_") + motivo;
+        for (auto& ch : c.id) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        c.msg = msg;
+        cl::escribir(log, c);
+        return std::string(kRutaIsolateDefecto);
+    };
+    const std::string formato = "cadena con la ruta absoluta de isolate.json, bajo " + std::string(kPrefijoConfig);
+    if (!root.isObject() || !root.isMember("irp") || !root["irp"].isObject() || !root["irp"].isMember("isolate_json")) {
+        return defecto("ausente", "falta el campo; se aplica el defecto validado (formato: " + formato + ")");
+    }
+    const Json::Value& v = root["irp"]["isolate_json"];
+    if (!v.isString()) {
+        return defecto("tipo", "el campo no es una cadena; se aplica el defecto validado (formato: " + formato + ")");
+    }
+    const std::string ruta = v.asString();
+    if (ruta.empty()) {
+        return defecto("vacio", "el campo está vacío; se aplica el defecto validado (formato: " + formato + ")");
+    }
+    const std::string normal = std::filesystem::path(ruta).lexically_normal().string();
+    if (normal.rfind(kPrefijoConfig, 0) != 0) {
+        return defecto("prefijo", "la ruta '" + ruta + "' está fuera de " + std::string(kPrefijoConfig) +
+                                  "; se aplica el defecto validado (formato: " + formato + ")");
+    }
+    c.nivel = cl::Nivel::config;
+    c.valor = normal;
+    c.origen = "json";
+    c.id = "CFG_JSON";
+    c.msg = "valor del JSON";
+    cl::escribir(log, c);
+    return normal;
+}
+
+// [RUTA-CONFIG-D356] bloques que el firewall ya no aplica (ver config_loader.hpp)
+void ConfigLoader::avisar_obsoletos(const Json::Value& root, std::ostream& log) {
+    namespace cl = argus::config_log;
+    if (root.isObject() && root.isMember("alerting")) {
+        cl::Campo c;
+        c.nivel = cl::Nivel::obsoleto;
+        c.comp = "firewall-acl-agent";
+        c.campo = "alerting";
+        c.valor = "sin_uso";
+        c.origen = "json";
+        c.motivo = "sin_uso";
+        c.id = "CFG_OBSOLETO_SIN_USO";
+        c.msg = "el firewall no envía alertas (se retiró alert_client; DEBT-ALERTING-VAULT-001): el bloque no se aplica "
+                "y se retirará de las plantillas (DEBT-CONFIG-OBSOLETOS-RETIRAR-001)";
+        cl::escribir(log, c);
+    }
 }
 
 IrpConfig ConfigLoader::parse_irp(const std::string& isolate_json_path) {

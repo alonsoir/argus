@@ -95,8 +95,7 @@ ZMQSubscriber::ZMQSubscriber(BatchProcessor& processor,
 
     // ADR-013 PHASE 2 — DAY 98: inicializar CryptoTransport
     try {
-        seed_client_ = std::make_unique<ml_defender::SeedClient>(
-            "/etc/ml-defender/firewall-acl-agent/firewall.json");
+        seed_client_ = std::make_unique<ml_defender::SeedClient>(config_.ruta_config);  // [RUTA-CONFIG-D356]
         seed_client_->load();
         rx_ = std::make_unique<crypto_transport::CryptoTransport>(
             *seed_client_, ml_defender::crypto::CTX_ML_TO_FIREWALL);
