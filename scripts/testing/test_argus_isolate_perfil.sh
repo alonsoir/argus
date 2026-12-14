@@ -15,13 +15,16 @@ raiz=$(cd "$aqui/../.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 total=0
+# make interior sin nada del make que nos lanza: en el EMECAS llegamos desde «make … PROFILE=production», que va en
+# MAKEFLAGS y taparía el perfil por defecto (DAY356: el EMECAS cayó así en defecto_debug; a mano pasaba)
+mk_limpio() { env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u MAKEOVERRIDES -u PROFILE make "$@"; }
 acepta() { local n=$1; shift; if "$@"; then echo "✅ $n"; else echo "❌ $n"; total=$((total + 1)); fi; }
 rechaza() { local n=$1; shift; if "$@"; then echo "❌ $n (lo dio por bueno)"; total=$((total + 1)); else echo "✅ $n"; fi; }
 
 # receta <makefile> [PROFILE=x] -> líneas de make -n del target, en $T/r (salida de make en $T/r.rc)
 receta() {
   local mk=$1; shift
-  (cd "$raiz" && make -s -n -f "$mk" "$@" argus-network-isolate-build) > "$T/r" 2>&1
+  (cd "$raiz" && mk_limpio -s -n -f "$mk" "$@" argus-network-isolate-build) > "$T/r" 2>&1
   echo $? > "$T/r.rc"
 }
 # la línea del cmake de la receta (la de «cmake -D… /vagrant/tools/argus-network-isolate»)
@@ -34,7 +37,7 @@ una_linea_cmake() { [ "$(linea_cmake | wc -l | tr -d ' ')" = 1 ]; }
 # los imprime (sin --eval, que el make 3.81 del Mac no tiene); con -n, make imprime la orden tras «echo »
 flags_de() {
   printf 'include %s\nmostrar_flags_isolate: ; @echo $(CMAKE_FLAGS)\n' "$1" > "$T/mostrar.mk"
-  (cd "$raiz" && make -s -n -f "$T/mostrar.mk" PROFILE="$2" mostrar_flags_isolate 2>/dev/null) | sed -n 's/^echo //p'
+  (cd "$raiz" && mk_limpio -s -n -f "$T/mostrar.mk" PROFILE="$2" mostrar_flags_isolate 2>/dev/null) | sed -n 's/^echo //p'
 }
 flags_iguales() { local f; f=$(flags_de "$2" "$3"); [ -n "$f" ] && linea_cmake | grep -q -F -e "cmake $f /vagrant/tools/argus-network-isolate"; }
 deja_cache() { grep -q -F 'grep -E "^CMAKE_(BUILD_TYPE|CXX_FLAGS):" CMakeCache.txt' "$T/r"; }
