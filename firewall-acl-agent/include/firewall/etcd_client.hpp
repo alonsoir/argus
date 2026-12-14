@@ -23,7 +23,10 @@ namespace mldefender::firewall {
          * @param base bloque etcd ya leído por etcd_client::leer_bloque_etcd() (direcciones https y TLS)
          * @param component_name Component identifier (e.g., "firewall-acl-agent")
          */
-        EtcdClient(const etcd_client::Config& base, const std::string& component_name);  // [ETCD-CLIENTE-D316]
+        // [RUTA-CONFIG-D356] ruta_config: el JSON con el que arrancó el firewall (-c o defecto); de él saca el cliente su
+        // semilla (component_config_path). Antes, una ruta fija en el .cpp.
+        EtcdClient(const etcd_client::Config& base, const std::string& component_name,
+                   const std::string& ruta_config);  // [ETCD-CLIENTE-D316]
 
         ~EtcdClient();
 

@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "firewall/ddos_mitigacion.hpp"  // [DDOS-MITIGACION-B1-D301]
+#include <ostream>
 #include <string>
 #include <vector>
 #include <chrono>
@@ -13,6 +14,15 @@
 #include "protegidos/rangos.hpp"  // [PROTEGIDOS-D300]
 
 namespace mldefender::firewall {
+
+// [RUTA-CONFIG-D356] DEBT-LAB-RUNTIME-STANDARD-001, parte c1: las dos rutas por defecto, en un único sitio. El firewall
+// arranca con el JSON que recibe con -c (el que genere Jenkins/Jinja para cada instalación); este defecto, solo si no
+// llega -c. isolate.json: del campo irp.isolate_json de ese JSON; este defecto, solo si falta o no vale. Las dos, bajo
+// /etc/ml-defender/ (safe_path::resolve_config, Consejo DAY125). test-firewall-ruta-config comprueba que ningún otro
+// fichero del firewall las escribe.
+inline constexpr const char* kRutaConfigDefecto  = "/etc/ml-defender/firewall-acl-agent/firewall.json";
+inline constexpr const char* kRutaIsolateDefecto = "/etc/ml-defender/firewall-acl-agent/isolate.json";
+inline constexpr const char* kPrefijoConfig      = "/etc/ml-defender/";
 
 //===----------------------------------------------------------------------===//
 // Operation Configuration (DRY-RUN Support!)
@@ -176,7 +186,7 @@ struct IrpConfig {
     bool        auto_isolate           = false;
     float       threat_score_threshold = 0.95f;  // float: consistente con Detection::confidence (protobuf float)
     std::string isolate_interface;               // "" = sin interfaz: no se lanza el aislamiento [IRP-CARGADOR-D355]
-    std::string isolate_config_path    = "/etc/ml-defender/firewall-acl-agent/isolate.json";
+    std::string isolate_config_path    = kRutaIsolateDefecto;  // [RUTA-CONFIG-D356] lo fija irp.isolate_json
     std::string isolate_binary_path    = "/usr/local/bin/argus-network-isolate";
     std::vector<std::string> auto_isolate_event_types;
     std::vector<std::string> informe;  // [IRP-CARGADOR-D355] [CONFIG]/[CONFIG-DEFAULT], una línea por campo
@@ -255,12 +265,20 @@ class ConfigLoader {
 public:
     // public para testabilidad directa — función pura de parseo (ADR-042, DEBT-IRP-AUTOISO-FALSE-001)
     static IrpConfig parse_irp(const std::string& isolate_json_path);
+    // [RUTA-CONFIG-D356] irp.isolate_json del JSON del firewall: cadena no vacía bajo kPrefijoConfig. Ausente, de otro
+    // tipo, vacía o fuera del prefijo -> kRutaIsolateDefecto con [CONFIG-DEFAULT] y su motivo; si vale, [CONFIG].
+    // Nunca lanza (regla DAY291). Una línea clave=valor por llamada en log (argus/config_log.hpp).
+    static std::string leer_ruta_isolate(const Json::Value& root, std::ostream& log);
+    // [RUTA-CONFIG-D356] bloques del JSON que el firewall ya no aplica (hoy, alerting: DEBT-ALERTING-VAULT-001): una
+    // línea [CONFIG-OBSOLETO] por bloque presente, para que una plantilla vieja no pase en silencio. Decisión de Alonso
+    // DAY356: se avisan ahora y se retiran en un mantenimiento (DEBT-CONFIG-OBSOLETOS-RETIRAR-001).
+    static void avisar_obsoletos(const Json::Value& root, std::ostream& log);
     // public para testabilidad directa — valida CIDRs contra inyección (DEBT-AUTONOMY-REACTOR-CWE78-001)
     static AutonomyConfig parse_autonomy(const Json::Value& json,
                                          const std::string& config_path);
     // Load configuration from JSON file
     static FirewallAgentConfig load_from_file(const std::string& config_path,
-                                                const std::string& allowed_prefix = "/etc/ml-defender/");
+                                                const std::string& allowed_prefix = kPrefijoConfig);
     
     // Validation
     static void validate_config(const FirewallAgentConfig& config);

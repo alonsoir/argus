@@ -313,6 +313,11 @@
     "reconcile_interval_sec": 90,
     "zmq_endpoint": "ipc:///run/argus/autonomy.sock"
   },
+  "irp": {
+    "_comment_isolate_json": "[RUTA-CONFIG-D356] Ruta absoluta del isolate.json del IRP (la misma que lee argus-network-isolate con --config). Formato: cadena no vacía bajo /etc/ml-defender/. Si falta, no es cadena, está vacía o sale de /etc/ml-defender/, se aplica el defecto /etc/ml-defender/firewall-acl-agent/isolate.json con un aviso [CONFIG-DEFAULT] y su motivo, y el firewall arranca igual (regla DAY291). Cada arranque deja una línea [CONFIG] o [CONFIG-DEFAULT] con el valor aplicado.",
+    "isolate_json": "/etc/ml-defender/firewall-acl-agent/isolate.json"
+  },
+  "_comment_alerting": "[RUTA-CONFIG-D356] OBSOLETO: el firewall no envía alertas desde que se retiró alert_client (DEBT-ALERTING-VAULT-001). El bloque no se aplica; si llega, cada arranque lo avisa con [CONFIG-OBSOLETO]. Se mantiene para no romper plantillas y se retirará en un mantenimiento (DEBT-CONFIG-OBSOLETOS-RETIRAR-001).",
   "alerting": {
     "enabled": false,
     "providers": [

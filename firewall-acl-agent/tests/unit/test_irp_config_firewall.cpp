@@ -14,6 +14,9 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
+#include <sstream>
+#include <vector>
 #include <string>
 #include <unistd.h>
 
@@ -164,4 +167,99 @@ TEST_F(IrpFirewallTest, ConInterfazAislaConElUmbralExacto) {
     EXPECT_EQ(processor_->decision_irp(deteccion(protobuf::DetectionType::DETECTION_RANSOMWARE,
                                                  std::nextafter(u, 0.0f))),
               Decision::BAJO_UMBRAL);
+}
+
+// ── [RUTA-CONFIG-D356] irp.isolate_json y los bloques obsoletos (DEBT-LAB-RUNTIME-STANDARD-001, parte c1) ───────────
+// La ruta de isolate.json sale del JSON del firewall (antes, fija en el código). Cada caso, con la línea clave=valor
+// que deja en el log (argus/config_log.hpp). Predicciones escritas antes de compilar.
+namespace {
+Json::Value raiz_irp(const Json::Value& isolate_json) {
+    Json::Value r(Json::objectValue);
+    r["irp"] = Json::Value(Json::objectValue);
+    r["irp"]["isolate_json"] = isolate_json;
+    return r;
+}
+std::string ruta_y_log(const Json::Value& raiz, std::string& log) {
+    std::ostringstream os;
+    const std::string r = ConfigLoader::leer_ruta_isolate(raiz, os);
+    log = os.str();
+    return r;
+}
+// el log es una única línea, con salto final, que empieza por la etiqueta y lleva cada trozo
+bool una_linea(const std::string& log, const std::string& etiqueta, std::initializer_list<const char*> trozos) {
+    if (log.empty() || log.back() != '\n' || log.find('\n') != log.size() - 1) return false;
+    if (log.rfind(etiqueta + " comp=firewall-acl-agent campo=irp.isolate_json ", 0) != 0) return false;
+    for (const char* t : trozos) if (log.find(t) == std::string::npos) return false;
+    return true;
+}
+}  // namespace
+
+TEST(RutaIsolate, DelJsonSiVale) {
+    std::string log;
+    EXPECT_EQ(ruta_y_log(raiz_irp("/etc/ml-defender/otra-planta/isolate.json"), log),
+              "/etc/ml-defender/otra-planta/isolate.json");
+    EXPECT_TRUE(una_linea(log, "[CONFIG]", {"valor=/etc/ml-defender/otra-planta/isolate.json", "origen=json",
+                                            "id=CFG_JSON"})) << log;
+    EXPECT_EQ(log.find("motivo="), std::string::npos) << log;
+    // normalizada: lo que se aplica es lo que se dice
+    EXPECT_EQ(ruta_y_log(raiz_irp("/etc/ml-defender//a/./b/../isolate.json"), log), "/etc/ml-defender/a/isolate.json");
+    EXPECT_TRUE(una_linea(log, "[CONFIG]", {"valor=/etc/ml-defender/a/isolate.json"})) << log;
+}
+
+TEST(RutaIsolate, DefectoConSuMotivo) {
+    const std::string d = kRutaIsolateDefecto;
+    struct Caso { Json::Value raiz; const char* motivo; const char* id; };
+    Json::Value sin_irp(Json::objectValue);
+    Json::Value irp_no_objeto(Json::objectValue);
+    irp_no_objeto["irp"] = "isolate.json";
+    Json::Value irp_sin_campo(Json::objectValue);
+    irp_sin_campo["irp"] = Json::Value(Json::objectValue);
+    const std::vector<Caso> casos = {
+        {sin_irp, "motivo=ausente", "id=CFG_DEFECTO_AUSENTE"},
+        {irp_no_objeto, "motivo=ausente", "id=CFG_DEFECTO_AUSENTE"},
+        {irp_sin_campo, "motivo=ausente", "id=CFG_DEFECTO_AUSENTE"},
+        {Json::Value(Json::nullValue), "motivo=ausente", "id=CFG_DEFECTO_AUSENTE"},
+        {raiz_irp(42), "motivo=tipo", "id=CFG_DEFECTO_TIPO"},
+        {raiz_irp(Json::Value(Json::arrayValue)), "motivo=tipo", "id=CFG_DEFECTO_TIPO"},
+        {raiz_irp(""), "motivo=vacio", "id=CFG_DEFECTO_VACIO"},
+        {raiz_irp("/tmp/isolate.json"), "motivo=prefijo", "id=CFG_DEFECTO_PREFIJO"},
+        {raiz_irp("isolate.json"), "motivo=prefijo", "id=CFG_DEFECTO_PREFIJO"},
+        {raiz_irp("/etc/ml-defender/../shadow"), "motivo=prefijo", "id=CFG_DEFECTO_PREFIJO"},
+        {raiz_irp("/etc/ml-defenderX/isolate.json"), "motivo=prefijo", "id=CFG_DEFECTO_PREFIJO"},
+    };
+    for (const auto& c : casos) {
+        std::string log;
+        EXPECT_EQ(ruta_y_log(c.raiz, log), d) << c.motivo;
+        EXPECT_TRUE(una_linea(log, "[CONFIG-DEFAULT]", {("valor=" + d).c_str(), "origen=defecto", c.motivo, c.id}))
+            << log;
+    }
+}
+
+TEST(RutaIsolate, ElDefectoEsElDelJsonDelRepo) {
+    // el defecto del código y el valor que trae config/firewall.json, iguales (regla DAY308)
+    std::ifstream f(FIREWALL_JSON);
+    ASSERT_TRUE(f.good()) << FIREWALL_JSON;
+    Json::Value raiz;
+    Json::CharReaderBuilder b;
+    std::string err;
+    ASSERT_TRUE(Json::parseFromStream(b, f, &raiz, &err)) << err;
+    std::string log;
+    EXPECT_EQ(ruta_y_log(raiz, log), std::string(kRutaIsolateDefecto));
+    EXPECT_TRUE(una_linea(log, "[CONFIG]", {"origen=json"})) << log;
+    EXPECT_TRUE(raiz["irp"].isMember("_comment_isolate_json"));
+}
+
+TEST(RutaIsolate, ObsoletosSeAvisan) {
+    Json::Value raiz(Json::objectValue);
+    std::ostringstream os;
+    ConfigLoader::avisar_obsoletos(raiz, os);
+    EXPECT_EQ(os.str(), "");  // sin alerting, nada
+    raiz["alerting"] = Json::Value(Json::objectValue);
+    raiz["alerting"]["enabled"] = false;
+    ConfigLoader::avisar_obsoletos(raiz, os);
+    const std::string l = os.str();
+    EXPECT_EQ(l.rfind("[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=alerting ", 0), 0u) << l;
+    EXPECT_NE(l.find(" motivo=sin_uso "), std::string::npos) << l;
+    EXPECT_NE(l.find("DEBT-CONFIG-OBSOLETOS-RETIRAR-001"), std::string::npos) << l;
+    EXPECT_EQ(l.find('\n'), l.size() - 1) << l;
 }

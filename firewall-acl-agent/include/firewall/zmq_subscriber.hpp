@@ -108,6 +108,9 @@ public:
      */
     struct Config {
         std::string endpoint;           ///< ZMQ endpoint (e.g., "tcp://localhost:5572")
+        /// [RUTA-CONFIG-D356] JSON con el que arrancó el firewall (-c o defecto): de él saca el SeedClient la semilla
+        /// del CryptoTransport (identity.keys_dir). Antes, una ruta fija en el .cpp.
+        std::string ruta_config;
         std::string topic;              ///< Subscription topic ("" = all messages)
         int recv_timeout_ms;            ///< ZMQ_RCVTIMEO (0 = infinite)
         int linger_ms;                  ///< ZMQ_LINGER on close
