@@ -1020,13 +1020,26 @@ ARGUS_ISOLATE_BUILD_DIR := /vagrant/tools/build-argus-network-isolate
 
 .PHONY: argus-network-isolate-build argus-network-isolate-clean argus-network-isolate-test
 
+# [RUNTIME-STANDARD-D356] con los flags del perfil, como el resto del pipeline (antes, Debug -O0 fijo desde 6480e234,
+# sin motivo escrito; medido DAY355: con los de production compila en el defender). El binario es el que el firewall
+# ejecuta como root (argus-network-isolate-install). Su test: make test-argus-network-isolate-perfil (Mac, sin VMs).
 argus-network-isolate-build:
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
 	@echo "║  🔨 Building argus-network-isolate [ADR-042 IRP]          ║"
 	@echo "╚════════════════════════════════════════════════════════════╝"
-	@vagrant ssh -c "rm -rf $(ARGUS_ISOLATE_BUILD_DIR) && mkdir -p $(ARGUS_ISOLATE_BUILD_DIR) && cd $(ARGUS_ISOLATE_BUILD_DIR) && cmake /vagrant/tools/argus-network-isolate -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-std=c++20 -Wall -Wextra -Wpedantic -Werror -g -O0' && make -j4"
-	@echo "✅ argus-network-isolate built"
+	@echo "Flags: $(CMAKE_FLAGS)"
+	@vagrant ssh -c 'rm -rf $(ARGUS_ISOLATE_BUILD_DIR) && mkdir -p $(ARGUS_ISOLATE_BUILD_DIR) && cd $(ARGUS_ISOLATE_BUILD_DIR) && \
+		cmake $(CMAKE_FLAGS) /vagrant/tools/argus-network-isolate && make -j4 && \
+		grep -E "^CMAKE_(BUILD_TYPE|CXX_FLAGS):" CMakeCache.txt'
+	@echo "✅ argus-network-isolate built ($(PROFILE))"
+
+# [RUNTIME-STANDARD-D356] test-argus-network-isolate-perfil (Mac, sin VMs ni red): con make -n, la receta de
+# argus-network-isolate-build lleva los flags de CMAKE_FLAGS_<PERFIL> (production por defecto, debug, tsan, asan) y deja
+# el CMakeCache en el log; también contra Makefiles rotos (entre ellos, la receta anterior, Debug -O0 fijo).
+.PHONY: test-argus-network-isolate-perfil
+test-argus-network-isolate-perfil:
+	@bash scripts/testing/test_argus_isolate_perfil.sh
 
 argus-network-isolate-test:
 	@echo "── argus-network-isolate: unit tests ──"
@@ -1353,6 +1366,7 @@ emecas:
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
+	@$(EMECAS_PASO) test-argus-network-isolate-perfil -- $(MAKE) test-argus-network-isolate-perfil
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
 	@$(EMECAS_PASO) test-firewall-perf -- $(MAKE) test-firewall-perf
 	@$(EMECAS_PASO) test-e2e-synthetic -- $(MAKE) test-e2e-synthetic

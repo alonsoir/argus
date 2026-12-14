@@ -473,6 +473,16 @@ if(BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/include
     )
     add_test(NAME test_seq_tracker COMMAND test_seq_tracker)
+    # test_observability_logger - DAY356, el logger del firewall: cada línea en el disco al volver, formato, nivel,
+    # modo añadir; incluye la cabecera la primera para probar que se basta sola (header-only, CHECK propio) [FW-LOGGER-D356]
+    add_executable(test_observability_logger
+            tests/unit/test_observability_logger.cpp
+    )
+    target_include_directories(test_observability_logger
+            PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+    add_test(NAME test_observability_logger COMMAND test_observability_logger)
 
 # ── Test A: Autonomy E2E DAY 156 ─────────────────────────────────────────────
 add_executable(test_autonomy_e2e
