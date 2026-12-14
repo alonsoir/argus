@@ -202,6 +202,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    para entrenar sin tratarlo. Después de la v2 de ransomware, investigación: CPU por etapa (captura, extracción, cada
    cabeza) a varias tasas, para decidir entre un ml-detector con todas las cabezas o varios (repartir por flujo, no por
    cabeza; las ventanas compartidas, en un único sniffer).
+   **Pregunta abierta para la v2 (DAY355)**: cómo evitar que el IRP aísle por un falso positivo (un ventilador
+   mecánico) sin exigir que otra lente corrobore. Esa vía, descartada por Alonso: Zeek no da veredicto y Suricata vio
+   el 1,5 % del Neris (206 de 14 188, README), así que la corroboración casi nunca llegaría. Ideas sin medir:
+   persistencia en varias ventanas o dos cabezas, la corroboración como información del expediente y no como
+   condición, y un sí humano para los hosts que el manifiesto marque. `auto_isolate` sigue en `false` hasta entonces.
 6. **Documentación** (decidida DAY326): ADR-060 sección 7 y el procedimiento de DEBT-VAULT-SELLADO-ALERTA-001, contra la
    documentación de Vault 2.2.1; ADR-048 (DAY324-329) y ADR-060; y DEBT-DOCS-XGBOOST-001 (ADR-026 Track 1,
    `docs/XGBOOST-VALIDATION.md`, `docs/xgboost/`, README).
@@ -220,6 +225,19 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     `6.1.0-55` mientras el #1154153 siga abierto.
 10. **DEBT-CRYPTO-POSTCUANTICA-001** (baja): inventario de dónde se negocian o firman claves y plan ML-KEM/ML-DSA cuando
     OpenSSL, Vault y libsodium lo soporten bien.
+11. **RESEARCH-FIREWALL-LIBERACION-ASINCRONA-001** (investigación, no deuda; decisión de Alonso DAY355, sin fecha):
+    sacar antes de tiempo del ipset de drop una IP inocente según lo que vean otras lentes, sobre todo Zeek (el caso
+    que la motiva: componentes internos certificados que consultan el NTP y salían como falso positivo). Al revés que
+    exigir corroboración para bloquear: solo hace falta que una lente describa tráfico inocente. En este orden:
+    (1) medir cuánto tarda una observación de Zeek en poder consultarse y cuánto dura el primer escalón del castigo;
+    (2) definir qué perfil de tráfico cuenta como inocente para cada componente certificado, empezando por el NTP;
+    (3) diseñar con límites: soltar solo acorta el castigo (nunca lista blanca), nunca a reincidentes, queda en el
+    log quién la soltó y por qué, y si vuelve a disparar la escalada sigue como si no se hubiera soltado.
+12. **Consola de operación** (decisión de Alonso DAY296, ratificada DAY355): propia, a la medida de aRGus (quién está
+    bloqueado, por qué, cuánto y cuándo se suelta; salud del pipeline; consultas al grafo). Orden: núcleo fiable,
+    después REA en Jenkins y después la consola. Antes de diseñarla, una sesión para estudiar los paneles de Malcolm y
+    Security Onion con preguntas concretas (cómo presentan un incidente de principio a fin, qué decide quien mira cada
+    pantalla), no para copiarlos. Los dos, en el README («Related open-source work», DAY356).
 
 ## Lecciones medidas (DAY334-355)
 - **Probar con los flags y el compilador del perfil que va al EMECAS**: un test enlazado a mano sin `-O3 -flto` no ve

@@ -283,6 +283,15 @@ Component configuration lives in each component's JSON (`*/config/*.json`): ever
 - **Code graph** (Graphify — on-device, Apache-2.0): a graph of the *source code*, distinct from the telemetry graph above. Kept by the author as a maintenance aid; **requires login**: https://app.graphify.com/aironman-labs/
 - The design was reviewed across eight independent models — the *Consejo de Sabios* (Claude, Grok, ChatGPT, DeepSeek, Qwen, Gemini, Kimi, Mistral) — as structured disagreement. The methodology is documented in §6 of the paper.
 
+## Related open-source work
+
+Open network security monitoring already has mature, widely used platforms, and aRGus does not try to replace them. Two of them, as their own repositories describe them:
+
+- **[Malcolm](https://github.com/cisagov/Malcolm)** (CISA, developed at Idaho National Laboratory; Apache 2.0) — a network traffic analysis tool suite. It takes full packet captures, Zeek logs and Suricata alerts, normalizes, enriches and correlates them, and presents them through OpenSearch Dashboards and Arkime. Its authors give particular weight to industrial control system (ICS) protocols.
+- **[Security Onion](https://github.com/Security-Onion-Solutions/securityonion)** (Security Onion Solutions) — a free and open Linux distribution for threat hunting, enterprise security monitoring and log management, built on Zeek, Suricata and the Elastic Stack, among other tools.
+
+Both bring many sources together so that an analyst can investigate. aRGus explores a narrower, different part of the problem: its own eBPF/XDP sensor and ML heads in C++20 that are allowed to act on what they detect (today only the DDoS head, which can block and ships switched off), with Zeek and Suricata used as independent lenses to measure each other's bias rather than as its base. We describe these projects only by what their repositories say; their pages are the reference.
+
 ## Limitations — known and declared
 
 Honesty as an engineering property, not an afterthought:

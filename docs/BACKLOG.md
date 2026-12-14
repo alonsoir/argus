@@ -12137,3 +12137,29 @@ una rama de archivo; EMECAS+++ verde desde cero.
   nombrarse): al abrir una deuda, va también a la lista de «Lo siguiente» del prompt.
 - **Al revés que por la mañana: un aviso del compilador de mi entorno puede no existir en el defender**: antes de
   abrir una deuda por un aviso, se mide con el compilador y las bibliotecas del defender.
+
+## DAY355 (noche) — trabajo relacionado (Malcolm, Security Onion) y dos investigaciones [RELACIONADOS-D355]
+
+### Decidido DAY355 (noche), en el PR de documentación de DAY356
+- **README, «Related open-source work»** (antes de «Limitations»): Malcolm (cisagov; desarrollado en el Idaho
+  National Laboratory; Apache 2.0) y Security Onion (Security Onion Solutions), solo con lo que dicen sus propios
+  repositorios, y en qué se diferencia aRGus, sin competir. De Security Onion no se nombra la licencia: su README
+  remite al fichero LICENSE sin nombrarla. Ninguno de los dos README describe bloqueo ni respuesta activa (no prueba que
+  no lo tengan).
+- **Fusión de lentes para decidir: no.** Ellos funden las señales para un analista que investiga después; en aRGus, el
+  veredicto y la respuesta siguen saliendo del sensor propio y sus cabezas (latencia, dependencia de otra lente, medir
+  cada lente por separado; fundir para decidir es hacerlas votar).
+- **Exigir corroboración antes de aislar (IRP): descartado** por Alonso. Zeek no da veredicto (ve el 99,9 % del Neris,
+  14 178 de 14 188, pero solo describe) y Suricata vio el 1,5 % (206 de 14 188, solo anomalías de protocolo): la
+  corroboración casi nunca llegaría, justo en los ataques sin firma pública. Queda como pregunta abierta para la v2 de
+  ransomware (prompt, punto 5).
+
+### Investigaciones
+- **RESEARCH-FIREWALL-LIBERACION-ASINCRONA-001 — ABIERTA** (decisión de Alonso DAY355; prompt, punto 11): soltar antes
+  de tiempo del ipset de drop una IP inocente según lo que observen otras lentes, sobre todo Zeek. Caso que la motiva:
+  componentes internos certificados que consultan el NTP y salían como falso positivo. Orden: medir la latencia de
+  Zeek hasta poder consultarse y el primer escalón del castigo; definir el perfil inocente por componente certificado,
+  empezando por el NTP; diseñar con límites (solo acorta el castigo, nunca lista blanca, nunca a reincidentes, queda
+  en el log, la escalada sigue).
+- **Consola de operación** (DAY296; prompt, punto 12): propia; antes de diseñarla, estudiar los paneles de Malcolm y
+  Security Onion con preguntas concretas, no para copiarlos. Después del núcleo y de REA en Jenkins.
