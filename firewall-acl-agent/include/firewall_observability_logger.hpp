@@ -13,6 +13,9 @@
 #include <atomic>  // [LOG-LEVEL-D296]
 #include <iomanip>
 #include <ctime>
+#include <iostream>   // [FW-LOGGER-D356] la cabecera se basta sola (std::cout)
+#include <memory>     // std::unique_ptr
+#include <stdexcept>  // std::runtime_error
 
 namespace mldefender {
 namespace firewall {
@@ -131,7 +134,9 @@ public:
         std::string log_line = oss.str();
 
         // Write to file
-        log_file_ << log_line << std::endl;
+        // [FW-LOGGER-D356] un solo vaciado por línea: la línea queda en el disco al volver (antes, std::endl y flush();
+        // medido DAY356: el segundo no hacía ningún write, 1000 líneas = 1000 write en los dos casos)
+        log_file_ << log_line << '\n';
         log_file_.flush();
 
         // Console output (if verbose)
