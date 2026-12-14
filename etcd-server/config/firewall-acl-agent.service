@@ -29,7 +29,7 @@ Environment=\"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\
 WorkingDirectory=/opt/ml-defender/firewall-acl-agent
 
 # Executable
-ExecStart=/opt/ml-defender/bin/firewall-acl-agent -c /etc/ml-defender/firewall.json
+ExecStart=/opt/ml-defender/bin/firewall-acl-agent -c /etc/ml-defender/firewall-acl-agent/firewall.json
 
 # Cleanup on stop (optional - remove temporary rules)
 # ExecStopPost=/opt/ml-defender/scripts/firewall-cleanup.sh

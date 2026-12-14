@@ -1034,6 +1034,14 @@ argus-network-isolate-build:
 		grep -E "^CMAKE_(BUILD_TYPE|CXX_FLAGS):" CMakeCache.txt'
 	@echo "✅ argus-network-isolate built ($(PROFILE))"
 
+# [RUTA-CONFIG-D356] test-firewall-ruta-config (Mac, sin VMs ni red): el firewall arranca con el JSON de -c y nada lo
+# contradice: sus dos rutas por defecto, solo en config_loader.hpp; todos sus arranques (Makefile, Vagrantfile, unidades,
+# run_lab_dev.sh) con -c /etc/ml-defender/firewall-acl-agent/firewall.json; irp.isolate_json del JSON = el defecto.
+# También contra copias rotas (la ruta a mano en el SeedClient, una unidad con ../config, run-firewall con /vagrant…).
+.PHONY: test-firewall-ruta-config
+test-firewall-ruta-config:
+	@bash scripts/testing/test_firewall_ruta_config.sh
+
 # [RUNTIME-STANDARD-D356] test-argus-network-isolate-perfil (Mac, sin VMs ni red): con make -n, la receta de
 # argus-network-isolate-build lleva los flags de CMAKE_FLAGS_<PERFIL> (production por defecto, debug, tsan, asan) y deja
 # el CMakeCache en el log; también contra Makefiles rotos (entre ellos, la receta anterior, Debug -O0 fijo).
@@ -1367,6 +1375,7 @@ emecas:
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
 	@$(EMECAS_PASO) test-argus-network-isolate-perfil -- $(MAKE) test-argus-network-isolate-perfil
+	@$(EMECAS_PASO) test-firewall-ruta-config -- $(MAKE) test-firewall-ruta-config
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
 	@$(EMECAS_PASO) test-firewall-perf -- $(MAKE) test-firewall-perf
 	@$(EMECAS_PASO) test-e2e-synthetic -- $(MAKE) test-e2e-synthetic
@@ -2250,7 +2259,8 @@ run-detector:
 
 run-firewall:
 	@echo "🔥 Running Firewall [$(PROFILE)]..."
-	@vagrant ssh -c "cd $(FIREWALL_BUILD_DIR) && sudo ./firewall-acl-agent -c /vagrant/firewall-acl-agent/config/firewall.json"
+	@# [RUTA-CONFIG-D356] el mismo -c que firewall-start: el firewall rechaza un JSON fuera de /etc/ml-defender/
+	@vagrant ssh -c "cd $(FIREWALL_BUILD_DIR) && sudo ./firewall-acl-agent -c $(FIREWALL_CFG)"
 
 # ============================================================================
 # Lab Control

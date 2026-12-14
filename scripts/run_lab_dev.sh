@@ -82,7 +82,7 @@ echo "   Action: Receives detections and blocks IPs via IPSet/IPTables"
 echo ""
 
 cd "$PROJECT_ROOT/firewall-acl-agent/build"
-sudo ./firewall-acl-agent -c ../config/firewall.json \
+sudo ./firewall-acl-agent -c /etc/ml-defender/firewall-acl-agent/firewall.json \
     > "$LOG_DIR/firewall.log" 2>&1 &
 FIREWALL_PID=$!
 echo $FIREWALL_PID > "$PID_DIR/firewall.pid"
