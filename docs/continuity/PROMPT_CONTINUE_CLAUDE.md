@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY356 (sigue de DAY355)
+# aRGus NDR — prompt de continuidad DAY357 (sigue de DAY356)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,29 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY356** (detalle en `docs/BACKLOG.md`, secciones DAY355 noche y DAY356): main en el merge del PR de docs de DAY356; antes,
+  `528a2a1db` (merge del #256).
+  - **#254** (sin EMECAS): README «Related open-source work» (Malcolm, Security Onion); en el prompt, la pregunta
+    abierta del IRP (punto 5), RESEARCH-FIREWALL-LIBERACION-ASINCRONA-001 (11) y la consola (12).
+  - **#255** (EMECAS+++ **VERDE en 5h16m** sobre `858adb974`, 64 pasos): DEBT-LAB-RUNTIME-STANDARD-001, partes a y b.
+    a: el logger del firewall con un vaciado por línea (medido: el doble no costaba ningún `write`) y su cabecera
+    autosuficiente; `test_observability_logger` (12); fuera los dos `.hpp.broken`. b: `argus-network-isolate` con los
+    flags del perfil (production; antes Debug `-O0` fijo); `test-argus-network-isolate-perfil` en el EMECAS. El 1.er
+    EMECAS cayó en ese test (heredaba `PROFILE=production` por `MAKEFLAGS`; ver lecciones).
+  - **#256** (EMECAS+++ **VERDE en 4h55m** sobre `11d18b588`, 65 pasos; el 1.er intento cayó por una caída de
+    VirtualBox, ajena al PR: ver lecciones y DEBT-EMECAS-RELOAD-ESTADO-001): parte c1. El firewall arranca con el JSON de `-c`
+    y nada lo contradice: una ruta única (absoluta, en el log) para cargador, etcd y SeedClient; `isolate.json` desde el
+    campo nuevo `irp.isolate_json`; fuera la lectura muerta de `alerting` (`catch (...) {}` tras crear el
+    `BatchProcessor`, que no la usaba) con su `[CONFIG-OBSOLETO]`; los seis arranques del firewall con
+    `-c /etc/ml-defender/firewall-acl-agent/firewall.json` (cuatro no podían arrancar); `common/include/argus/config_log.hpp`
+    (líneas clave=valor); tests `test_config_log`, `RutaIsolate` y `test-firewall-ruta-config` (en el EMECAS).
+  - Decisiones de Alonso DAY356: unidades systemd instaladas y desactivadas, con una prueba futura (punto 13); bloques
+    obsoletos avisados y retirados en un mantenimiento (DEBT-CONFIG-OBSOLETOS-RETIRAR-001); formato clave=valor con claves
+    y códigos fijos **en español** y solo `msg` traducible (DEBT-LOG-I18N-001); ruta canónica `/etc/ml-defender/…`;
+    `isolate.json` por campo del JSON («el JSON es la ley»).
+  - Ramas mergeadas, ya borradas en local: `docs/d356-relacionados`, `fix/d356-runtime-standard`,
+    `fix/d356-ruta-config-firewall`. Archivo: `archivo/parcheadores-d356`.
+  - Lab al cerrar DAY356: el del EMECAS verde de `11d18b588`.
 - **DAY355** (detalle en `docs/BACKLOG.md`, sección DAY355): dos PR; main en el merge del PR de docs de DAY355; antes,
   `3f2ff2691` (merge del #251).
   - **#250** (sin EMECAS): DEBT-REPO-ARTEFACTOS-BUILD-TRACKEADOS-001 **CERRADA**: `plugin-loader/build-enterprise/`
@@ -168,13 +191,20 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY355)
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY356)
 1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
    Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
-2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350), DEBT-LAB-RUNTIME-STANDARD-001 (DAY296, recuperada
-   DAY355: `argus-network-isolate` en Debug fijo, dos `.hpp.broken` en el firewall y cuatro puntos sin medir; ver
-   BACKLOG DAY355 tarde),
+2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350), DEBT-LAB-RUNTIME-STANDARD-001 (DAY296; hechas a, b y c1
+   DAY356; quedan **c2** sniffer y ml-detector con la regla de c1, también el prefijo `/etc/ml-defender/` que hoy solo
+   comprueba el firewall y los inyectores de `tools/`; **c3** etcd-server; **d** las ~110 líneas `[CONFIG-DEFAULT]` al
+   formato clave=valor y su aviso periódico, regla DAY291; **e** el `Permission denied` de `/vagrant/*.sh` en el client,
+   por medir en la VM), DEBT-CONFIG-OBSOLETOS-RETIRAR-001 (nueva DAY356: `alerting` del firewall, `rag_logger` y
+   `scoring` de ml-detector, cuando las plantillas de Jenkins estén al día), DEBT-LOG-I18N-001 (nueva DAY356: catálogo de
+   `msg` por `id`, gettext o JSON, campo `log.idioma` con defecto `es_ES`; sin prisa), DEBT-EMECAS-RELOAD-ESTADO-001 (nueva
+   DAY356: tras `vagrant-reload`, todas las VMs `running` o fallo que diga cuáles y si `VBoxSVC` se reinició), la
+   limpieza de los ficheros ignorados `.orig`/`.backup`/`.bak` del Mac (28 solo en `firewall-acl-agent`, `git status --ignored`; los borra
+   Alonso),
    DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
    DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 (nueva DAY346), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
@@ -239,7 +269,26 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     Security Onion con preguntas concretas (cómo presentan un incidente de principio a fin, qué decide quien mira cada
     pantalla), no para copiarlos. Los dos, en el README («Related open-source work», DAY356).
 
-## Lecciones medidas (DAY334-355)
+13. **Prueba del despliegue con systemd** (decisión de Alonso DAY356): arrancar el pipeline con las unidades
+    `ml-defender-*.service` (hoy instaladas y desactivadas), parar un componente dejando los demás y volver a arrancarlo,
+    y medir cómo reacciona. Antes, que las tres unidades usen el mismo `-c` y los mismos logs que el arranque de tmux
+    (el firewall ya, DAY356; sniffer y ml-detector, con c2).
+
+## Lecciones medidas (DAY334-356)
+- **Un test que llama a `make` y que el EMECAS lanza desde otro `make` hereda `PROFILE` por `MAKEFLAGS`** (DAY356: pasaba
+  a mano y cayó en el EMECAS): el `make` interior, con `env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u MAKEOVERRIDES -u
+  PROFILE`; probarlo también con `make PROFILE=production <target>`.
+- **Un test que lee el árbol del disco ve los ficheros ignorados** (DAY356: `main.cpp.orig` y `.backup` del Mac con las
+  rutas viejas): leer solo los trackeados (`git ls-files`), con su contenido del disco.
+- **Un fallo de NTP en la provisión puede ser una VM apagada** (DAY356: el defender en `poweroff` porque `VBoxSVC` se cayó
+  en el reload, que salió con 0): `vagrant status`, `VBoxManage showvminfo <vm> --machinereadable` (`VMStateChangeTime`
+  en UTC), el `VBox.log` de cada VM (`Log opened` y duración) y `~/Library/Logs/DiagnosticReports/VBoxSVC-*.ips` antes de
+  culpar a la red. Una VM apagada por perder su `VBoxSVC` queda en `poweroff`, no en `aborted`.
+- **Los pasos del EMECAS se cuentan en su log** (`paso N/M`), no con `grep -c` en el `Makefile` (DAY356: dije 65 y eran 64).
+- **Una variante rota que «cae» puede caer por otro motivo**: mirar por qué cae cada una (DAY356: las ocho caían por
+  los `.orig`).
+- **Antes de declarar «se lee en silencio», mirar si alguien usa lo leído** (DAY356: `alerting_json` se asignaba después
+  de construir el `BatchProcessor` y nadie lo leía: código muerto, no solo silencioso).
 - **Probar con los flags y el compilador del perfil que va al EMECAS**: un test enlazado a mano sin `-O3 -flto` no ve
   los avisos que `-Werror` convierte en error; el `make pipeline-build` del defender, antes del EMECAS, lo cazó (DAY355;
   la lección de DAY339, otra vez).
@@ -496,6 +545,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   Debian; uso: `/opt/argus/ml-entreno/bin/python3 <script>`). La v2 de DDoS se entrenó con sklearn 1.9.0
   (`ddos_v2_fact_rf@day293-f3d6b261`); su consolidado está en `logs/lab/day292/`, fuera del repo (en el Mac).
   `download.falco.org` falla de vez en cuando (503/504).
+- **Config del firewall** (DAY356): `-c` o el defecto `kRutaConfigDefecto` (`firewall/config_loader.hpp`), siempre
+  bajo `/etc/ml-defender/` (`safe_path::resolve_config`, Consejo DAY125; el sniffer y ml-detector aún no lo exigen);
+  `irp.isolate_json` en `firewall.json`. Líneas de config: `[CONFIG]`/`[CONFIG-DEFAULT]`/`[CONFIG-OBSOLETO]` con
+  `comp= campo= valor= origen=json|defecto|-c [motivo=ausente|tipo|vacio|prefijo|rango|sin_uso] id=CFG_… msg="…"`
+  (`common/include/argus/config_log.hpp`; claves en español, decisión de Alonso DAY356).
 - IRP (DAY355): `isolate.json` lo leen `argus-network-isolate` y el firewall con `common/include/argus/irp_config.hpp`
   (`cargar` no lanza; `[IRP] [CONFIG]` por campo en el log del firewall, 16 por arranque; `[IRP-AVISO]` si falta algo);
   `campos_con_defecto_propio()`: interfaz, `whitelist_ips`, `whitelist_ports`, `auto_isolate_event_types`.
@@ -532,7 +586,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;

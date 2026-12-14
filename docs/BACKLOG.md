@@ -12163,3 +12163,107 @@ una rama de archivo; EMECAS+++ verde desde cero.
   en el log, la escalada sigue).
 - **Consola de operación** (DAY296; prompt, punto 12): propia; antes de diseñarla, estudiar los paneles de Malcolm y
   Security Onion con preguntas concretas, no para copiarlos. Después del núcleo y de REA en Jenkins.
+
+## DAY356 — DEBT-LAB-RUNTIME-STANDARD-001: partes a, b y c1 [RUNTIME-STANDARD-D356]
+
+### PR
+- **#254** (docs, sin EMECAS): ver la sección DAY355 (noche).
+- **#255** (`fix/d356-runtime-standard`), EMECAS+++ **VERDE en 5h16m** sobre `858adb974` (`emecas_20261214_101058.log`,
+  64 pasos; `git diff --stat 858adb974 main`, vacío):
+  - **a** (`1d5432f26`): el logger de observabilidad del firewall vaciaba dos veces por línea (`std::endl` y `flush()`).
+    Medido antes de tocarlo: 1000 líneas = 1000 `write` en los dos casos (el segundo vaciado no tenía nada que escribir);
+    el cambio es de claridad. La cabecera no compilaba sola (le faltaban `<iostream>`, `<memory>` y `<stdexcept>`): el
+    test la incluye la primera. `test_observability_logger` nuevo (12 comprobaciones: cada línea en el disco al volver
+    `log()` con el logger vivo, formato, nivel, modo añadir, ruta imposible), probado contra variantes rotas (sin vaciado,
+    4 fallos; sin filtro, 3; truncando, 1; sin clave=valor, 1; sin lanzar, 1; sin `<iostream>`, no compila; quitar
+    `<stdexcept>` no lo ve: llega por otro `#include` de libstdc++). Fuera `crash_diagnostics.hpp.broken` y
+    `firewall_observability_logger.hpp.broken` (nadie los incluía).
+  - **b** (`0af6224fe`, `858adb974`): `argus-network-isolate-build` con `$(CMAKE_FLAGS)` (production por defecto; antes
+    Debug `-O0` fijo desde `6480e234`); deja `CMAKE_BUILD_TYPE` y `CMAKE_CXX_FLAGS` del CMakeCache en el log. Sin `assert`
+    en `argus-network-isolate` ni en sus cabeceras (el `-DNDEBUG` no deja nada sin comprobar). `make
+    test-argus-network-isolate-perfil` (Mac, `make -n`, sin `--eval` por el make 3.81 del Mac) y su paso en el EMECAS,
+    probado contra 5 Makefiles rotos. El 1.er EMECAS (`0af6224fe`) cayó en ese paso a las 2h24m: el `make -n` interior
+    heredaba `PROFILE=production` del make del EMECAS por `MAKEFLAGS` y la variante `defecto_debug` salía buena; a mano
+    pasaba. Arreglo: el make interior con `env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u MAKEOVERRIDES -u PROFILE`.
+  - Aviso de cmake al compilar `argus-network-isolate`: «Manually-specified variables were not used: CMAKE_C_FLAGS»
+    (proyecto solo C++; inocuo).
+- **#256** (`fix/d356-ruta-config-firewall`, `632b8e567` y `11d18b588`), EMECAS+++ **VERDE en 4h55m** sobre `11d18b588`
+  (`emecas_20261214_184916.log`, 65 pasos; `git diff --stat 11d18b588 main`, vacío; el 1.er intento cayó por VirtualBox,
+  ver abajo): **c1**, el firewall arranca con el JSON de `-c` y nada lo contradice.
+  - Medido leyendo el código: cada componente leía su JSON por dos o más caminos (el `-c` y rutas `/etc/ml-defender/…`
+    escritas en el SeedClient, el cliente etcd, `isolate.json` y las alertas del firewall). En el lab coincidían por los
+    enlaces de `tools/provision.sh:1044`; con otro `-c`, un mismo proceso habría leído dos JSON sin avisar.
+  - `alerting` del firewall: código muerto. `main.cpp` lo leía en silencio (`catch (...) {}`) de una ruta fija y después
+    de construir el `BatchProcessor`; nadie leía `alerting_json` (`alert_client` se retiró: DEBT-ALERTING-VAULT-001).
+    Fuera; si el bloque llega en el JSON, `[CONFIG-OBSOLETO] … motivo=sin_uso` (decisión de Alonso: opción b, retirar en
+    un mantenimiento, DEBT-CONFIG-OBSOLETOS-RETIRAR-001).
+  - El firewall ya exige su JSON bajo `/etc/ml-defender/` (`safe_path::resolve_config`, Consejo DAY125); el sniffer y
+    ml-detector, no (c2). Por eso cuatro arranques del firewall no podían funcionar: `make run-firewall` (`/vagrant/…`),
+    la unidad `ml-defender-firewall-acl-agent.service`, el alias del `Vagrantfile` y `scripts/run_lab_dev.sh`
+    (`../config/…`); la unidad de producción (`/opt`) apuntaba a `/etc/ml-defender/firewall.json`, otro fichero. Los seis,
+    con `-c /etc/ml-defender/firewall-acl-agent/firewall.json`.
+  - Una ruta: absoluta y normalizada en `main.cpp`, con `[CONFIG] … campo=fichero … origen=-c|defecto`; la reciben el
+    cargador, el plugin-loader, `EtcdClient` (nuevo parámetro; su semilla) y `ZMQSubscriber::Config::ruta_config` (el
+    SeedClient del cifrado ML→firewall). Defectos en un único sitio: `kRutaConfigDefecto`, `kRutaIsolateDefecto`,
+    `kPrefijoConfig` (`firewall/config_loader.hpp`). El SeedClient no deduce la semilla de la ruta del JSON
+    (`identity.keys_dir`): pasarle el `-c` no mueve las claves.
+  - `irp.isolate_json` (nuevo, con `_comment_isolate_json`): cadena no vacía bajo `/etc/ml-defender/`, normalizada; si
+    falta, no es cadena, está vacía o sale del prefijo, el defecto con `[CONFIG-DEFAULT]` y `motivo=ausente|tipo|vacio|
+    prefijo`, y el firewall arranca (regla DAY291).
+  - `common/include/argus/config_log.hpp`: la línea clave=valor (claves y códigos fijos en español, `msg` siempre entre
+    comillas, escapes para que una línea sea una línea, escrita de una vez).
+  - Tests: `test_config_log` (16; 7 variantes rotas de la cabecera caen), `RutaIsolate` en `test_irp_config_firewall`
+    (4; 7 cargadores rotos caen, entre ellos `/etc/ml-defender/../shadow` y `/etc/ml-defenderX/…`), `make
+    test-firewall-ruta-config` (Mac; 8 copias rotas caen, una esconde un arranque con `--config=`) y su paso en el EMECAS.
+    En el defender, antes del EMECAS: `pipeline-build` 0; `test-firewall` 98/98. En el EMECAS verde, el firewall dejó
+    `[CONFIG] … campo=fichero … origen=-c`, `[CONFIG] … campo=irp.isolate_json … origen=json` y `[CONFIG-OBSOLETO] …
+    campo=alerting motivo=sin_uso` (2 veces cada una en los logs leídos).
+  - El 1.er `test-firewall-ruta-config` en el Mac falló en el repo: leía con `grep -rn` el disco, y en el Mac hay
+    ficheros ignorados (`main.cpp.orig`, `zmq_subscriber.cpp.backup`…) con las rutas viejas; las ocho variantes caían
+    por ellos y no por lo suyo. Ahora mira solo los trackeados (`git ls-files`).
+
+### Caída de VirtualBox en el 1.er EMECAS de c1 (no es de c1)
+- EMECAS de `11d18b588` lanzado a las 17:22: FALLA a las 18:01 en el paso 7 (`vagrant-provision`): `❌ [LAB-NTP]
+  argus-wazuh: sin sincronizar con 192.168.100.1 en 30 s` (`Reach 0`). Primer `[LAB-NTP]` en 70 logs de EMECAS.
+- Medido: el defender (192.168.100.1, el que sirve la hora) estaba en `poweroff`, como client, suricata y zeek. Los cuatro
+  arrancaron bien en el paso 6 (`vagrant reload --no-provision`, «Machine booted and ready!») y se apagaron a la vez a
+  las 17:55:28-29 (los `VBox.log`: defender abierto 17:52:13 + 3m16s, client 17:53:01 + 2m28s; apagado limpio,
+  `PDMR3PowerOff`, `POWERING_OFF → OFF → DESTROYING → TERMINATED`; estado `poweroff`, no `aborted`).
+- Causa: **`VBoxSVC` se cayó** a las 17:55:09 (`~/Library/Logs/DiagnosticReports/VBoxSVC-2026-12-14-175509.ips`:
+  `EXC_BAD_ACCESS (SIGSEGV) KERN_INVALID_ADDRESS at 0x0`, hilo VBoxSVC → VBoxXPCOM → VBoxXPCOMIPCC → VBoxRT, sin
+  símbolos). En ese momento Vagrant hacía la parada ACPI de `wazuh` dentro del reload, consultándola con `VBoxManage`
+  cada segundo; `VBoxSVC.log.1` acaba, sin «Log closed», guardando `argus-wazuh.vbox`. Al perder su servidor, los seis
+  `VBoxHeadless` en marcha se apagaron (17:55:28-29); un `VBoxSVC` nuevo arrancó a las 17:55:30 y el reload siguió con
+  `wazuh` y los tres `control`. `vagrant reload` salió con 0 con cuatro VMs apagadas.
+- Anfitrión: VirtualBox 7.2.10 r174163 (cask, desde el 17-jun), Vagrant 2.4.9 (desde sep-2025; plugins
+  vagrant-disksize 0.1.3 y vagrant-reload 0.0.1), macOS 15.8.3, i9-9980HK, 32 GB. El `brew upgrade` reciente no tocó
+  ni VirtualBox ni Vagrant. Único informe de caída de `VBoxSVC` entre los que conserva macOS. En las notas de la 7.2.12
+  no hay nada de VBoxSVC, XPCOM ni macOS. Pruebas guardadas en `logs/lab/emecas/20261214T172159_emecas+++/` (`.ips`,
+  `VBoxSVC.log.1`, `vbox_version.txt`).
+- Decisión de Alonso: relanzar el EMECAS tal cual (18:48; VERDE en 4h55m, sin otro `.ips` de VBoxSVC); si se repite, abrir un issue en
+  `github.com/VirtualBox/virtualbox/issues` (borrador redactado DAY356: versiones, secuencia de horas, pila, adjuntos).
+- **DEBT-EMECAS-RELOAD-ESTADO-001** (nueva, menor): tras `vagrant-reload`, comprobar que todas las VMs de `EMECAS_VMS`
+  están `running`; si no, fallar en ese paso diciendo cuáles y si `VBoxSVC` se reinició (hora de su `Log opened`, informe
+  en DiagnosticReports). Hoy el fallo apareció cuatro minutos después, como uno de NTP.
+
+### Decisiones de Alonso (DAY356)
+- Unidades systemd: se quedan, instaladas y desactivadas. Prueba futura: arrancar el pipeline con ellas, parar uno y
+  volverlo a arrancar (prompt, punto 13).
+- El criterio de la ruta: cada proceso arranca con el JSON que recibe (el que generen Jenkins/Jinja/Ansible para cada
+  instalación); el defecto solo si no llega. «JSON es la ley» (pidió una camiseta con el logo).
+- `isolate.json`, por campo del JSON; ruta canónica `/etc/ml-defender/…` también en el lab; c partido al menos en c1
+  (firewall), c2 (sniffer y ml-detector) y c3 (etcd-server), con tests y nada en silencio.
+- Formato clave=valor para las líneas de configuración, pensando en un recolector tipo Kibana para muchas instalaciones
+  (DEBT-LOG-ARQUITECTURA-001). Claves y códigos fijos y **en español** («mi español es tan importante o más que el
+  inglés»); solo `msg` se traducirá, con un catálogo por `id` (DEBT-LOG-I18N-001, nueva; `log.idioma` con defecto `es_ES`;
+  los logs y algún día la documentación oficial; las notas de desarrollo y del consejo, no). Las ~110 líneas existentes,
+  al formato en la parte d.
+- Bloques obsoletos del JSON: avisados (`[CONFIG-OBSOLETO]`) y retirados en un mantenimiento
+  (DEBT-CONFIG-OBSOLETOS-RETIRAR-001, nueva: `alerting` del firewall, `rag_logger` y `scoring` de ml-detector).
+
+### Nuevas
+- **DEBT-CONFIG-OBSOLETOS-RETIRAR-001** (menor): retirar de los JSON y de las plantillas los bloques que ya no se aplican.
+- **DEBT-EMECAS-RELOAD-ESTADO-001** (menor): ver «Caída de VirtualBox» arriba.
+- **DEBT-LOG-I18N-001** (menor, sin prisa): catálogo de textos `msg` por `id` (gettext o JSON por idioma), `log.idioma`.
+- Tarea del Mac: 28 ficheros ignorados `.orig`/`.backup`/`.bak` en `firewall-acl-agent` (copias viejas de fuentes;
+  `git status --ignored --short firewall-acl-agent common`); inventario del repo entero y borrado por Alonso.
