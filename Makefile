@@ -603,7 +603,10 @@ etcd-client-test:
 # Ajusta estas rutas a tu estructura real
 SNIFFER_DIR := /vagrant/sniffer
 SNIFFER_BIN        := ./$(notdir $(SNIFFER_BUILD_DIR))/sniffer
-SNIFFER_CFG := ../config/sniffer.json
+# [RUTA-CONFIG-D357] el JSON de cada componente, siempre con -c; lo comprueba test-ruta-config
+SNIFFER_CFG := /etc/ml-defender/sniffer/sniffer.json
+SNIFFER_LIBPCAP_CFG := /etc/ml-defender/sniffer/sniffer-libpcap.json
+ML_DETECTOR_CFG := /etc/ml-defender/ml-detector/ml_detector_config.json
 SNIFFER_LIBPCAP_BIN:= ./$(notdir $(SNIFFER_LIBPCAP_BUILD_DIR))/sniffer-libpcap
 
 # ── Macro de exclusión mutua (inline, sin script externo) ────────────────────
@@ -628,7 +631,7 @@ sniffer-start:
 	@vagrant ssh defender -c "tmux new-session -d -s sniffer \
 	  'mkdir -p $(dir $(SNIFFER_LOG)) && \
 	   cd $(SNIFFER_BUILD_DIR) && \
-	   sudo env LD_LIBRARY_PATH=/usr/local/lib ./sniffer -c /vagrant/sniffer/config/sniffer.json \
+	   sudo env LD_LIBRARY_PATH=/usr/local/lib ./sniffer -c $(SNIFFER_CFG) \
 	   >> $(SNIFFER_LOG) 2>&1'"
 	@sleep 4
 
@@ -656,7 +659,7 @@ sniffer-libpcap-start:
 	  'mkdir -p /vagrant/logs/lab && \
 	   cd $(SNIFFER_LIBPCAP_BUILD_DIR) && \
 	   sudo env LD_LIBRARY_PATH=/usr/local/lib ./sniffer-libpcap \
-	   -c /etc/ml-defender/sniffer/sniffer-libpcap.json \
+	   -c $(SNIFFER_LIBPCAP_CFG) \
 	   >> /vagrant/logs/lab/sniffer-libpcap.log 2>&1'"
 	@sleep 4
 
@@ -686,7 +689,7 @@ sniffer: proto etcd-client-build plugin-loader-build
 ML_DETECTOR_LOG ?= /vagrant/logs/lab/ml-detector.log
 
 ml-detector-start:
-	@vagrant ssh -c "tmux new-session -d -s ml-detector 'mkdir -p $(dir $(ML_DETECTOR_LOG)) && cd $(ML_DETECTOR_BUILD_DIR) && export LD_LIBRARY_PATH=/usr/local/lib:$$LD_LIBRARY_PATH && sudo env LD_LIBRARY_PATH=/usr/local/lib ./ml-detector $(if $(VERBOSE),--verbose,) $(if $(FORCE_ALL_HEADS),--force-all-heads,) >> $(ML_DETECTOR_LOG) 2>&1'"
+	@vagrant ssh -c "tmux new-session -d -s ml-detector 'mkdir -p $(dir $(ML_DETECTOR_LOG)) && cd $(ML_DETECTOR_BUILD_DIR) && export LD_LIBRARY_PATH=/usr/local/lib:$$LD_LIBRARY_PATH && sudo env LD_LIBRARY_PATH=/usr/local/lib ./ml-detector -c $(ML_DETECTOR_CFG) $(if $(VERBOSE),--verbose,) $(if $(FORCE_ALL_HEADS),--force-all-heads,) >> $(ML_DETECTOR_LOG) 2>&1'"
 ml-detector: proto etcd-client-build plugin-loader-build correlation-v1-build
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -1042,6 +1045,13 @@ argus-network-isolate-build:
 test-firewall-ruta-config:
 	@bash scripts/testing/test_firewall_ruta_config.sh
 
+# [RUTA-CONFIG-D357] test-ruta-config (Mac, sin VMs ni red): lo mismo para el sniffer (sus dos variantes) y ml-detector:
+# las rutas de sus JSON, solo en common/include/argus/ruta_config.hpp, y todo arranque de un fichero trackeado (Makefile,
+# Vagrantfile, *.service, *.sh, también los que no pasan -c) con el -c de su componente. También contra copias rotas.
+.PHONY: test-ruta-config
+test-ruta-config:
+	@python3 scripts/testing/test_ruta_config.py
+
 # [RUNTIME-STANDARD-D356] test-argus-network-isolate-perfil (Mac, sin VMs ni red): con make -n, la receta de
 # argus-network-isolate-build lleva los flags de CMAKE_FLAGS_<PERFIL> (production por defecto, debug, tsan, asan) y deja
 # el CMakeCache en el log; también contra Makefiles rotos (entre ellos, la receta anterior, Debug -O0 fijo).
@@ -1376,6 +1386,7 @@ emecas:
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
 	@$(EMECAS_PASO) test-argus-network-isolate-perfil -- $(MAKE) test-argus-network-isolate-perfil
 	@$(EMECAS_PASO) test-firewall-ruta-config -- $(MAKE) test-firewall-ruta-config
+	@$(EMECAS_PASO) test-ruta-config -- $(MAKE) test-ruta-config
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
 	@$(EMECAS_PASO) test-firewall-perf -- $(MAKE) test-firewall-perf
 	@$(EMECAS_PASO) test-e2e-synthetic -- $(MAKE) test-e2e-synthetic
@@ -2251,11 +2262,12 @@ diagnose-bpf: check-libbpf verify-bpf-maps
 
 run-sniffer:
 	@echo "📡 Running Sniffer [$(PROFILE)]..."
-	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && sudo ./sniffer -c /vagrant/sniffer/config/sniffer.json"
+	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && sudo ./sniffer -c $(SNIFFER_CFG)"
 
 run-detector:
 	@echo "🤖 Running ML Detector [$(PROFILE)]..."
-	@vagrant ssh -c "cd $(ML_DETECTOR_BUILD_DIR) && ./ml-detector -c /vagrant/ml-detector/config/ml_detector_config.json"
+	@# [RUTA-CONFIG-D357] con sudo, como ml-detector-start: seed.bin es 0400 de root
+	@vagrant ssh -c "cd $(ML_DETECTOR_BUILD_DIR) && sudo env LD_LIBRARY_PATH=/usr/local/lib ./ml-detector -c $(ML_DETECTOR_CFG)"
 
 run-firewall:
 	@echo "🔥 Running Firewall [$(PROFILE)]..."
@@ -2285,7 +2297,7 @@ run-lab-dev-day23: etcd-server-start
 kill-lab:
 	@echo "💀 Stopping ML Defender Lab..."
 	-@vagrant ssh -c "sudo pkill -9 -f firewall-acl-agent" 2>/dev/null || true
-	-@vagrant ssh -c "pkill -9 -f ml-detector" 2>/dev/null || true
+	-@vagrant ssh -c "sudo pkill -9 -f ml-detector" 2>/dev/null || true
 	-@vagrant ssh -c "sudo pkill -9 -f sniffer" 2>/dev/null || true
 	@echo "✅ Lab stopped"
 
@@ -2754,11 +2766,11 @@ tsan-all:
 	@vagrant ssh -c 'cd /vagrant/sniffer && \
 		mkdir -p $(SNIFFER_BUILD_DIR) && cd $(SNIFFER_BUILD_DIR) && \
 		TSAN_OPTIONS="log_path=/vagrant/tsan-reports/day48/sniffer-integration history_size=7" \
-		timeout 300 ./sniffer -c /vagrant/sniffer/config/sniffer.json > /vagrant/tsan-reports/day48/sniffer-integration.log 2>&1 &' || true
+		timeout 300 ./sniffer -c $(SNIFFER_CFG) > /vagrant/tsan-reports/day48/sniffer-integration.log 2>&1 &' || true
 	@vagrant ssh -c 'cd /vagrant/ml-detector && \
 		mkdir -p $(ML_DETECTOR_BUILD_DIR) && cd $(ML_DETECTOR_BUILD_DIR) && \
 		TSAN_OPTIONS="log_path=/vagrant/tsan-reports/day48/ml-detector-integration history_size=7" \
-		timeout 300 ./ml-detector --config /vagrant/ml-detector/config/detector.json > /vagrant/tsan-reports/day48/ml-detector-integration.log 2>&1 &' || true
+		timeout 300 ./ml-detector -c $(ML_DETECTOR_CFG) > /vagrant/tsan-reports/day48/ml-detector-integration.log 2>&1 &' || true
 	@vagrant ssh -c 'cd /vagrant/etcd-server && \
 		mkdir -p $(ETCD_SERVER_BUILD_DIR) && cd $(ETCD_SERVER_BUILD_DIR) && \
 		TSAN_OPTIONS="log_path=/vagrant/tsan-reports/day48/etcd-server-integration history_size=7" \
@@ -3483,7 +3495,7 @@ crosscheck-up: etcd-server-start test-provision-1
 	@vagrant ssh defender -c "tmux new-session -d -s sniffer \
 	  'cd $(SNIFFER_BUILD_DIR) && \
 	   sudo env LD_LIBRARY_PATH=/usr/local/lib ARGUS_CID_CROSSCHECK=1 \
-	   ./sniffer -c /vagrant/sniffer/config/sniffer.json \
+	   ./sniffer -c $(SNIFFER_CFG) \
 	   >> /vagrant/logs/lab/sniffer.log 2>&1'"
 	@sleep 4
 	@vagrant ssh defender -c "tmux has-session -t sniffer 2>/dev/null && echo '   OK sniffer VIVO' || (echo '   XX sniffer MUERTO — revisar /vagrant/logs/lab/sniffer.log' && exit 1)"

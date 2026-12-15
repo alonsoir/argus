@@ -24,13 +24,13 @@ sleep 3
 echo "🚀 Starting ml-detector..."
 cd /vagrant/ml-detector/build-tsan
 TSAN_OPTIONS="log_path=$TSAN_DIR/ml-detector-integration history_size=7" \
-    nohup ./ml-detector --config ../config/ml_detector_config.json > "$TSAN_DIR/ml-detector-integration.log" 2>&1 &
+    nohup ./ml-detector -c /etc/ml-defender/ml-detector/ml_detector_config.json > "$TSAN_DIR/ml-detector-integration.log" 2>&1 &
 sleep 2
 
 echo "🚀 Starting sniffer..."
 cd /vagrant/sniffer/build-tsan
 TSAN_OPTIONS="log_path=$TSAN_DIR/sniffer-integration history_size=7" \
-    sudo -E nohup ./sniffer -c ../config/sniffer.json > "$TSAN_DIR/sniffer-integration.log" 2>&1 &
+    sudo -E nohup ./sniffer -c /etc/ml-defender/sniffer/sniffer.json > "$TSAN_DIR/sniffer-integration.log" 2>&1 &
 sleep 5
 
 # Verify all started

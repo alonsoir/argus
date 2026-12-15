@@ -21,7 +21,7 @@ Environment="LD_PRELOAD="
 Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 Environment="LD_LIBRARY_PATH=/usr/local/lib"
 
-ExecStart=/vagrant/sniffer/build-active/sniffer -c ../config/sniffer.json
+ExecStart=/vagrant/sniffer/build-active/sniffer -c /etc/ml-defender/sniffer/sniffer.json
 
 Restart=always
 RestartSec=5s

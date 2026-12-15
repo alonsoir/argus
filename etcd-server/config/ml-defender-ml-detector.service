@@ -20,7 +20,7 @@ Environment="LD_PRELOAD="
 Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 Environment="LD_LIBRARY_PATH=/usr/local/lib"
 
-ExecStart=/vagrant/ml-detector/build-active/ml-detector
+ExecStart=/vagrant/ml-detector/build-active/ml-detector -c /etc/ml-defender/ml-detector/ml_detector_config.json
 
 Restart=always
 RestartSec=5s

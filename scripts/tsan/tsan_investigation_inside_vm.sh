@@ -179,7 +179,7 @@ echo ""
 # Run detector
 START_TIME=$(date +%s)
 
-./build/ml-detector config/ml_detector_config.json 2>&1 | tee -a "$TSAN_LOG" &
+./build/ml-detector -c /etc/ml-defender/ml-detector/ml_detector_config.json 2>&1 | tee -a "$TSAN_LOG" &
 DETECTOR_PID=$!
 
 echo "🔍 ml-detector PID: $DETECTOR_PID"

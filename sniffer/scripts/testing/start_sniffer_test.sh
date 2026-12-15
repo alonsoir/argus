@@ -13,7 +13,7 @@ echo "$START_TIME" > /tmp/sniffer_start_time.txt
 
 # Start sniffer with nohup
 cd /vagrant/sniffer/build
-sudo nohup ./sniffer -c ../config/sniffer.json -i eth0 -vv \
+sudo nohup ./sniffer -c /etc/ml-defender/sniffer/sniffer.json -i eth0 -vv \
     > /tmp/sniffer_test_output.log 2>&1 &
 
 SNIFFER_PID=$!

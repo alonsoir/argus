@@ -26,7 +26,7 @@ if [ ! -f /vagrant/sniffer/build/sniffer ]; then
 fi
 
 # Verify config exists (using YOUR existing sniffer.json)
-CONFIG_FILE="/vagrant/sniffer/config/sniffer.json"
+CONFIG_FILE="/etc/ml-defender/sniffer/sniffer.json"
 if [ ! -f "$CONFIG_FILE" ]; then
     echo "❌ ERROR: Config file not found: $CONFIG_FILE"
     exit 1
@@ -45,11 +45,11 @@ done
 # Start sniffer (using YOUR sniffer.json with dual-NIC config)
 echo ""
 echo "🚀 Starting sniffer in dual-NIC mode..."
-echo "   Config: /vagrant/sniffer/config/sniffer.json"
+echo "   Config: /etc/ml-defender/sniffer/sniffer.json"
 echo "   Profile: dual_nic (deployment.mode = dual)"
 cd /vagrant/sniffer/build
 
-sudo ./sniffer -c config/sniffer.json > /tmp/sniffer_output.log 2>&1 &
+sudo ./sniffer -c /etc/ml-defender/sniffer/sniffer.json > /tmp/sniffer_output.log 2>&1 &
 SNIFFER_PID=$!
 
 # Wait for initialization

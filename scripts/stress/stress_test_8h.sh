@@ -16,12 +16,8 @@ LOGS_DIR="${TEST_DIR}/logs"
 MONITORING_DIR="${TEST_DIR}/monitoring"
 
 SNIFFER_DIR="/vagrant/sniffer/build"
-SNIFFER_BIN="./sniffer"
-SNIFFER_CONFIG="config/sniffer.json"
 
 ML_DETECTOR_DIR="/vagrant/ml-detector/build"
-ML_DETECTOR_BIN="./ml-detector"
-ML_DETECTOR_CONFIG="../config/ml_detector_config.json"
 
 TRAFFIC_RATE_PPS=75  # Target: 75 packets/second
 MONITORING_INTERVAL=60  # Monitor every 60s
@@ -68,7 +64,7 @@ echo "📋 Test configuration saved"
 # Start ML-Detector (from its build directory)
 echo "🚀 Starting ML-Detector..."
 cd ${ML_DETECTOR_DIR}
-${ML_DETECTOR_BIN} -c ${ML_DETECTOR_CONFIG} > "${LOGS_DIR}/ml_detector.log" 2>&1 &
+./ml-detector -c /etc/ml-defender/ml-detector/ml_detector_config.json > "${LOGS_DIR}/ml_detector.log" 2>&1 &
 ML_DETECTOR_PID=$!
 echo "   PID: ${ML_DETECTOR_PID}"
 echo "   Working directory: ${ML_DETECTOR_DIR}"
@@ -86,7 +82,7 @@ echo "   ✅ ML-Detector running"
 # Start Sniffer (from its build directory, requires sudo)
 echo "🚀 Starting Sniffer..."
 cd ${SNIFFER_DIR}
-sudo ${SNIFFER_BIN} -c ${SNIFFER_CONFIG} > "${LOGS_DIR}/sniffer.log" 2>&1 &
+sudo ./sniffer -c /etc/ml-defender/sniffer/sniffer.json > "${LOGS_DIR}/sniffer.log" 2>&1 &
 SNIFFER_PID=$!
 echo "   PID: ${SNIFFER_PID}"
 echo "   Working directory: ${SNIFFER_DIR}"

@@ -49,7 +49,7 @@ echo "╚═══════════════════════�
 echo ""
 echo "🧹 Cleaning up existing processes..."
 sudo pkill -9 firewall-acl-agent 2>/dev/null || true
-pkill -9 ml-detector 2>/dev/null || true
+sudo pkill -9 ml-detector 2>/dev/null || true
 sudo pkill -9 sniffer 2>/dev/null || true
 sleep 2
 
@@ -115,7 +115,7 @@ echo "   ML: 4-layer RandomForest detection pipeline"
 echo ""
 
 cd "$PROJECT_ROOT/ml-detector/build"
-./ml-detector -c ../config/ml_detector_config.json \
+sudo env LD_LIBRARY_PATH=/usr/local/lib ./ml-detector -c /etc/ml-defender/ml-detector/ml_detector_config.json \
     > "$LOG_DIR/detector.log" 2>&1 &
 DETECTOR_PID=$!
 echo $DETECTOR_PID > "$PID_DIR/detector.pid"
@@ -156,7 +156,7 @@ echo "   Features: 4 groups (RF, Ransomware, Internal, DDoS)"
 echo ""
 
 cd "$PROJECT_ROOT/sniffer/build"
-sudo ./sniffer -c ../config/sniffer.json \
+sudo ./sniffer -c /etc/ml-defender/sniffer/sniffer.json \
     > "$LOG_DIR/sniffer.log" 2>&1 &
 SNIFFER_PID=$!
 echo $SNIFFER_PID > "$PID_DIR/sniffer.pid"
