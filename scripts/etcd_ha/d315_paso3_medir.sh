@@ -7,7 +7,8 @@
 #   F4 endpoints repetidos:            rc=1 y [ETCD-ALMACEN-FATAL] almacen.endpoints mal formado
 #   F5 sin cert_file:                  rc=1 y [ETCD-ALMACEN-FATAL] almacen.cert_file ausente
 #   F6 ARRANQUE real sin endpoints:    sale con rc=1 en < 5 s, [ETCD-ALMACEN-FATAL] 1 problemas, nadie escucha en 2379
-# Los JSON de prueba van a un directorio temporal de root y se borran al salir.
+# Los JSON de prueba van a un directorio temporal de root bajo /etc/ml-defender/ (fuera, el etcd-server no arranca:
+# [RUTA-CONFIG-D357]) y se borran al salir.
 set -uo pipefail
 LC_ALL=C; export LC_ALL
 BIN=/opt/argus/etcd-server/bin/etcd-server
@@ -18,7 +19,7 @@ falla() { echo "[D315-P3] $(ts) FALLA: $*"; exit 1; }
 sudo test -x "$BIN" || falla "no existe $BIN"
 sudo test -f "$JSON" || falla "no existe $JSON (make deploy-configs desde el Mac)"
 sudo ss -ltnH 'sport = :2379' | grep -q . && falla "el 2379 está ocupado: parar antes el etcd-server"
-T=$(sudo mktemp -d /root/d315p3.XXXXXX) || falla "mktemp"
+T=$(sudo mktemp -d /etc/ml-defender/d315p3.XXXXXX) || falla "mktemp"
 trap 'sudo rm -rf "$T"' EXIT
 N=0; FALLOS=0
 medir() {  # id esperado obtenido descripción

@@ -607,6 +607,10 @@ SNIFFER_BIN        := ./$(notdir $(SNIFFER_BUILD_DIR))/sniffer
 SNIFFER_CFG := /etc/ml-defender/sniffer/sniffer.json
 SNIFFER_LIBPCAP_CFG := /etc/ml-defender/sniffer/sniffer-libpcap.json
 ML_DETECTOR_CFG := /etc/ml-defender/ml-detector/ml_detector_config.json
+ETCD_SERVER_CFG := /etc/ml-defender/etcd-server/etcd-server.json
+# el del smoke enterprise (http, memoria): copia que solo existe mientras dura la prueba, y fuera de la carpeta de
+# etcd-server, que d312_etcd_vm_deploy.sh lleva entera a los nodos de control
+ETCD_SERVER_SMOKE_CFG := /etc/ml-defender/smoke-enterprise/etcd-server.json
 SNIFFER_LIBPCAP_BIN:= ./$(notdir $(SNIFFER_LIBPCAP_BUILD_DIR))/sniffer-libpcap
 
 # ── Macro de exclusión mutua (inline, sin script externo) ────────────────────
@@ -1045,7 +1049,7 @@ argus-network-isolate-build:
 test-firewall-ruta-config:
 	@bash scripts/testing/test_firewall_ruta_config.sh
 
-# [RUTA-CONFIG-D357] test-ruta-config (Mac, sin VMs ni red): lo mismo para el sniffer (sus dos variantes) y ml-detector:
+# [RUTA-CONFIG-D357] test-ruta-config (Mac, sin VMs ni red): lo mismo para el sniffer (dos variantes), ml-detector y etcd-server:
 # las rutas de sus JSON, solo en common/include/argus/ruta_config.hpp, y todo arranque de un fichero trackeado (Makefile,
 # Vagrantfile, *.service, *.sh, también los que no pasan -c) con el -c de su componente. También contra copias rotas.
 .PHONY: test-ruta-config
@@ -1983,7 +1987,9 @@ test-e2e-vault: vault-dev-seed
 	@# [ARGUS-VAULT-QUOTE-D303] comillas simples: CMAKE_FLAGS lleva comillas dobles (medido DAY303)
 	@vagrant ssh -c 'mkdir -p /vagrant/etcd-server/build-vault-$(PROFILE) && cd /vagrant/etcd-server/build-vault-$(PROFILE) && cmake $(CMAKE_FLAGS) .. -DARGUS_VAULT_ENABLED=ON > /dev/null 2>&1 && make etcd-server -j$$(nproc) 2>&1 | tail -3'
 	@echo "── Step 5: Smoke test etcd-server enterprise (Acto I — VaultProvider) ──"
-	@vagrant ssh -c "sudo timeout -k 2 8 env LD_LIBRARY_PATH=/usr/local/lib VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token /vagrant/etcd-server/build-vault-$(PROFILE)/etcd-server -c /vagrant/etcd-server/config/etcd-server.smoke-enterprise.json 2>&1 | tee /tmp/etcd_vault_smoke.log | grep -E 'VaultProvider|ICryptoProvider|epoch|fatal' ; grep -q 'ICryptoProvider OK' /tmp/etcd_vault_smoke.log && echo '✅ Acto I: VaultProvider OK' || (echo '❌ Acto I FAILED' && exit 1)"
+	@vagrant ssh -c "sudo install -D -m 0640 /vagrant/etcd-server/config/etcd-server.smoke-enterprise.json $(ETCD_SERVER_SMOKE_CFG)"
+	@vagrant ssh -c "sudo timeout -k 2 8 env LD_LIBRARY_PATH=/usr/local/lib VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token /vagrant/etcd-server/build-vault-$(PROFILE)/etcd-server -c $(ETCD_SERVER_SMOKE_CFG) 2>&1 | tee /tmp/etcd_vault_smoke.log | grep -E 'VaultProvider|ICryptoProvider|epoch|fatal' ; grep -q 'ICryptoProvider OK' /tmp/etcd_vault_smoke.log && echo '✅ Acto I: VaultProvider OK' || (echo '❌ Acto I FAILED' && exit 1)"
+	@vagrant ssh -c "sudo rm -rf $(dir $(ETCD_SERVER_SMOKE_CFG))"
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
 	@echo "║  ✅ TEST-E2E-VAULT PASSED                                 ║"
@@ -2003,7 +2009,8 @@ vault-fault-inject:
 	@echo "── Fase 1: Crear token hijo para etcd-server ──"
 	@vagrant ssh -c "CHILD_TOKEN=\$$(VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault token create -ttl=120s -display-name=argus-etcd-server-fault -field=token) && echo \$$CHILD_TOKEN > /tmp/argus_fault_token.txt && echo '✅ Token hijo creado'"
 	@echo "── Fase 2: Arrancar etcd-server con token hijo ──"
-	@vagrant ssh -c "CHILD_TOKEN=\$$(cat /tmp/argus_fault_token.txt) && sudo bash -c 'LD_LIBRARY_PATH=/usr/local/lib VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN='\$$CHILD_TOKEN' /vagrant/etcd-server/build-vault-$(PROFILE)/etcd-server -c /vagrant/etcd-server/config/etcd-server.smoke-enterprise.json > /tmp/etcd_fault_test.log 2>&1 &' && sleep 3 && grep -a -E 'VaultProvider|ICryptoProvider OK' /tmp/etcd_fault_test.log && echo '✅ etcd-server arrancado con token hijo'"
+	@vagrant ssh -c "sudo install -D -m 0640 /vagrant/etcd-server/config/etcd-server.smoke-enterprise.json $(ETCD_SERVER_SMOKE_CFG)"
+	@vagrant ssh -c "CHILD_TOKEN=\$$(cat /tmp/argus_fault_token.txt) && sudo bash -c 'LD_LIBRARY_PATH=/usr/local/lib VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN='\$$CHILD_TOKEN' /vagrant/etcd-server/build-vault-$(PROFILE)/etcd-server -c $(ETCD_SERVER_SMOKE_CFG) > /tmp/etcd_fault_test.log 2>&1 &' && sleep 3 && grep -a -E 'VaultProvider|ICryptoProvider OK' /tmp/etcd_fault_test.log && echo '✅ etcd-server arrancado con token hijo'"
 	@echo "── Fase 3: Revocar token hijo (simular Vault KO) ──"
 	@vagrant ssh -c "CHILD_TOKEN=\$$(cat /tmp/argus_fault_token.txt) && VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault token revoke \$$CHILD_TOKEN > /dev/null && echo '✅ Token revocado — Vault KO simulado'"
 	@echo "── Fase 4: Verificar modo AUTONOMOUS (cache RCU) ──"
@@ -2011,6 +2018,7 @@ vault-fault-inject:
 	@vagrant ssh -c "grep -a -E 'AUTONOMOUS|vault_unreachable|cache|Vault KO' /tmp/etcd_fault_test.log | tail -5; true && echo '✅ Fase 4 OK — componente en cache RCU'"
 	@echo "── Fase 5: Detener etcd-server ──"
 	@vagrant ssh -c "sudo bash -c 'pkill -x etcd-server &'"; sleep 2; echo "✅ etcd-server detenido"
+	@vagrant ssh -c "sudo rm -rf $(dir $(ETCD_SERVER_SMOKE_CFG))"
 	@echo ""
 	@echo '{"event":"vault_fault_inject","status":"passed","acto":"III","component":"etcd-server","vault_fault":"token_revoked","result":"autonomous_cache_rcu"}'
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -2774,7 +2782,7 @@ tsan-all:
 	@vagrant ssh -c 'cd /vagrant/etcd-server && \
 		mkdir -p $(ETCD_SERVER_BUILD_DIR) && cd $(ETCD_SERVER_BUILD_DIR) && \
 		TSAN_OPTIONS="log_path=/vagrant/tsan-reports/day48/etcd-server-integration history_size=7" \
-		timeout 300 ./etcd-server > /vagrant/tsan-reports/day48/etcd-server-integration.log 2>&1 &' || true
+		timeout 300 ./etcd-server -c $(ETCD_SERVER_CFG) > /vagrant/tsan-reports/day48/etcd-server-integration.log 2>&1 &' || true
 	@sleep 310
 	@vagrant ssh -c "pkill -f 'sniffer|ml-detector|etcd-server' || true"
 	@echo ""
