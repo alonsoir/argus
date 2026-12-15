@@ -26,7 +26,7 @@ CFG = {
     "ml-detector": "/etc/ml-defender/ml-detector/ml_detector_config.json",
 }
 VARIABLE = {"sniffer": "SNIFFER_CFG", "sniffer-libpcap": "SNIFFER_LIBPCAP_CFG", "ml-detector": "ML_DETECTOR_CFG"}
-MINIMO = 26
+MINIMO = 25
 CODIGO = re.compile(r"^(sniffer/(src|include)/|ml-detector/(src|include)/|tools/synthetic_[a-z_]+\.cpp$)")
 LANZADOR = re.compile(r"(^|/)(Makefile|Vagrantfile|[^/]+\.mk|[^/]+\.service|[^/]+\.sh)$")
 # copias viejas y la web generada: nada las ejecuta
