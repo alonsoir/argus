@@ -4,6 +4,9 @@
 #include <atomic>
 #include <thread>
 #include <chrono>
+#include <optional>
+#include <string>
+#include "argus/ruta_config.hpp"  // [RUTA-CONFIG-D357]
 #include "config_loader.hpp"
 #include "logger.hpp"
 #include "onnx_model.hpp"
@@ -52,7 +55,8 @@ void print_banner() {
 void print_usage(const char* program_name) {
     std::cout << "Usage: " << program_name << " [OPTIONS]\n\n";
     std::cout << "OPTIONS:\n";
-    std::cout << "  --config <path>    Path to configuration file (default: ../config/ml_detector_config.json)\n";
+    std::cout << "  -c, --config <path>  JSON de configuración, bajo " << argus::ruta_config::kPrefijo << "\n";
+    std::cout << "                     (sin -c, solo para una prueba rápida: " << argus::ruta_config::kMlDetector << ")\n";
     std::cout << "  --verbose          Enable verbose logging (DEBUG level)\n";
     std::cout << "  --force-all-heads  [DEBUG] run all L2 heads regardless of level1\n";
     std::cout << "  --help             Show this help message\n";
@@ -79,7 +83,7 @@ int main(int argc, char* argv[]) {
         std::abort();
     });
     // Parse command line arguments
-    std::string config_path = "../config/ml_detector_config.json";
+    std::optional<std::string> arg_config;  // [RUTA-CONFIG-D357]
     bool verbose = false;
     bool force_all_heads = false;
 
@@ -99,7 +103,7 @@ int main(int argc, char* argv[]) {
         }
         else if (arg == "--config" || arg == "-c") {
             if (i + 1 < argc) {
-                config_path = argv[++i];
+                arg_config = argv[++i];
             } else {
                 std::cerr << "Error: --config requires a path argument\n";
                 return 1;
@@ -119,6 +123,12 @@ int main(int argc, char* argv[]) {
     }
 
     print_banner();
+
+    // [RUTA-CONFIG-D357] una sola ruta para todo el proceso: la reciben el cargador, el plugin-loader, el cliente etcd
+    // (también para su semilla) y el SeedClient de ZMQHandler. Regla común en argus/ruta_config.hpp.
+    const auto ruta = argus::ruta_config::resolver("ml-detector", arg_config, argus::ruta_config::kMlDetector, std::cout);
+    if (!ruta) return 1;
+    const std::string config_path = *ruta;
 
     // Setup signal handlers
     std::signal(SIGINT, signal_handler);
@@ -154,7 +164,7 @@ int main(int argc, char* argv[]) {
         std::cout << "🔗 [etcd] Leyendo el bloque etcd del JSON..." << std::endl;
         auto lectura_etcd = etcd_client::leer_bloque_etcd(config.etcd.bloque, std::cout);
         if (lectura_etcd.fatales.empty()) {
-            etcd_client = std::make_unique<ml_detector::EtcdClient>(lectura_etcd.config, "ml-detector");
+            etcd_client = std::make_unique<ml_detector::EtcdClient>(lectura_etcd.config, "ml-detector", config_path);
             etcd_client->arrancar(config_path);
         } else {
             aviso_etcd_fatal = std::make_unique<etcd_client::AvisoBloqueFatal>("ml-detector", lectura_etcd.fatales.size());
@@ -418,6 +428,7 @@ int main(int argc, char* argv[]) {
             ransomware_detector,
             traffic_detector,
             internal_detector,
+            config_path,  // [RUTA-CONFIG-D357] la semilla del CryptoTransport, del mismo JSON
             // [BRONCE-CLAVE-D310] ZMQHandler pide la clave del bronce al construirse y cada
             // bronze_key.check_interval_seconds (hilo propio). etcd_client vive mas que zmq_handler: mismo ambito,
             // declarado antes.
