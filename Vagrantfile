@@ -867,22 +867,6 @@ BASHRC_EOF
     LAB_DNS_RESOLVER
 
     # ════════════════════════════════════════════════════════════════════════
-    # Provisioning: Cron restart every 72h (memory leak mitigation)
-    # ════════════════════════════════════════════════════════════════════════
-    defender.vm.provision "shell", name: "configure-cron-restart", run: "once", inline: <<-CRON
-      echo "⏰ Configurando cron para restart automático cada 72h..."
-      CRON_ENTRY="0 3 */3 * * /vagrant/scripts/restart_ml_defender.sh"
-      if ! crontab -u vagrant -l 2>/dev/null | grep -q "restart_ml_defender"; then
-        (crontab -u vagrant -l 2>/dev/null; echo "# ML Defender restart every 72h (memory leak mitigation)") | crontab -u vagrant -
-        (crontab -u vagrant -l 2>/dev/null; echo "$CRON_ENTRY") | crontab -u vagrant -
-        echo "✅ Cron configurado: Restart cada 3 días a las 3:00 AM"
-      else
-        echo "✅ Cron ya configurado"
-      fi
-      crontab -u vagrant -l
-    CRON
-
-    # ════════════════════════════════════════════════════════════════════════
     # Provisioning: Cryptographic Identity (DAY 95)
     # tools/provision.sh genera keypairs Ed25519 + seeds ChaCha20
     # para los 4 componentes del pipeline.
