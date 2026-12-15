@@ -5,10 +5,17 @@
 #     ([SOMBRA-DDOS] resumen: DROP=), diferencia 0. Transporte sin perdidas. DAY300: 19967=19967, 19864=19864.
 #  R2 restauracion, segun el modo:
 #     antes:    2 x "sin estado previo" (arranque + reinicio con CSV borrado) y 0 "restauradas"
-#     ordenada: 1 x "sin estado previo", 1 x "restauradas ... (1 bajo presion)", y antes de ella un
-#               "volcado de parada ... (1 bajo presion)"
-#     kill9:    1 x "sin estado previo", 1 x "restauradas ... (1 bajo presion)", y NINGUN "volcado de parada"
+#     ordenada: 1 x "sin estado previo", 1 x "restauradas N victimas (B bajo presion)", y antes de ella un
+#               "volcado de parada: N victimas (B bajo presion)" con las mismas N y B
+#     kill9:    1 x "sin estado previo", 1 x "restauradas N victimas (B bajo presion)", y NINGUN "volcado de parada"
 #               antes de ella (restaura del volcado periodico; el volcado del pipeline-stop final va despues)
+#     las dos:  N y B son las del CSV de estado que d300_reinicio_e2e.sh copia con el sniffer parado
+#               (ddos_victim_estado_parada.csv), y en esa copia la victima del ataque (192.168.100.1 proto 17)
+#               esta bajo presion.
+#               [REINICIO-R2-VICTIMA-D357] Hasta DAY357 se exigia "(1 bajo presion)" a secas, suponiendo que en el lab
+#               solo lo estaba la victima del ataque. Medido DAY357 en EMECAS+++: volcado de parada y restauracion con
+#               11 victimas y 2 bajo presion, estado conservado, R1 y R3 bien, y el R2 fallo. Ademas, con 1 no
+#               comprobaba que esa victima fuera la del ataque. Las otras victimas bajo presion salen como dato.
 #  R3 marcado tras el reinicio:
 #     antes:    0 marcados DEL ATAQUE despues del corte (70 pps < abs_pps=200: en frio el ataque se aprende como
 #               base). [REINICIO-R3-FLUJO-D322] Medido DAY322 en EMECAS+++: 3 marcas tras el reinicio que no eran del
@@ -83,21 +90,48 @@ if [ $((MA + MD)) -eq "$FWD" ]; then ok "R1 identidad: ml marcados $MA+$MD=$((MA
 else ko "R1 identidad: ml marcados $((MA + MD)) != firewall DROP_resumenes $FWD (diferencia $((MA + MD - FWD)))"; fi
 
 # R2
+# cifras de una linea "... N victimas (B bajo presion) ...": "N/B", o "ilegible" si la linea no las trae enteras
 set -- $(awk '
+  function cifras(   i, b) {
+    for (i = 2; i + 3 <= NF; i++)
+      if ($i == "victimas" && $(i - 1) ~ /^[0-9]+$/ && $(i + 1) ~ /^\([0-9]+$/ && $(i + 2) == "bajo" && $(i + 3) ~ /^presion\)/) {
+        b = substr($(i + 1), 2); return ($(i - 1) + 0) "/" (b + 0) }
+    return "ilegible" }
   /\[DDOS-ESTADO\] sin estado previo/ { nsin++ }
-  /\[DDOS-ESTADO\] restauradas / { res++; if ($0 ~ /\(1 bajo presion\)/) res1++; if (!lr) lr = NR }
-  /\[DDOS-ESTADO\] volcado de parada/ { if (!lr) { vb++; if ($0 ~ /\(1 bajo presion\)/) vb1++ } }
-  END { printf "%d %d %d %d %d\n", nsin, res, res1, vb, vb1 }' "$S")
+  /\[DDOS-ESTADO\] restauradas / { res++; if (!lr) { lr = NR; cr = cifras() } }
+  /\[DDOS-ESTADO\] volcado de parada/ { if (!lr) { vb++; cv = cifras() } }
+  END { printf "%d %d %s %d %s\n", nsin, res, (cr == "" ? "-" : cr), vb, (cv == "" ? "-" : cv) }' "$S")
 # (nsin, no sin: en awk sin() es la funcion seno)
-SIN=$1; RES=$2; RES1=$3; VB=$4; VB1=$5
-R2="sin_estado_previo=$SIN restauradas=$RES (1_bajo_presion=$RES1) volcados_antes_de_restaurar=$VB (1_bajo_presion=$VB1)"
+SIN=$1; RES=$2; CR=$3; VB=$4; CV=$5
+# [REINICIO-R2-VICTIMA-D357] el CSV de estado copiado con el sniffer parado: "N/B", y si la victima del ataque esta
+# bajo presion. Las filas tienen que ser las que dice su cabecera. La IP va en el CSV como entero.
+C=$D/ddos_victim_estado_parada.csv; CC="falta"; CATQ=0
+if [ "$MODO" != antes ] && [ -s "$C" ]; then
+  set -- $(awk -F, -v V="$VICT" -v P="$PROTO" '
+    BEGIN { split(V, o, "."); ip = ((o[1] * 256 + o[2]) * 256 + o[3]) * 256 + o[4]; filas = -1 }
+    /^volcado_wall_ns=/ { if (match($0, /filas=[0-9]+/)) filas = substr($0, RSTART + 6, RLENGTH - 6) + 0; next }
+    NF == 5 && $1 ~ /^[0-9]+$/ { n++; if ($5 == 1) { b++; if ($1 + 0 == ip && $2 + 0 == P + 0) at = 1 } }
+    END { if (n + 0 != filas) print "incompleto 0"; else printf "%d/%d %d\n", n, b, at }' "$C")
+  CC=$1; CATQ=$2
+fi
+if [ "$MODO" = antes ]; then R2="sin_estado_previo=$SIN restauradas=$RES"
+else
+  R2="sin_estado_previo=$SIN restauradas=$RES volcados_antes_de_restaurar=$VB; victimas/bajo_presion: volcado_de_parada=$CV csv_parado=$CC restauradas=$CR; ataque ($VICT proto $PROTO) bajo presion en el csv=$CATQ"
+  R2E="1 sin estado previo, 1 restauradas, las mismas victimas/bajo_presion en el csv y al restaurar, y el ataque bajo presion en el csv"
+fi
 case "$MODO" in
   antes)    if [ "$SIN" -eq 2 ] && [ "$RES" -eq 0 ]; then ok "R2 restauracion: $R2"; else ko "R2 restauracion (esperado 2 sin estado previo y 0 restauradas): $R2"; fi ;;
-  ordenada) if [ "$SIN" -eq 1 ] && [ "$RES" -eq 1 ] && [ "$RES1" -eq 1 ] && [ "$VB1" -ge 1 ]; then ok "R2 restauracion: $R2"
-            else ko "R2 restauracion (esperado 1 sin estado, 1 restauradas con 1 bajo presion tras un volcado de parada con 1 bajo presion): $R2"; fi ;;
-  kill9)    if [ "$SIN" -eq 1 ] && [ "$RES" -eq 1 ] && [ "$RES1" -eq 1 ] && [ "$VB" -eq 0 ]; then ok "R2 restauracion: $R2"
-            else ko "R2 restauracion (esperado 1 sin estado, 1 restauradas con 1 bajo presion y 0 volcados de parada antes): $R2"; fi ;;
+  ordenada) if [ "$SIN" -eq 1 ] && [ "$RES" -eq 1 ] && [ "$VB" -eq 1 ] && [ "$CV" = "$CC" ] && [ "$CR" = "$CC" ] && [ "$CATQ" -eq 1 ]; then ok "R2 restauracion: $R2"
+            else ko "R2 restauracion (esperado $R2E, y 1 volcado de parada antes con esas cifras): $R2"; fi ;;
+  kill9)    if [ "$SIN" -eq 1 ] && [ "$RES" -eq 1 ] && [ "$VB" -eq 0 ] && [ "$CR" = "$CC" ] && [ "$CATQ" -eq 1 ]; then ok "R2 restauracion: $R2"
+            else ko "R2 restauracion (esperado $R2E, y 0 volcados de parada antes): $R2"; fi ;;
 esac
+if [ "$MODO" != antes ] && [ -s "$C" ]; then
+  awk -F, -v V="$VICT" -v P="$PROTO" 'NF == 5 && $1 ~ /^[0-9]+$/ && $5 == 1 {
+      a = $1 + 0; d = a % 256; a = int(a / 256); c = a % 256; a = int(a / 256); ip = int(a / 256) "." (a % 256) "." c "." d
+      if (!(ip == V && $2 + 0 == P + 0))
+        printf "[VEREDICTO] dato (no decide): otra victima bajo presion al parar: %s proto=%d ewma=%s seen=%s\n", ip, $2, $3, $4 }' "$C"
+fi
 
 # R3
 RAZON=$(awk -v a="$MA" -v d="$MD" 'BEGIN { if (a > 0) printf "%.3f", d / a; else print "n/a" }')
