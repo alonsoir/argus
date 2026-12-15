@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY357 (sigue de DAY356)
+# aRGus NDR — prompt de continuidad DAY358 (sigue de DAY357)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,21 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY357** (detalle en `docs/BACKLOG.md`, sección DAY357): main en el merge del PR de docs de DAY357; antes,
+  `4cc61da8f` (merge del #259). Dos PR apilados con un EMECAS+++ **VERDE en 4h56m34s** sobre `0cb6d4740` (66 pasos); el 1.er
+  intento cayó en `falco-silencio` por un falso CRITICAL de Falco, ajeno a los PR (DEBT-FALCO-FIM-COMO-SYSTEMD-001).
+  - **#258**: DEBT-LAB-RUNTIME-STANDARD-001, parte c2. `common/include/argus/ruta_config.hpp`, la regla común de firewall,
+    sniffer, sniffer-libpcap y ml-detector: `-c` manda; sin `-c`, defecto con `[CONFIG-DEFAULT]`; vacío o fuera de
+    `/etc/ml-defender/`, `[CONFIG-ERROR]` y no arranca. Una sola ruta para cargador, plugins, etcd y SeedClient; los
+    inyectores de `tools/`, también. `test_ruta_config` (33) y `test-ruta-config` (25 arranques, en el EMECAS).
+  - **#259**: fuera el cron de 72 h que reiniciaba ml-detector (DAY30; no podía funcionar desde DAY128).
+  - Decisiones de Alonso DAY357: todos los componentes arrancan con el JSON que fabrica Jenkins para cada instalación; sin
+    `-c`, solo una prueba rápida. Ninguna acción automática se basa solo en una alerta de Falco.
+  - Pendiente de Alonso: enviar el informe a los mantenedores de Falco (copia en `logs/lab/day357` del Mac). Hasta que
+    respondan, el detalle no va al repo ni a las ramas de archivo.
+  - Ramas mergeadas (borrar en local): `fix/d357-ruta-config-c2`, `fix/d357-cron-reinicio`. Archivo:
+    `archivo/parcheadores-d357`. Pruebas del caso de Falco: `logs/lab/day357` (en el Mac, con su script de medida).
+  - Lab al cerrar DAY357: el del EMECAS verde de `0cb6d4740`.
 - **DAY356** (detalle en `docs/BACKLOG.md`, secciones DAY355 noche y DAY356): main en el merge del PR de docs de DAY356; antes,
   `528a2a1db` (merge del #256).
   - **#254** (sin EMECAS): README «Related open-source work» (Malcolm, Security Onion); en el prompt, la pregunta
@@ -191,16 +206,18 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY356)
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY357)
 1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
    Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
 2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350), DEBT-LAB-RUNTIME-STANDARD-001 (DAY296; hechas a, b y c1
-   DAY356; quedan **c2** sniffer y ml-detector con la regla de c1, también el prefijo `/etc/ml-defender/` que hoy solo
-   comprueba el firewall y los inyectores de `tools/`; **c3** etcd-server; **d** las ~110 líneas `[CONFIG-DEFAULT]` al
+   DAY356, c2 DAY357; quedan **c3** etcd-server con `ruta_config.hpp` (ya recibe `-c`, pero `main.cpp:215` tiene fija
+   `/etc/ml-defender/etcd-server/` para su identidad Ed25519); **d** las ~110 líneas `[CONFIG-DEFAULT]` al
    formato clave=valor y su aviso periódico, regla DAY291; **e** el `Permission denied` de `/vagrant/*.sh` en el client,
-   por medir en la VM), DEBT-CONFIG-OBSOLETOS-RETIRAR-001 (nueva DAY356: `alerting` del firewall, `rag_logger` y
-   `scoring` de ml-detector, cuando las plantillas de Jenkins estén al día), DEBT-LOG-I18N-001 (nueva DAY356: catálogo de
+   por medir en la VM), DEBT-CONFIG-OBSOLETOS-RETIRAR-001 (nueva DAY356: solo `alerting` del firewall, cuando las
+   plantillas de Jenkins estén al día; `scoring` de ml-detector NO es obsoleto, corrección DAY357),
+   DEBT-FALCO-FIM-COMO-SYSTEMD-001 (nueva DAY357: la regla no se toca sin reproducirlo), DEBT-TSAN-INTEGRACION-SIN-SUDO-001
+   (nueva DAY357), DEBT-LOG-I18N-001 (nueva DAY356: catálogo de
    `msg` por `id`, gettext o JSON, campo `log.idioma` con defecto `es_ES`; sin prisa), DEBT-EMECAS-RELOAD-ESTADO-001 (nueva
    DAY356: tras `vagrant-reload`, todas las VMs `running` o fallo que diga cuáles y si `VBoxSVC` se reinició), la
    limpieza de los ficheros ignorados `.orig`/`.backup`/`.bak` del Mac (28 solo en `firewall-acl-agent`, `git status --ignored`; los borra
@@ -272,9 +289,16 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 13. **Prueba del despliegue con systemd** (decisión de Alonso DAY356): arrancar el pipeline con las unidades
     `ml-defender-*.service` (hoy instaladas y desactivadas), parar un componente dejando los demás y volver a arrancarlo,
     y medir cómo reacciona. Antes, que las tres unidades usen el mismo `-c` y los mismos logs que el arranque de tmux
-    (el firewall ya, DAY356; sniffer y ml-detector, con c2).
+    (el `-c`, hecho DAY356 y DAY357; los logs, por comprobar).
 
-## Lecciones medidas (DAY334-356)
+## Lecciones medidas (DAY334-357)
+- **Comprobar un `.cpp` con los avisos de SU CMake** (`target_compile_options`; ml-detector lleva `-Wconversion
+  -Wsign-conversion`), además de `-O3 -flto -Werror` (DAY357: el 1.er build cayó por `config_log.hpp`).
+- **Una lista de sitios hecha con un `grep` del patrón bueno no ve los malos** (DAY357: los arranques sin `-c`): buscar el
+  binario en posición de orden, en todo el repo.
+- **Un CRITICAL de Falco: mirar `proc.cmdline` además de `proc.exepath`** y leer la regla antes de culpar al PR (DAY357:
+  `wazuh-syscheckd` salió como `systemd`). Antes de destruir el lab: `journalctl` de los dos servicios y
+  `sudo bpftool map dump name counter_maps` (eventos perdidos por Falco).
 - **Un test que llama a `make` y que el EMECAS lanza desde otro `make` hereda `PROFILE` por `MAKEFLAGS`** (DAY356: pasaba
   a mano y cayó en el EMECAS): el `make` interior, con `env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u MAKEOVERRIDES -u
   PROFILE`; probarlo también con `make PROFILE=production <target>`.
@@ -545,9 +569,10 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   Debian; uso: `/opt/argus/ml-entreno/bin/python3 <script>`). La v2 de DDoS se entrenó con sklearn 1.9.0
   (`ddos_v2_fact_rf@day293-f3d6b261`); su consolidado está en `logs/lab/day292/`, fuera del repo (en el Mac).
   `download.falco.org` falla de vez en cuando (503/504).
-- **Config del firewall** (DAY356): `-c` o el defecto `kRutaConfigDefecto` (`firewall/config_loader.hpp`), siempre
-  bajo `/etc/ml-defender/` (`safe_path::resolve_config`, Consejo DAY125; el sniffer y ml-detector aún no lo exigen);
-  `irp.isolate_json` en `firewall.json`. Líneas de config: `[CONFIG]`/`[CONFIG-DEFAULT]`/`[CONFIG-OBSOLETO]` con
+- **Config de firewall, sniffer y ml-detector** (DAY356-357): la ruta, con `argus/ruta_config.hpp` (defectos de sniffer y
+  ml-detector ahí; el del firewall, `kRutaConfigDefecto` en `firewall/config_loader.hpp`), siempre bajo `/etc/ml-defender/`
+  (Consejo DAY125). En el `Makefile`: `SNIFFER_CFG`, `SNIFFER_LIBPCAP_CFG`, `ML_DETECTOR_CFG`. El del firewall lleva
+  `irp.isolate_json` en `firewall.json`. Líneas de config: `[CONFIG]`/`[CONFIG-DEFAULT]`/`[CONFIG-OBSOLETO]`/`[CONFIG-ERROR]` con
   `comp= campo= valor= origen=json|defecto|-c [motivo=ausente|tipo|vacio|prefijo|rango|sin_uso] id=CFG_… msg="…"`
   (`common/include/argus/config_log.hpp`; claves en español, decisión de Alonso DAY356).
 - IRP (DAY355): `isolate.json` lo leen `argus-network-isolate` y el firewall con `common/include/argus/irp_config.hpp`
@@ -586,7 +611,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;

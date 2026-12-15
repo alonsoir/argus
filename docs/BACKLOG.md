@@ -12267,3 +12267,69 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **DEBT-LOG-I18N-001** (menor, sin prisa): catálogo de textos `msg` por `id` (gettext o JSON por idioma), `log.idioma`.
 - Tarea del Mac: 28 ficheros ignorados `.orig`/`.backup`/`.bak` en `firewall-acl-agent` (copias viejas de fuentes;
   `git status --ignored --short firewall-acl-agent common`); inventario del repo entero y borrado por Alonso.
+
+## DAY357 — DEBT-LAB-RUNTIME-STANDARD-001, parte c2 (#258), y fuera el cron de 72 h (#259) [RUTA-CONFIG-D357]
+
+Dos PR apilados con un EMECAS+++ **VERDE en 4h56m34s** sobre `0cb6d4740` (66 pasos, `emecas_20261215_105858.log`);
+`git diff --stat 0cb6d4740 main`, vacío tras los dos merges (`f51fe6bbd` y `4cc61da8f`). El primer intento
+(`emecas_20261215_074702.log`) cayó a las 2h44m en `falco-silencio`, ajeno a los PR: ver abajo.
+
+### Hecho DAY357
+- **#258, c2: sniffer (eBPF y libpcap) y ml-detector arrancan con el JSON de `-c` y nada lo contradice.**
+  - Antes: cargaban la configuración por una ruta y la semilla por otra, fija en el código; ml-detector arrancaba sin
+    `-c` en tmux y en su unidad (`../config/…`, según el directorio de trabajo); las unidades de `/opt` apuntaban a
+    `/etc/ml-defender/<fichero>` sin la carpeta del componente; el target de TSAN, a un `detector.json` que no existe.
+  - `common/include/argus/ruta_config.hpp`, la regla común (también del firewall): con `-c`, ese JSON; sin `-c`, el de
+    defecto con `[CONFIG-DEFAULT] … motivo=ausente`; `-c` vacío o fuera de `/etc/ml-defender/`, `[CONFIG-ERROR]` (nivel
+    nuevo de `config_log.hpp`) y no arranca. La ruta resuelta llega al cargador, plugins, etcd y SeedClient.
+  - Los inyectores de `tools/`, con la ruta de la misma cabecera. Fuera `CommandLineArgs` del sniffer (sin uso) y
+    `scripts/run_sniffer_with_iface.sh` (nadie lo nombraba). `run-detector` y `run-lab-dev`, con sudo para ml-detector.
+  - Tests: `test_ruta_config` (33 comprobaciones; 8 cabeceras rotas, caen) y `make test-ruta-config`, paso nuevo del
+    EMECAS: busca los arranques en todos los ficheros trackeados (25), no en una lista, y prueba 16 variantes rotas.
+- **#259: fuera el cron de 72 h** que reiniciaba ml-detector (`restart_ml_defender.sh`, DAY30). Desde DAY128
+  (`33c54d61`) ml-detector corre como root y el cron corría como `vagrant`: ni lo paraba ni podía leer `seed.bin`. Sus
+  «✅» no probaban un reinicio: solo miraba que hubiera algún `ml-detector` vivo.
+
+### Medido DAY357
+- Los tres JSON de `/etc/ml-defender/` son enlaces a los de `/vagrant` (`-ef`); `seed.bin`, 0400 de root.
+- En el defender: `test-firewall` 99/99 (antes, 98); los tres procesos, con `origen=-c` en su log; en el lab nuevo,
+  `no crontab for vagrant`.
+- El 1.er `pipeline-build` cayó: ml-detector compila con `-Wsign-conversion` y `config_log.hpp` (de c1) convertía `char`
+  a `unsigned char` sin decirlo. Ahora es explícito y `test_ruta_config` compila con esos avisos.
+
+### DEBT-FALCO-FIM-COMO-SYSTEMD-001 (nueva, menor, ABIERTA)
+- Falco 0.43.1 puede atribuir a `systemd` las lecturas de `wazuh-syscheckd` (el FIM de Wazuh) justo después de recargarse
+  el agente: 12 CRITICAL falsos de `argus_lab_clave_leida_ajeno` en 4,3 ms (15-dic, 07:56:06 UTC) y `falco-silencio` en
+  rojo. La regla reconoce al FIM por su ejecutable, y Falco le puso el de otro proceso.
+- Medido: 1 de 41 corridas; Falco llevaba 22 min en marcha; 0 eventos perdidos en las 6 CPU (`counter_maps`, 13 425 514
+  eventos); sin reproducir (600 procesos demonio, 300 con carga, todos bien). Pruebas: `logs/lab/day357` (en el Mac).
+- Causa probable, leída en el código de Falco y no demostrada: en el informe a sus mantenedores. Aquí, sin detalle hasta
+  que respondan.
+- Falco no para el pipeline: solo avisa, y nada del repo actúa a partir de sus alertas.
+- La regla no se toca mientras no se sepa reproducir. Si se repite, antes de destruir el lab: `journalctl` de
+  `falco-modern-bpf` y `wazuh-agent`, `bpftool map dump name counter_maps` y comparar.
+
+### Corrección a DAY356
+- **El bloque `scoring` de ml-detector NO es obsoleto**: `zmq_handler.cpp` usa `divergence_warn_threshold` y
+  `malicious_threshold`, y el cargador los exige; sin el bloque, ml-detector no arranca. Lo obsoleto son dos campos de
+  dentro (`divergence_high_threshold`, `requires_rag_threshold`) y `rag_logger`, y ninguno está ya en los JSON del repo.
+  De DEBT-CONFIG-OBSOLETOS-RETIRAR-001 solo queda `alerting` del firewall.
+
+### Decisiones de Alonso (DAY357)
+- Todos los componentes arrancan con su JSON, el que fabrica Jenkins para cada instalación, desde que nacen. Arrancar sin
+  `-c` es solo para una prueba rápida: un admin no arranca sin el JSON de su entorno.
+- Ninguna acción automática (matar, aislar, bloquear) se basa solo en una alerta de Falco.
+- Avisar a los mantenedores de Falco.
+
+### Nuevas
+- **DEBT-FALCO-FIM-COMO-SYSTEMD-001** (menor): arriba.
+- **DEBT-TSAN-INTEGRACION-SIN-SUDO-001** (menor): el paso de integración de TSAN del `Makefile` lanza sniffer y
+  ml-detector sin sudo y con `|| true`; con `seed.bin` 0400 de root no deberían poder arrancar (leído, sin medir).
+
+### Lecciones DAY357
+- **Comprobar un `.cpp` con los avisos de SU CMake** (`target_compile_options`), además de los del perfil: una cabecera
+  común se prueba con los más estrictos de quienes la incluyen.
+- **Una lista de sitios hecha con un `grep` del patrón bueno no ve los malos** (los arranques sin `-c`): buscar el binario
+  en posición de orden, y que el test lo busque en todo el repo.
+- **Si Falco da un CRITICAL, mirar `proc.cmdline` además de `proc.exepath`**, y leer la regla antes de culpar al PR.
+- **Antes de destruir un lab con un fallo raro, los contadores del kernel**: desaparecen con él.
