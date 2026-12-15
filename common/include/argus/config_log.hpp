@@ -22,13 +22,14 @@
 
 namespace argus::config_log {
 
-enum class Nivel { config, defecto, obsoleto };
+enum class Nivel { config, defecto, obsoleto, error };  // error: el proceso no arranca [RUTA-CONFIG-D357]
 
 inline const char* etiqueta(Nivel n) {
     switch (n) {
         case Nivel::config:   return "[CONFIG]";
         case Nivel::defecto:  return "[CONFIG-DEFAULT]";
         case Nivel::obsoleto: return "[CONFIG-OBSOLETO]";
+        case Nivel::error:    return "[CONFIG-ERROR]";
     }
     return "[CONFIG]";
 }
@@ -78,7 +79,7 @@ struct Campo {
     std::string campo;
     std::string valor;
     std::string origen;   // json | defecto | -c
-    std::string motivo;   // vacío en [CONFIG]; en [CONFIG-DEFAULT] y [CONFIG-OBSOLETO], obligatorio
+    std::string motivo;   // vacío en [CONFIG]; en los demás niveles, obligatorio
     std::string id;       // CFG_…: clave del texto en el catálogo de idiomas (DEBT-LOG-I18N-001)
     std::string msg;      // texto para la persona
 };

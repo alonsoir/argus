@@ -494,6 +494,16 @@ if(BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../common/include
     )
     add_test(NAME test_config_log COMMAND test_config_log)
+    # test_ruta_config - DAY357, common/include/argus/ruta_config.hpp (qué JSON usa cada proceso, la misma regla en todos);
+    # aquí por lo mismo que test_config_log. Header-only, CHECK propio [RUTA-CONFIG-D357]
+    add_executable(test_ruta_config
+            tests/unit/test_ruta_config.cpp
+    )
+    target_include_directories(test_ruta_config
+            PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../common/include
+    )
+    add_test(NAME test_ruta_config COMMAND test_ruta_config)
 
 # ── Test A: Autonomy E2E DAY 156 ─────────────────────────────────────────────
 add_executable(test_autonomy_e2e

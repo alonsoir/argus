@@ -31,7 +31,8 @@
 #include <nlohmann/json.hpp>
 #include "firewall/zmq_subscriber.hpp"
 #include "firewall/etcd_client.hpp"
-#include "argus/config_log.hpp"  // [RUTA-CONFIG-D356]
+#include "argus/ruta_config.hpp"  // [RUTA-CONFIG-D357]
+#include <optional>
 #include "firewall/autonomy_subscriber.hpp"
 #include "firewall/autonomy_reactor.hpp"
 
@@ -639,8 +640,7 @@ int main(int argc, char** argv) {
     });
     // Parse command line arguments
     // [RUTA-CONFIG-D356] el JSON de -c manda; el defecto (config_loader.hpp), solo si no llega -c
-    std::string config_path = mldefender::firewall::kRutaConfigDefecto;
-    std::string config_origen = "defecto";
+    std::optional<std::string> arg_config;
     bool test_config = false;
     bool verbose = false;
     bool quiet = false;
@@ -656,8 +656,7 @@ int main(int argc, char** argv) {
             return 0;
         } else if (arg == "-c" || arg == "--config") {
             if (i + 1 < argc) {
-                config_path = argv[++i];  // ✅ Use user-provided path
-                config_origen = "-c";
+                arg_config = argv[++i];  // ✅ Use user-provided path
             } else {
                 std::cerr << "[ERROR] --config requires a file path" << std::endl;
                 return 1;
@@ -673,20 +672,11 @@ int main(int argc, char** argv) {
 
     // [RUTA-CONFIG-D356] una sola ruta para todo el proceso: absoluta y normalizada, dicha en el log; la reciben el
     // cargador, el plugin-loader, el cliente etcd (también para su semilla) y el SeedClient del suscriptor ZMQ.
-    {
-        std::error_code ec;
-        const auto absoluta = std::filesystem::absolute(config_path, ec);
-        if (!ec && !config_path.empty()) config_path = absoluta.lexically_normal().string();
-        argus::config_log::Campo c;
-        c.comp = "firewall-acl-agent";
-        c.campo = "fichero";
-        c.valor = config_path;
-        c.origen = config_origen;
-        c.id = config_origen == "-c" ? "CFG_FICHERO_C" : "CFG_FICHERO_DEFECTO";
-        c.msg = config_origen == "-c" ? "JSON de configuración recibido con -c"
-                                      : "sin -c: JSON de configuración por defecto";
-        argus::config_log::escribir(std::cout, c);
-    }
+    // [RUTA-CONFIG-D357] con la regla común de los componentes (argus/ruta_config.hpp).
+    const auto ruta = argus::ruta_config::resolver("firewall-acl-agent", arg_config,
+                                                   mldefender::firewall::kRutaConfigDefecto, std::cout);
+    if (!ruta) return 1;
+    const std::string config_path = *ruta;
 
     // ═══════════════════════════════════════════════════════════════════════
     // Day 52: Early initialization (crash diagnostics only, logger after config)
