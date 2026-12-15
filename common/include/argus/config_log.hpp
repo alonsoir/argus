@@ -37,7 +37,8 @@ inline const char* etiqueta(Nivel n) {
 // ¿Hace falta comillas? Vacío, espacio, comillas, '=', '\' o cualquier byte de control.
 inline bool necesita_comillas(std::string_view v) {
     if (v.empty()) return true;
-    for (const unsigned char c : v) {
+    for (const char ch : v) {
+        const auto c = static_cast<unsigned char>(ch);  // explícito: ml-detector compila con -Wsign-conversion [D357]
         if (c <= 0x20 || c == 0x7f || c == '"' || c == '=' || c == '\\') return true;
     }
     return false;
@@ -48,7 +49,8 @@ inline std::string entre_comillas(std::string_view v) {
     std::string s;
     s.reserve(v.size() + 2);
     s += '"';
-    for (const unsigned char c : v) {
+    for (const char ch : v) {
+        const auto c = static_cast<unsigned char>(ch);
         switch (c) {
             case '"':  s += "\\\""; break;
             case '\\': s += "\\\\"; break;
@@ -61,7 +63,7 @@ inline std::string entre_comillas(std::string_view v) {
                     std::snprintf(b, sizeof b, "\\x%02x", c);
                     s += b;
                 } else {
-                    s += static_cast<char>(c);
+                    s += ch;
                 }
         }
     }
