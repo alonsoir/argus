@@ -101,8 +101,10 @@ public:
     using EventCallback = std::function<void(const SimpleEvent&)>;
 
     // [ETCD-CLIENTE-B1-D316] G5: sin el parámetro encryption_seed (ignorado desde DAY98; cifra SeedClient, ADR-013)
-    explicit RingBufferConsumer(
+    // [RUTA-CONFIG-D357] ruta_config: el JSON con el que arrancó el sniffer; de él saca el SeedClient la semilla
+    RingBufferConsumer(
         const SnifferConfig& config,
+        const std::string& ruta_config,
         const FastDetectorConfig& fast_detector_config = FastDetectorConfig{}
     );
 
@@ -196,6 +198,7 @@ private:
 
     // Configuration
     SnifferConfig config_;
+    std::string ruta_config_;  // [RUTA-CONFIG-D357]
     FastDetectorConfig fast_detector_config_;
     std::shared_ptr<::sniffer::DdosVictimBoard> victim_board_;  // [DDOS-VWIN-D279:RC-MEMBER]
     mutable std::atomic<bool> aviso_arranque_vencido_{false};  // [DDOS-ESTADO-ARRANQUE-D299] el ERROR se escribe una vez

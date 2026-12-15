@@ -60,17 +60,6 @@
 // ESTRUCTURAS DE CONFIGURACIÓN
 // ============================================================================
 
-struct CommandLineArgs {
-    bool verbose = false;
-    int verbosity_level = 0;
-    bool help = false;
-    std::string config_file = "../config/sniffer.json";
-    std::string interface_override = "";
-    std::string profile_override = "";
-    bool dry_run = false;
-    bool show_config_only = false;
-};
-
 struct StrictSnifferConfig {
     // Componente - TODOS REQUERIDOS
     std::string component_name;
@@ -434,10 +423,6 @@ struct PacketInfo {
 // Signal handling
 void signal_handler(int signum);
 
-// Command line parsing
-void parse_command_line(int argc, char* argv[], CommandLineArgs& args);
-void print_help(const char* program_name);
-
 // JSON configuration loading - STRICT MODE
 bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig& config, bool verbose);
 void validate_component_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
@@ -502,7 +487,6 @@ void print_final_statistics(const StrictSnifferConfig& config, const DetailedSta
 extern std::atomic<bool> g_running;
 extern StrictSnifferConfig g_config;
 extern DetailedStats g_stats;
-extern CommandLineArgs g_args;
 
 // ============================================================================
 // Filter configuration structure (v3.2)

@@ -4,6 +4,7 @@
 // Stats handled by RingBufferConsumer internally
 // sniffer/src/userspace/main.cpp
 
+#include "argus/ruta_config.hpp"  // [RUTA-CONFIG-D357]
 #include "config_types.h"
 #include "main.h"
 #include "network_security.pb.h"
@@ -48,6 +49,7 @@
 #include <fstream>
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <exception>
 
 FeatureLogger::VerbosityLevel g_verbosity = FeatureLogger::VerbosityLevel::NONE;
@@ -154,7 +156,8 @@ void print_usage(const char* program_name) {
     std::cout << "                          -vv  : Features agrupadas por categoría\n";
     std::cout << "                          -vvv : Todas las features con detalle completo\n";
     std::cout << "  -h, --help              Mostrar ayuda\n";
-    std::cout << "  -c, --config FILE       Archivo JSON (OBLIGATORIO)\n";
+    std::cout << "  -c, --config FILE       JSON de configuración, bajo " << argus::ruta_config::kPrefijo << "\n";
+    std::cout << "                          (sin -c, solo para una prueba rápida: " << argus::ruta_config::kSniffer << ")\n";
     std::cout << "  -i, --interface IFACE   Override interface\n";
     std::cout << "  -p, --profile PROFILE   Override perfil (lab/cloud/bare_metal)\n";
     std::cout << "\nFilter Configuration (in JSON):\n";
@@ -234,7 +237,7 @@ int main(int argc, char* argv[]) {
     // PARSE COMMAND LINE ARGUMENTS
     // ============================================================================
 
-    std::string config_path;
+    std::optional<std::string> arg_config;  // [RUTA-CONFIG-D357]
     std::string override_interface;
     std::string override_profile;
 
@@ -254,7 +257,7 @@ int main(int argc, char* argv[]) {
     while ((opt = getopt_long(argc, argv, "c:i:p:vh", long_options, &option_index)) != -1) {
         switch (opt) {
             case 'c':
-                config_path = optarg;
+                arg_config = optarg;
                 break;
             case 'i':
                 override_interface = optarg;
@@ -281,11 +284,11 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    if (config_path.empty()) {
-        std::cerr << "❌ Error: Config file is required (-c/--config)\n";
-        print_usage(argv[0]);
-        return 1;
-    }
+    // [RUTA-CONFIG-D357] una sola ruta para todo el proceso: la reciben el cargador, el plugin-loader, los filtros, el
+    // cliente etcd (también para su semilla) y el SeedClient de RingBufferConsumer. Regla común en argus/ruta_config.hpp.
+    const auto ruta = argus::ruta_config::resolver("sniffer", arg_config, argus::ruta_config::kSniffer, std::cout);
+    if (!ruta) return 1;
+    const std::string config_path = *ruta;
 
     // ============================================================================
     // SETUP SIGNAL HANDLERS
@@ -335,7 +338,7 @@ int main(int argc, char* argv[]) {
         std::cout << "\n[etcd] Leyendo el bloque etcd del JSON..." << std::endl;
         auto lectura_etcd = etcd_client::leer_bloque_etcd(g_config.etcd.bloque_json, std::cout);
         if (lectura_etcd.fatales.empty()) {
-            etcd_client = std::make_unique<sniffer::EtcdClient>(lectura_etcd.config, "sniffer");
+            etcd_client = std::make_unique<sniffer::EtcdClient>(lectura_etcd.config, "sniffer", config_path);
             etcd_client->arrancar(config_path);
         } else {
             aviso_etcd_fatal = std::make_unique<etcd_client::AvisoBloqueFatal>("sniffer", lectura_etcd.fatales.size());
@@ -667,7 +670,7 @@ int main(int argc, char* argv[]) {
 
         // [ETCD-CLIENTE-B1-D316] G5: fuera el bloque de la semilla (DAY 29): leía seed.bin para pasárselo a
         // RingBufferConsumer, que lo ignoraba desde DAY98; el cifrado lo hace SeedClient dentro del consumidor (ADR-013).
-        ring_consumer_ptr = new sniffer::RingBufferConsumer(sniffer_config, fast_detector_config);
+        ring_consumer_ptr = new sniffer::RingBufferConsumer(sniffer_config, config_path, fast_detector_config);
         auto& ring_consumer = *ring_consumer_ptr;
         ring_consumer.set_victim_board(g_ddos_victim_board);  // [DDOS-VWIN-D279:MAIN-RC]
 

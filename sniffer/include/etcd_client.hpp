@@ -16,7 +16,9 @@ namespace sniffer {
      */
     class EtcdClient {
     public:
-        EtcdClient(const etcd_client::Config& base, const std::string& component_name);  // [ETCD-CLIENTE-D316]
+        // [RUTA-CONFIG-D357] ruta_config: el JSON con el que arrancó el sniffer; de él sale la semilla del cifrado
+        EtcdClient(const etcd_client::Config& base, const std::string& component_name,
+                   const std::string& ruta_config);  // [ETCD-CLIENTE-D316]
         ~EtcdClient();
 
         // [ETCD-CLIENTE-B1-D316] Arranca el mantenedor de la librería y vuelve enseguida (G1-G3, DAY316). ruta_config: el
