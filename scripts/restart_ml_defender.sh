@@ -23,7 +23,7 @@ fi
 # 2. Restart ml-detector
 echo "[$TIMESTAMP] Starting ml-detector..." | tee -a "$LOG_FILE"
 cd /vagrant/ml-detector/build
-nohup ./ml-detector --config ../config/ml_detector_config.json >> /vagrant/logs/lab/detector.log 2>&1 &
+nohup ./ml-detector -c /etc/ml-defender/ml-detector/ml_detector_config.json >> /vagrant/logs/lab/detector.log 2>&1 &
 
 sleep 5
 

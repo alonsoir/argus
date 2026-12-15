@@ -63,6 +63,8 @@ public:
         std::shared_ptr<ml_defender::InternalDetector> internal_detector,
         // DEPRECATED DAY 98 — crypto_manager eliminado (ADR-013)
         // std::shared_ptr<crypto::CryptoManager> crypto_manager,
+        // [RUTA-CONFIG-D357] el JSON con el que arrancó el proceso: de él saca el SeedClient la semilla del cifrado ZMQ
+        const std::string& ruta_config,
         // [BRONCE-CLAVE-D310] devuelve la clave HMAC del bronce (/secrets/ml-detector) o "" si el etcd-server no la da.
         // Se llama al construir y cada bronze_key.check_interval_seconds desde un hilo propio.
         std::function<std::string()> bronze_key_provider = {}

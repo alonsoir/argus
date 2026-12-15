@@ -172,7 +172,7 @@ if [ -f "/vagrant/sniffer/build/sniffer" ]; then
 
     # Test rápido del sniffer (2 segundos)
     echo -n "  Test del sniffer en eth2 (2 seg): "
-    if timeout 2 sudo /vagrant/sniffer/build/sniffer --verbose 2>&1 | grep -q "eth2\|Listening"; then
+    if timeout 2 sudo /vagrant/sniffer/build/sniffer -c /etc/ml-defender/sniffer/sniffer.json --verbose 2>&1 | grep -q "eth2\|Listening"; then
         echo -e "${GREEN}OK${NC}"
     else
         echo -e "${YELLOW}No pudo detectar actividad${NC}"

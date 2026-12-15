@@ -14,7 +14,7 @@ struct EtcdClient::Impl {
     std::string component_name_;
 
     // [ETCD-CLIENTE-D316] base = lo que devuelve etcd_client::leer_bloque_etcd() del bloque etcd del JSON
-    Impl(const etcd_client::Config& base, const std::string& component_name)
+    Impl(const etcd_client::Config& base, const std::string& component_name, const std::string& ruta_config)
         : component_name_(component_name) {
 
 
@@ -24,7 +24,7 @@ struct EtcdClient::Impl {
         // encryption_enabled: lo trae base (defecto true)
         config.compression_enabled = true;
         config.compression_min_size = 0;
-        config.component_config_path = "/etc/ml-defender/sniffer/sniffer.json";
+        config.component_config_path = ruta_config;  // [RUTA-CONFIG-D357] el JSON del arranque (antes, una ruta fija)
         // INVARIANT (ADR-027): encryption_enabled requiere component_config_path.
         // Sin él, SeedClient no inicializa, datos van en claro → MAC failure garantizado.
         if (config.encryption_enabled && config.component_config_path.empty()) {
@@ -46,8 +46,9 @@ struct EtcdClient::Impl {
 // Implementación pública del Adapter
 // ============================================================================
 
-EtcdClient::EtcdClient(const etcd_client::Config& base, const std::string& component_name)
-    : pImpl(std::make_unique<Impl>(base, component_name)) {
+EtcdClient::EtcdClient(const etcd_client::Config& base, const std::string& component_name,
+                       const std::string& ruta_config)
+    : pImpl(std::make_unique<Impl>(base, component_name, ruta_config)) {
     std::cout << "🔧 [Sniffer] EtcdClient adapter created for: " << component_name << std::endl;
 }
 

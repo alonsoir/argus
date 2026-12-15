@@ -30,7 +30,7 @@ Environment=\"LD_LIBRARY_PATH=/opt/ml-defender/lib\"
 WorkingDirectory=/opt/ml-defender/ml-detector
 
 # Executable
-ExecStart=/opt/ml-defender/bin/ml-detector -c /etc/ml-defender/ml_detector_config.json
+ExecStart=/opt/ml-defender/bin/ml-detector -c /etc/ml-defender/ml-detector/ml_detector_config.json
 
 # Restart policy
 Restart=on-failure

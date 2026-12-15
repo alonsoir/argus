@@ -2,6 +2,7 @@
 // ADR-029 — pipeline completo: pcap → protobuf → LZ4 → ChaCha20 → ZeroMQ
 // Wire format idéntico a Variant A (ring_consumer.cpp DAY 98)
 // DAY 141 — 2026-05-04 — DEBT-VARIANT-B-CONFIG-001: config desde sniffer-libpcap.json
+#include "argus/ruta_config.hpp"  // [RUTA-CONFIG-D357]
 #include "pcap_backend.hpp"
 #include "capture_backend.hpp"
 #include "network_security.pb.h"
@@ -19,6 +20,7 @@
 #include <atomic>
 #include <cstring>
 #include <chrono>
+#include <optional>
 #include <string>
 // ETH/IP/TCP/UDP parsing
 #include <netinet/ether.h>
@@ -213,13 +215,18 @@ int main(int argc, char* argv[]) {
     std::cout << "╚════════════════════════════════════════════════╝\n\n";
 
     // --- Parsear argumentos: -c <config_path> ---
-    std::string config_path = "/etc/ml-defender/sniffer/sniffer-libpcap.json";
-    for (int i = 1; i < argc - 1; ++i) {
+    // [RUTA-CONFIG-D357] la misma regla que los demás componentes (argus/ruta_config.hpp); un -c sin ruta detrás es un
+    // error (antes se ignoraba y arrancaba con el defecto)
+    std::optional<std::string> arg_config;
+    for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "-c") {
-            config_path = argv[i + 1];
+            arg_config = i + 1 < argc ? argv[++i] : "";
         }
     }
-    std::cout << "📄 Config: " << config_path << "\n";
+    const auto ruta = argus::ruta_config::resolver("sniffer-libpcap", arg_config, argus::ruta_config::kSnifferLibpcap,
+                                                   std::cout);
+    if (!ruta) return 1;
+    const std::string config_path = *ruta;
 
     // --- Cargar configuración ---
     LibpcapConfig cfg;

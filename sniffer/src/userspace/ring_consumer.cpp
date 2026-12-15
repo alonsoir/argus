@@ -94,8 +94,10 @@ namespace sniffer {
 
     RingBufferConsumer::RingBufferConsumer(
     const SnifferConfig& config,
+    const std::string& ruta_config,
     const FastDetectorConfig& fast_detector_config)
     : config_(config)
+    , ruta_config_(ruta_config)
     , fast_detector_config_(fast_detector_config)
     , ring_buf_(nullptr)
         , ring_fd_(-1)
@@ -385,8 +387,7 @@ bool RingBufferConsumer::initialize_zmq() {
 
         // ADR-013 PHASE 2 — DAY 98: CryptoTransport via SeedClient
         try {
-            seed_client_ = std::make_unique<ml_defender::SeedClient>(
-                "/etc/ml-defender/sniffer/sniffer.json");
+            seed_client_ = std::make_unique<ml_defender::SeedClient>(ruta_config_);  // [RUTA-CONFIG-D357]
             seed_client_->load();
             tx_ = std::make_unique<crypto_transport::CryptoTransport>(
                 *seed_client_, ml_defender::crypto::CTX_SNIFFER_TO_ML);

@@ -25,6 +25,7 @@ ZMQHandler::ZMQHandler(
     std::shared_ptr<ml_defender::TrafficDetector> traffic_detector,
     std::shared_ptr<ml_defender::InternalDetector> internal_detector,
     // DEPRECATED DAY 98 — crypto_manager eliminado (ADR-013)
+    const std::string& ruta_config,  // [RUTA-CONFIG-D357]
     std::function<std::string()> bronze_key_provider
 )
     : config_(config)
@@ -49,8 +50,7 @@ ZMQHandler::ZMQHandler(
 
     // ADR-013 PHASE 2 — DAY 98: inicializar CryptoTransport via SeedClient
     try {
-        seed_client_ = std::make_unique<ml_defender::SeedClient>(
-            "/etc/ml-defender/ml-detector/ml_detector_config.json");
+        seed_client_ = std::make_unique<ml_defender::SeedClient>(ruta_config);  // [RUTA-CONFIG-D357]
         seed_client_->load();
         tx_ = std::make_unique<crypto_transport::CryptoTransport>(
             *seed_client_, ml_defender::crypto::CTX_ML_TO_FIREWALL);

@@ -30,7 +30,7 @@ Environment=\"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\
 WorkingDirectory=/opt/ml-defender/sniffer
 
 # Executable
-ExecStart=/opt/ml-defender/bin/sniffer -c /etc/ml-defender/sniffer.json
+ExecStart=/opt/ml-defender/bin/sniffer -c /etc/ml-defender/sniffer/sniffer.json
 
 # Restart policy
 Restart=on-failure

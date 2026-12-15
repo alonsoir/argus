@@ -27,6 +27,7 @@
 // JSON config
 #include <nlohmann/json.hpp>
 #include <fstream>
+#include "argus/ruta_config.hpp"  // [RUTA-CONFIG-D357]
 
 class SyntheticMLOutputInjector {
 private:
@@ -125,7 +126,7 @@ public:
     {
         // Bind to firewall-acl-agent input port
         // DAY 159: leer endpoint desde ml_detector_config.json (Single Source of Truth)
-        const std::string ruta_json = "/etc/ml-defender/ml-detector/ml_detector_config.json";
+        const std::string ruta_json = argus::ruta_config::kMlDetector;  // [RUTA-CONFIG-D357] la del componente al que sustituye
         load_zmq_config(ruta_json);
         publisher_.bind(zmq_bind_address_);
 
@@ -165,8 +166,7 @@ public:
         std::cout << "✅ [etcd] Connected and registered\n";
 
         // ADR-013 PHASE 2 — DAY 159: CryptoTransport via SeedClient
-        seed_client_ = std::make_unique<ml_defender::SeedClient>(
-            "/etc/ml-defender/ml-detector/ml_detector_config.json");
+        seed_client_ = std::make_unique<ml_defender::SeedClient>(ruta_json);  // [RUTA-CONFIG-D357]
         seed_client_->load();
         tx_ = std::make_unique<crypto_transport::CryptoTransport>(
             *seed_client_, ml_defender::crypto::CTX_ML_TO_FIREWALL);

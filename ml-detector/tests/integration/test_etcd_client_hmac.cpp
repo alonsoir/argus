@@ -154,7 +154,7 @@ TEST_F(EtcdClientHmacTest, Returns64CharHexOnSuccess) {
     const std::string key64(64, 'a');
     mock_->on_get_secrets(200, R"({"key_hex":")" + key64 + R"(","component":"ml-detector"})");
 
-    EtcdClient client(base(mock_->port()), "ml-detector");
+    EtcdClient client(base(mock_->port()), "ml-detector", "");
     std::string result = client.get_hmac_key();
 
     EXPECT_EQ(result.size(), 64u);
@@ -165,7 +165,7 @@ TEST_F(EtcdClientHmacTest, FallbackKeyFieldAccepted) {
     const std::string key64(64, 'b');
     mock_->on_get_secrets(200, R"({"key":")" + key64 + R"("})");
 
-    EtcdClient client(base(mock_->port()), "ml-detector");
+    EtcdClient client(base(mock_->port()), "ml-detector", "");
     EXPECT_EQ(client.get_hmac_key(), key64);
 }
 
@@ -174,7 +174,7 @@ TEST_F(EtcdClientHmacTest, KeyHexTakesPriorityOverKey) {
     const std::string fallback(64, 'd');
     mock_->on_get_secrets(200, R"({"key_hex":")" + primary + R"(","key":")" + fallback + R"("})");
 
-    EtcdClient client(base(mock_->port()), "ml-detector");
+    EtcdClient client(base(mock_->port()), "ml-detector", "");
     EXPECT_EQ(client.get_hmac_key(), primary);
 }
 
@@ -185,7 +185,7 @@ TEST_F(EtcdClientHmacTest, KeyHexTakesPriorityOverKey) {
 TEST_F(EtcdClientHmacTest, Returns404AsEmptyString) {
     mock_->on_get_secrets(404, R"({"error":"not found"})");
 
-    EtcdClient client(base(mock_->port()), "ml-detector");
+    EtcdClient client(base(mock_->port()), "ml-detector", "");
     EXPECT_NO_THROW({
         std::string result = client.get_hmac_key();
         EXPECT_TRUE(result.empty()) << "404 should return empty string, got: " << result;
@@ -196,21 +196,21 @@ TEST_F(EtcdClientHmacTest, Returns404AsEmptyString) {
 TEST_F(EtcdClientHmacTest, Returns500AsEmptyString) {
     mock_->on_get_secrets(500, "Internal Server Error");
 
-    EtcdClient client(base(mock_->port()), "ml-detector");
+    EtcdClient client(base(mock_->port()), "ml-detector", "");
     EXPECT_TRUE(client.get_hmac_key().empty());
 }
 
 TEST_F(EtcdClientHmacTest, MalformedJsonReturnsEmptyString) {
     mock_->on_get_secrets(200, "{not valid json}}}");
 
-    EtcdClient client(base(mock_->port()), "ml-detector");
+    EtcdClient client(base(mock_->port()), "ml-detector", "");
     EXPECT_TRUE(client.get_hmac_key().empty());
 }
 
 TEST_F(EtcdClientHmacTest, JsonWithNoKeyFieldReturnsEmptyString) {
     mock_->on_get_secrets(200, R"({"status":"ok","other_field":"value"})");
 
-    EtcdClient client(base(mock_->port()), "ml-detector");
+    EtcdClient client(base(mock_->port()), "ml-detector", "");
     EXPECT_TRUE(client.get_hmac_key().empty());
 }
 
@@ -219,7 +219,7 @@ TEST_F(EtcdClientHmacTest, ConnectionRefusedReturnsEmptyString) {
     const int puerto = cerrado.bind_to_any_port("127.0.0.1");
     cerrado.stop();
 
-    EtcdClient client(base(puerto), "ml-detector");
+    EtcdClient client(base(puerto), "ml-detector", "");
     std::string result;
     EXPECT_NO_THROW(result = client.get_hmac_key());
     EXPECT_TRUE(result.empty());
@@ -233,7 +233,7 @@ TEST_F(EtcdClientHmacTest, UsesComponentNameInPath) {
     const std::string key64(64, 'e');
     mock_->on_get_secrets(200, R"({"key_hex":")" + key64 + R"(","component":"ml-detector"})");
 
-    EtcdClient client(base(mock_->port()), "ml-detector");
+    EtcdClient client(base(mock_->port()), "ml-detector", "");
     EXPECT_EQ(client.get_hmac_key().size(), 64u);
     EXPECT_EQ(mock_->cuenta("/secrets/ml-detector"), 1);
 }
@@ -247,7 +247,7 @@ TEST_F(EtcdClientHmacTest, WrongCaReturnsEmptyString) {
 
     auto c = base(mock_->port());
     c.ca_file = pki_->f("ml-detector.crt");  // no es la CA que firmó al servidor
-    EtcdClient client(c, "ml-detector");
+    EtcdClient client(c, "ml-detector", "");
     EXPECT_TRUE(client.get_hmac_key().empty());
     EXPECT_EQ(mock_->cuenta("/secrets/ml-detector"), 0);
 }
