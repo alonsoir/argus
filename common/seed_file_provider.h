@@ -56,12 +56,7 @@ private:
     CryptoProviderConfig         config_;
     std::optional<CryptoMaterial> cached_material_;
 
-    // Construye el path al JSON del componente:
-    //   config_.component_config_path + config_.component_name + ".json"
-    // Ejemplo: /etc/ml-defender/etcd-server/etcd-server.json
-    std::string json_path() const;
-
-    // Carga seed via SeedClient y deriva CryptoMaterial.
+    // Carga seed via SeedClient, con el JSON de config_.component_config_path [RUTA-CONFIG-D357], y deriva CryptoMaterial.
     // Lanza std::runtime_error si algo falla.
     CryptoMaterial load_and_derive();
 

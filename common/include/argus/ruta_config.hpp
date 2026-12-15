@@ -1,4 +1,4 @@
-// common/include/argus/ruta_config.hpp — [RUTA-CONFIG-D357] DEBT-LAB-RUNTIME-STANDARD-001, parte c2: qué JSON usa cada
+// common/include/argus/ruta_config.hpp — [RUTA-CONFIG-D357] DEBT-LAB-RUNTIME-STANDARD-001, partes c2 y c3: qué JSON usa cada
 // proceso, con la misma regla en todos (antes, un bloque en el main del firewall y rutas a mano en los demás).
 //
 //  - Con -c: ese JSON, el que Jenkins/Jinja/Ansible fabrican para cada instalación. Es la forma normal de arrancar.
@@ -29,6 +29,7 @@ inline constexpr const char* kPrefijo = "/etc/ml-defender/";
 inline constexpr const char* kSniffer        = "/etc/ml-defender/sniffer/sniffer.json";
 inline constexpr const char* kSnifferLibpcap = "/etc/ml-defender/sniffer/sniffer-libpcap.json";
 inline constexpr const char* kMlDetector     = "/etc/ml-defender/ml-detector/ml_detector_config.json";
+inline constexpr const char* kEtcdServer     = "/etc/ml-defender/etcd-server/etcd-server.json";  // c3
 
 // Devuelve la ruta absoluta y normalizada con la que arranca el proceso, o nullopt si no debe arrancar. arg_c: lo que
 // llegó con -c (nullopt si no llegó -c). Escribe siempre una línea en log. No mira si el fichero existe: eso lo dice

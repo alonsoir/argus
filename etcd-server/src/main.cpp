@@ -26,7 +26,9 @@
 #include <sodium.h>
 #include <sstream>
 #include "alert_client.hpp"
+#include "argus/ruta_config.hpp"   // [RUTA-CONFIG-D357]
 #include <iomanip>
+#include <optional>
 #include <cstdio>
 
 // [PROTEGIDOS-MANIFIESTO-D318] declarado ANTES que g_server: se destruye después (el servidor lo usa hasta pararse)
@@ -50,21 +52,32 @@ int main(int argc, char** argv) {
     });
     std::cout << "🚀 Iniciando etcd-server v0.3 - Day 54 Grace Period..." << std::endl;
 
-    // [ETCD-CONFIG-D312] -c/--config RUTA (defecto: la de siempre) y --check-config (lee y valida el JSON y sale:
+    // [ETCD-CONFIG-D312] -c/--config RUTA y --check-config (lee y valida el JSON y sale:
     // 0 sin defectos, 1 con alguno; los obsoletos solo avisan). El JSON es la ley: si no se puede leer, o un campo
     // falta o está mal, se avisa ([CONFIG-DEFAULT]) y se usa el defecto validado.
-    std::string config_path = "/etc/ml-defender/etcd-server/etcd-server.json";
+    std::optional<std::string> arg_config;
     bool check_only = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if ((a == "-c" || a == "--config") && i + 1 < argc) {
-            config_path = argv[++i];
+            arg_config = argv[++i];
         } else if (a == "--check-config") {
             check_only = true;
         } else {
             std::cerr << "Uso: etcd-server [-c|--config RUTA] [--check-config]" << std::endl;
             return 2;
         }
+    }
+    // [RUTA-CONFIG-D357] la misma regla que firewall, sniffer y ml-detector (argus/ruta_config.hpp), y una sola ruta para
+    // todo el proceso: lector, identidad Ed25519 y registro. --check-config no arranca nada y acepta cualquier ruta:
+    // Ansible valida con él el fichero temporal ANTES de escribirlo en /etc/ml-defender/ (deploy_configs.yml).
+    std::string config_path;
+    if (check_only) {
+        config_path = arg_config.value_or(argus::ruta_config::kEtcdServer);
+    } else {
+        const auto ruta = argus::ruta_config::resolver("etcd-server", arg_config, argus::ruta_config::kEtcdServer, std::cout);
+        if (!ruta) return 1;
+        config_path = *ruta;
     }
     nlohmann::json root = nlohmann::json::object();
     bool fichero_ok = false;
@@ -212,7 +225,7 @@ int main(int argc, char** argv) {
 
         ml_defender::CryptoProviderConfig crypto_cfg;
         crypto_cfg.component_name        = "etcd-server";
-        crypto_cfg.component_config_path = "/etc/ml-defender/etcd-server/";
+        crypto_cfg.component_config_path = config_path;  // [RUTA-CONFIG-D357] el JSON de -c (antes, un directorio fijo)
 
         auto crypto_provider = ml_defender::CryptoProvider::create(crypto_cfg);
         auto crypto_material = crypto_provider->get_material();

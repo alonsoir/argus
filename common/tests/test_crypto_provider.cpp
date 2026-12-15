@@ -67,7 +67,7 @@ struct TestFixture {
     CryptoProviderConfig config() const {
         CryptoProviderConfig cfg;
         cfg.component_name        = "test-component";
-        cfg.component_config_path = dir.string() + "/";
+        cfg.component_config_path = (dir / "test-component.json").string();
         return cfg;
     }
 };
@@ -224,7 +224,7 @@ static void test_invalid_path_throws() {
 #ifndef ARGUS_VAULT_ENABLED
     CryptoProviderConfig cfg;
     cfg.component_name        = "noexiste";
-    cfg.component_config_path = "/tmp/argus-noexiste-XXXXXX/";
+    cfg.component_config_path = "/tmp/argus-noexiste-XXXXXX/noexiste.json";
     auto provider = CryptoProvider::create(cfg);
     try {
         provider->get_material();
@@ -236,6 +236,26 @@ static void test_invalid_path_throws() {
     }
 #else
     std::cout << "⚠️  SKIP: test_invalid_path_throws (enterprise)\n";
+#endif
+}
+
+// [RUTA-CONFIG-D357] la identidad sale del fichero que se le da, no de <component_name>.json de su carpeta
+static void test_uses_the_given_file() {
+#ifndef ARGUS_VAULT_ENABLED
+    TestFixture propio, otro;
+    const fs::path hospital = propio.dir / "hospital-a.json";  // al lado de test-component.json, con otra semilla
+    std::ofstream f(hospital);
+    f << "{\"identity\": {\"component_id\": \"test-component\", \"keys_dir\": \"" << otro.dir.string() << "\"}}\n";
+    f.close();
+    CryptoProviderConfig cfg = propio.config();
+    cfg.component_config_path = hospital.string();
+    const auto pk = CryptoProvider::create(cfg)->get_material().pk;
+    assert(pk == CryptoProvider::create(otro.config())->get_material().pk);
+    assert(pk != CryptoProvider::create(propio.config())->get_material().pk);
+    passed++;
+    std::cout << "✅ PASS: test_uses_the_given_file\n";
+#else
+    std::cout << "⚠️  SKIP: test_uses_the_given_file (enterprise)\n";
 #endif
 }
 
@@ -281,6 +301,7 @@ int main() {
     test_refresh();
     test_determinism();
     test_invalid_path_throws();
+    test_uses_the_given_file();
     test_fingerprint_is_sha256_of_pk();
 
     std::cout << "\n═══════════════════════════════════════════════════════\n";

@@ -64,17 +64,8 @@ std::string SeedFileProvider::component_name() const {
 
 // ── Privados ──────────────────────────────────────────────────────────────────
 
-std::string SeedFileProvider::json_path() const {
-    std::string path = config_.component_config_path;
-    // Asegurar trailing slash
-    if (!path.empty() && path.back() != '/') {
-        path += '/';
-    }
-    return path + config_.component_name + ".json";
-}
-
 CryptoMaterial SeedFileProvider::load_and_derive() {
-    SeedClient client(json_path());
+    SeedClient client(config_.component_config_path);  // [RUTA-CONFIG-D357] el fichero, tal cual
     client.load();  // lanza std::runtime_error si falla
 
     const auto& raw_seed = client.seed();
