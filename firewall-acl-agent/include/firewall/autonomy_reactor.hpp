@@ -6,7 +6,9 @@
 // sesiones activas y subredes clínicas. Ahora se usa cadena dedicada
 // "argus-autonomy" con whitelist OBLIGATORIA desde firewall.json.
 //
-// Apply (AUTONOMOUS / DEGRADED):
+// [VAULT-VIGIA-D358] AUTONOMOUS (Vault caído, claves válidas) solo avisa: no corta nada (decisión de Alonso DAY358).
+//
+// Apply (DEGRADED):
 //   iptables -N argus-autonomy
 //   iptables -A argus-autonomy -i lo -j ACCEPT              [argus-autonomy-lo]
 //   iptables -A argus-autonomy -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
@@ -32,7 +34,7 @@ namespace mldefender::firewall {
 
 enum class FirewallAutonomyMode {
     NORMAL,      // Vault OK — reglas normales
-    AUTONOMOUS,  // Vault KO, cache válida — default-deny nuevas conexiones
+    AUTONOMOUS,  // Vault KO, cache válida — solo aviso (DAY358)
     DEGRADED,    // Tampering/revocación — fail-closed total
 };
 

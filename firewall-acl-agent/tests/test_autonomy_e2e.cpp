@@ -47,7 +47,7 @@ protected:
     std::unique_ptr<mldefender::firewall::AutonomySubscriber>      sub_;
 };
 
-// E2E-1: Vault KO -> publisher emite AUTONOMOUS -> reactor aplica deny
+// E2E-1: Vault KO -> publisher emite AUTONOMOUS -> el reactor lo sabe y NO corta nada [VAULT-VIGIA-D358]
 TEST_F(AutonomyE2ETest, VaultKoTriggersAutonomousMode) {
     EXPECT_EQ(reactor_->current_mode(),
               mldefender::firewall::FirewallAutonomyMode::NORMAL);
@@ -65,6 +65,20 @@ TEST_F(AutonomyE2ETest, VaultKoTriggersAutonomousMode) {
 
     EXPECT_EQ(reactor_->current_mode(),
               mldefender::firewall::FirewallAutonomyMode::AUTONOMOUS);
+    EXPECT_FALSE(reactor_->is_deny_active());
+}
+
+// E2E-1b: la derivación de claves falla -> DEGRADED -> el reactor sí corta
+TEST_F(AutonomyE2ETest, TamperTriggersDeny) {
+    ml_defender::common::AutonomyPublisher pub(E2E_ENDPOINT, "etcd-server", 0);
+    ml_defender::CryptoAutonomy sm("etcd-server", pub.make_callback());
+    start_subscriber([]() { return mldefender::firewall::FirewallAutonomyMode::NORMAL; });
+
+    sm.on_vault_unreachable();
+    sm.on_tamper_detected();
+    std::this_thread::sleep_for(std::chrono::milliseconds(SETTLE_MS));
+
+    EXPECT_EQ(reactor_->current_mode(), mldefender::firewall::FirewallAutonomyMode::DEGRADED);
     EXPECT_TRUE(reactor_->is_deny_active());
 }
 

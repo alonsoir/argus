@@ -32,7 +32,7 @@ static const std::vector<std::string> MULTI_CIDRS{
 };
 
 int main() {
-    // ── T1: NORMAL → AUTONOMOUS activa cadena selectiva ──────────────────────
+    // ── T1: NORMAL → DEGRADED activa cadena selectiva ──────────────────────
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
@@ -40,23 +40,23 @@ int main() {
         assert(reactor.current_mode() == FirewallAutonomyMode::NORMAL);
         assert(!reactor.is_deny_active());
 
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
 
-        assert(reactor.current_mode() == FirewallAutonomyMode::AUTONOMOUS);
+        assert(reactor.current_mode() == FirewallAutonomyMode::DEGRADED);
         assert(reactor.is_deny_active());
         assert((int)ex.cmds.size() == apply_cmd_count(1));
         assert(has_cmd(ex.cmds, "-N argus-autonomy"));
         assert(has_cmd(ex.cmds, "-I INPUT 1 -j argus-autonomy"));
         assert(has_cmd(ex.cmds, "-j DROP"));
         assert(has_cmd(ex.cmds, "argus-autonomy-deny"));
-        std::cout << "T1 PASS: NORMAL→AUTONOMOUS activa cadena selectiva\n";
+        std::cout << "T1 PASS: NORMAL→DEGRADED activa cadena selectiva\n";
     }
-    // ── T2: AUTONOMOUS → NORMAL retira cadena (D→F→X) ────────────────────────
+    // ── T2: DEGRADED → NORMAL retira cadena (D→F→X) ────────────────────────
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
         ex.cmds.clear();
 
         reactor.set_mode(FirewallAutonomyMode::NORMAL);
@@ -67,7 +67,7 @@ int main() {
         assert(has_cmd(ex.cmds, "-D INPUT -j argus-autonomy"));
         assert(has_cmd(ex.cmds, "-F argus-autonomy"));
         assert(has_cmd(ex.cmds, "-X argus-autonomy"));
-        std::cout << "T2 PASS: AUTONOMOUS→NORMAL retira cadena (D→F→X)\n";
+        std::cout << "T2 PASS: DEGRADED→NORMAL retira cadena (D→F→X)\n";
     }
     // ── T3: idempotencia — mismo modo no ejecuta nada ────────────────────────
     {
@@ -80,44 +80,50 @@ int main() {
         assert(ex.cmds.empty());
         std::cout << "T3 PASS: idempotencia\n";
     }
-    // ── T4: DEGRADED también activa cadena selectiva ──────────────────────────
+    // ── T4: [VAULT-VIGIA-D358] AUTONOMOUS (Vault caído) avisa y no toca iptables ───
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
-        assert(reactor.is_deny_active());
-        assert(has_cmd(ex.cmds, "-I INPUT 1 -j argus-autonomy"));
-        std::cout << "T4 PASS: DEGRADED activa cadena selectiva\n";
+        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        assert(reactor.current_mode() == FirewallAutonomyMode::AUTONOMOUS);
+        assert(!reactor.is_deny_active());
+        assert(ex.cmds.empty());
+        reactor.set_mode(FirewallAutonomyMode::NORMAL);
+        assert(ex.cmds.empty());
+        std::cout << "T4 PASS: AUTONOMOUS no corta nada\n";
     }
     // ── T5: dry_run no llama executor pero marca deny_active ─────────────────
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, true,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
         assert(reactor.is_deny_active());
         assert(ex.cmds.empty()); // dry_run no llama al executor
         std::cout << "T5 PASS: dry_run no ejecuta iptables\n";
     }
-    // ── T6: AUTONOMOUS → DEGRADED no duplica deny ────────────────────────────
+    // ── T6: [VAULT-VIGIA-D358] AUTONOMOUS → DEGRADED corta; DEGRADED → AUTONOMOUS no quita el corte ──
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
         reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
-        [[maybe_unused]] const auto cmds_after_autonomous = ex.cmds.size();
-        reactor.set_mode(FirewallAutonomyMode::DEGRADED); // deny ya activo
-        assert(ex.cmds.size() == cmds_after_autonomous); // sin comandos adicionales
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
         if (!reactor.is_deny_active()) { std::cerr << "T6 FAIL\n"; return 1; }
-        std::cout << "T6 PASS: AUTONOMOUS→DEGRADED no duplica deny\n";
+        [[maybe_unused]] const auto ordenes = ex.cmds.size();
+        assert((int)ordenes == apply_cmd_count(1));
+        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        assert(ex.cmds.size() == ordenes);
+        assert(reactor.is_deny_active());
+        std::cout << "T6 PASS: AUTONOMOUS→DEGRADED corta una vez\n";
     }
     // ── T7: orden garantizado — lo→established→CIDRs→DROP→INPUT ─────────────
     {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
 
         // Encontrar índices de los comandos clave (ignorar los 3 cleanup iniciales)
         auto idx = [&](const std::string& frag) -> int {
@@ -146,7 +152,7 @@ int main() {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(MULTI_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
 
         assert((int)ex.cmds.size() == apply_cmd_count(3));
         assert(has_cmd(ex.cmds, "10.0.0.0/8"));
@@ -171,7 +177,7 @@ int main() {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
         ex.cmds.clear();
         reactor.set_mode(FirewallAutonomyMode::NORMAL);
 
@@ -186,11 +192,11 @@ int main() {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
         // Simular vuelta a NORMAL y de nuevo a AUTONOMOUS
         reactor.set_mode(FirewallAutonomyMode::NORMAL);
         ex.cmds.clear();
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
 
         // El segundo apply debe comenzar con cleanup D/F/X
         assert(ex.cmds.size() >= 3);
@@ -204,7 +210,7 @@ int main() {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(TEST_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
 
         assert(has_cmd(ex.cmds, "-i lo"));
         assert(has_cmd(ex.cmds, "argus-autonomy-lo"));
@@ -226,7 +232,7 @@ int main() {
         StubExecutor ex;
         FirewallAutonomyReactor reactor(MULTI_CIDRS, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
         reactor.set_mode(FirewallAutonomyMode::NORMAL);
         assert((int)ex.argvs.size() == apply_cmd_count(3) + lift_cmd_count());
         int comentarios = 0;
@@ -253,7 +259,7 @@ int main() {
         StubExecutor ex;
         FirewallAutonomyReactor reactor({malo}, false,
             [&ex](const std::vector<std::string>& a){ return ex(a); });
-        reactor.set_mode(FirewallAutonomyMode::AUTONOMOUS);
+        reactor.set_mode(FirewallAutonomyMode::DEGRADED);
         int permit = 0;
         for (const auto& argv : ex.argvs) {
             const auto s = std::find(argv.begin(), argv.end(), "-s");

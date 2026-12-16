@@ -80,6 +80,10 @@ void FirewallAutonomyReactor::set_mode(FirewallAutonomyMode new_mode) {
 
     switch (new_mode) {
         case FirewallAutonomyMode::AUTONOMOUS:
+            // [VAULT-VIGIA-D358] decisión de Alonso DAY358: que caiga Vault no es un ataque; se avisa y no se corta nada
+            std::cerr << "[autonomy_reactor] AVISO: Vault no responde y se sigue con las claves ya cargadas; "
+                         "no se corta ninguna conexión\n";
+            break;
         case FirewallAutonomyMode::DEGRADED:
             if (!deny_active_.load()) apply_default_deny();
             break;
