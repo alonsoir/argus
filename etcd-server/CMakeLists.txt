@@ -382,8 +382,15 @@ add_test(NAME test_autonomy_integration COMMAND test_autonomy_integration)
     # [ETCD-CONFIG-D312] lector de etcd-server.json (server/secrets/heartbeat): defectos, tipos, rangos, reglas, obsoletos
     add_executable(test_etcd_server_config tests/test_etcd_server_config.cpp)
     target_include_directories(test_etcd_server_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_compile_definitions(test_etcd_server_config PRIVATE
+            ETCD_SERVER_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config")
     target_link_libraries(test_etcd_server_config PRIVATE GTest::gtest_main)
     add_test(NAME test_etcd_server_config COMMAND test_etcd_server_config)
+    # [VAULT-VIGIA-D358] qué hace el etcd-server al volver a preguntar a Vault: entrar, salir, degradar, repetir el aviso
+    add_executable(test_vigia_vault tests/test_vigia_vault.cpp)
+    target_include_directories(test_vigia_vault PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include /usr/local/include)
+    target_link_libraries(test_vigia_vault PRIVATE GTest::gtest_main)
+    add_test(NAME test_vigia_vault COMMAND test_vigia_vault)
     # [RUTA-CONFIG-D357] el binario de verdad con -c bueno, vacío, fuera del prefijo y con --check-config. No llega a
     # escuchar en ningún puerto ni escribe fuera de su temporal
     add_test(NAME test_etcd_server_ruta

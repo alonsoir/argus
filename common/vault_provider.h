@@ -13,6 +13,8 @@ namespace ml_defender {
 class VaultProvider final : public ICryptoProvider {
 public:
     explicit VaultProvider(const CryptoProviderConfig& config);
+    // [VAULT-VIGIA-D358] con el cliente ya hecho: los tests le dan un transporte y una caché sin red
+    VaultProvider(const CryptoProviderConfig& config, std::unique_ptr<VaultClient> client);
     ~VaultProvider() override;
 
     VaultProvider(const VaultProvider&)            = delete;
@@ -27,6 +29,8 @@ public:
 
     // Delega a autonomy_.current_mode()
     OperationalMode get_operational_mode() const noexcept override;
+
+    bool source_is_remote() const noexcept override { return true; }
 
 private:
     CryptoProviderConfig          config_;

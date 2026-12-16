@@ -11,6 +11,7 @@
 #include "etcd_server/etcd_server_almacen.hpp"
 #include "etcd_server/etcd_registry_store.hpp"
 #include "etcd_server/etcd_server_claves.hpp"   // [ETCD-CLAVES-D314]
+#include "etcd_server/vigia_vault.hpp"          // [VAULT-VIGIA-D358]
 #include "etcd_server/vault_secret_store.hpp"   // [ETCD-CLAVES-D314]
 #include "etcd_server/protegidos_servidor.hpp"   // [PROTEGIDOS-MANIFIESTO-D318]
 #include <nlohmann/json.hpp>
@@ -415,7 +416,7 @@ int main(int argc, char** argv) {
             {"component", "etcd-server"},
             {"key_version", crypto_material.key_version},
             {"family", crypto_material.family},
-            {"started_with_cache", false}
+            {"started_with_cache", crypto_material.from_cache}
         }.dump();
         if (g_server->register_component("etcd-server", yo)) {
             std::cout << "✅ etcd-server registrado en proceso (sin red)" << std::endl;
@@ -433,8 +434,13 @@ int main(int argc, char** argv) {
         } catch (...) {}
 
         // ── Health-check loop con SM de autonomía (DAY 156) ──────────────
-        auto   last_vault_check = std::chrono::steady_clock::now();
-        bool   was_vault_healthy = true;
+        // [VAULT-VIGIA-D358] si ya se sabe que Vault no responde (se arrancó de la caché) o el estado guardado no es
+        // NORMAL, la primera comprobación es inmediata
+        auto last_vault_check = std::chrono::steady_clock::now();
+        auto last_autonomy_notice = last_vault_check;
+        if (!crypto_provider->is_healthy() || autonomy_sm.current_mode() != ml_defender::OperationalMode::NORMAL) {
+            last_vault_check -= std::chrono::seconds(cfg.vault_check_seconds);
+        }
 
         // ── AlertClient (DEBT-ALERTING-EDGE-SOS-001) ─────────────────────────────
         // [ETCD-CONFIG-D312] el mismo JSON ya leído (-c/--config), no una segunda lectura de una ruta fija
@@ -465,52 +471,68 @@ int main(int argc, char** argv) {
                 last_tls_warning = now;
             }
 
-            if (elapsed >= 5) {
-                const bool healthy = crypto_provider->is_healthy();
-                if (!healthy && was_vault_healthy) {
-                    std::cout << "[autonomy] Vault KO → AUTONOMOUS" << std::endl;
-                    autonomy_sm.on_vault_unreachable();
-                    alert_client.send_sos({
-                        .node            = "etcd-server",
-                        .component       = "etcd-server",
-                        .event           = "AUTONOMOUS_STATE_ACTIVATED",
-                        .pipeline_status = "vault_unreachable"
-                    });
+            // [VAULT-VIGIA-D358] solo si la identidad sale de un servicio (Vault): se le vuelve a preguntar. Puede tardar
+            // hasta el timeout del cliente (5 s) más su jitter (1 s); las peticiones HTTP van en otros hilos.
+            if (crypto_provider->source_is_remote() && elapsed >= cfg.vault_check_seconds) {
+                using argus::vigia::Accion;
+                const bool vault_ok = crypto_provider->refresh();
+                now = std::chrono::steady_clock::now();
+                const auto desde_aviso =
+                    std::chrono::duration_cast<std::chrono::seconds>(now - last_autonomy_notice).count();
+                const auto persistir = [&](ml_defender::OperationalMode modo, const char* motivo) {
                     try {
-                        autonomy_writer.write(
-                            ml_defender::OperationalMode::AUTONOMOUS,
-                            crypto_material.sk,
-                            "etcd-server",
-                            "vault_unreachable",
-                            ++autonomy_sequence);
-                        std::cout << "[autonomy] Estado AUTONOMOUS persistido (seq="
-                                  << autonomy_sequence << ")" << std::endl;
+                        autonomy_writer.write(modo, crypto_material.sk, "etcd-server", motivo, ++autonomy_sequence);
+                        std::cout << "[autonomy] Estado " << ml_defender::operational_mode_str(modo)
+                                  << " persistido (seq=" << autonomy_sequence << ")" << std::endl;
                     } catch (const std::exception& e) {
-                        std::cerr << "[autonomy] WARN: no se pudo persistir estado: "
-                                  << e.what() << std::endl;
+                        std::cerr << "[autonomy] WARN: no se pudo persistir estado: " << e.what() << std::endl;
                     }
-                } else if (healthy && !was_vault_healthy) {
-                    std::cout << "[autonomy] Vault OK → RECONCILING" << std::endl;
-                    autonomy_sm.on_vault_restored();
-                    // on_reconciliation_ok() se llamará tras validar material
-                    // DEBT-CRYPTO-RECONCILIATION-001
-                    autonomy_sm.on_reconciliation_ok();
-                    try {
-                        autonomy_writer.write(
-                            ml_defender::OperationalMode::NORMAL,
-                            crypto_material.sk,
-                            "etcd-server",
-                            "vault_restored",
-                            ++autonomy_sequence);
-                        std::cout << "[autonomy] Estado NORMAL persistido (seq="
-                                  << autonomy_sequence << ")" << std::endl;
-                    } catch (const std::exception& e) {
-                        std::cerr << "[autonomy] WARN: no se pudo persistir estado: "
-                                  << e.what() << std::endl;
-                    }
+                };
+                switch (argus::vigia::decidir(autonomy_sm.current_mode(), vault_ok,
+                                              crypto_provider->get_operational_mode(), desde_aviso,
+                                              cfg.autonomy_notice_seconds)) {
+                    case Accion::Entrar:
+                        std::cout << "[autonomy] Vault KO → AUTONOMOUS: se sigue con las claves ya cargadas" << std::endl;
+                        autonomy_sm.on_vault_unreachable();
+                        alert_client.send_sos({
+                            .node            = "etcd-server",
+                            .component       = "etcd-server",
+                            .event           = "AUTONOMOUS_STATE_ACTIVATED",
+                            .pipeline_status = "vault_unreachable"
+                        });
+                        persistir(ml_defender::OperationalMode::AUTONOMOUS, "vault_unreachable");
+                        last_autonomy_notice = now;
+                        break;
+                    case Accion::Salir:
+                        std::cout << "[autonomy] Vault OK → RECONCILING" << std::endl;
+                        autonomy_sm.on_vault_restored();
+                        // on_reconciliation_ok() se llamará tras validar material
+                        // DEBT-CRYPTO-RECONCILIATION-001
+                        autonomy_sm.on_reconciliation_ok();
+                        persistir(ml_defender::OperationalMode::NORMAL, "vault_restored");
+                        break;
+                    case Accion::Degradar:
+                        std::cerr << "[autonomy] la derivación de claves falla con lo que da Vault → DEGRADED (posible "
+                                     "manipulación); hay que revisar Vault y reiniciar" << std::endl;
+                        autonomy_sm.on_tamper_detected();
+                        alert_client.send_sos({
+                            .node            = "etcd-server",
+                            .component       = "etcd-server",
+                            .event           = "DEGRADED_STATE_ACTIVATED",
+                            .pipeline_status = "tamper_detected"
+                        });
+                        last_autonomy_notice = now;
+                        break;
+                    case Accion::Avisar:
+                        std::cerr << "[autonomy] AVISO: sigue en "
+                                  << ml_defender::operational_mode_str(autonomy_sm.current_mode())
+                                  << " (autonomy.notice_seconds=" << cfg.autonomy_notice_seconds << ")" << std::endl;
+                        last_autonomy_notice = now;
+                        break;
+                    case Accion::Nada:
+                        break;
                 }
-                was_vault_healthy = healthy;
-                last_vault_check  = now;
+                last_vault_check = now;
             }
 
             std::this_thread::sleep_for(std::chrono::seconds(1));
