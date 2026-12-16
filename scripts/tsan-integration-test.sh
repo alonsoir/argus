@@ -18,7 +18,7 @@ sleep 2
 echo "🚀 Starting etcd-server..."
 cd /vagrant/etcd-server/build-tsan
 TSAN_OPTIONS="log_path=$TSAN_DIR/etcd-server-integration history_size=7" \
-    nohup ./etcd-server > "$TSAN_DIR/etcd-server-integration.log" 2>&1 &
+    nohup ./etcd-server -c /etc/ml-defender/etcd-server/etcd-server.json > "$TSAN_DIR/etcd-server-integration.log" 2>&1 &
 sleep 3
 
 echo "🚀 Starting ml-detector..."

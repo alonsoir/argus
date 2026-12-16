@@ -70,9 +70,10 @@ struct CryptoProviderConfig {
     // Nombre del componente: "etcd-server", "sniffer", "ml-detector", ...
     std::string component_name;
 
-    // Ruta al directorio de claves del componente.
+    // [RUTA-CONFIG-D357] El fichero JSON con el que arrancó el componente (el de -c); de su identity.keys_dir sale la
+    // semilla. Antes era un directorio y se le añadía <component_name>.json: ignoraba el fichero de -c.
     // Usado por SeedFileProvider (ARGUS_VAULT_ENABLED=OFF).
-    // Ejemplo: /etc/ml-defender/sniffer/
+    // Ejemplo: /etc/ml-defender/etcd-server/etcd-server.json
     std::string component_config_path;
 
     // Configuración de Vault.

@@ -92,7 +92,7 @@ int main() {
         CHECK(s.ruta == std::optional<std::string>(rc::kSniffer));
     }
     // los defectos cumplen su propia regla
-    for (const char* d : {rc::kSniffer, rc::kSnifferLibpcap, rc::kMlDetector}) {
+    for (const char* d : {rc::kSniffer, rc::kSnifferLibpcap, rc::kMlDetector, rc::kEtcdServer}) {
         CHECK(probar(std::string(d)).ruta == std::optional<std::string>(d));
     }
 

@@ -21,11 +21,11 @@ clean:
 
 test:
 	@echo "🧪 Testing etcd-server..."
-	@cd $(BUILD_DIR) && timeout 2s ./etcd-server 2>&1 | head -5 || true
+	@cd $(BUILD_DIR) && timeout 2s ./etcd-server -c /etc/ml-defender/etcd-server/etcd-server.json 2>&1 | head -5 || true
 
 run:
 	@echo "🚀 Running etcd-server..."
-	@cd $(BUILD_DIR) && ./etcd-server
+	@cd $(BUILD_DIR) && ./etcd-server -c /etc/ml-defender/etcd-server/etcd-server.json
 
 help:
 	@echo "etcd-server Build"

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""scripts/testing/test_ruta_config.py — [RUTA-CONFIG-D357] DEBT-LAB-RUNTIME-STANDARD-001, parte c2: el sniffer (eBPF y
-libpcap) y ml-detector arrancan con el JSON de -c y nada lo contradice por detrás. Mac, sin VMs ni red; solo lee.
+"""scripts/testing/test_ruta_config.py — [RUTA-CONFIG-D357] DEBT-LAB-RUNTIME-STANDARD-001, partes c2 y c3: el sniffer (eBPF y
+libpcap), ml-detector y etcd-server arrancan con el JSON de -c y nada lo contradice por detrás. Mac, sin VMs ni red; solo lee.
 
  (1) Las rutas de sus JSON aparecen una vez cada una en common/include/argus/ruta_config.hpp y ninguna en su código ni en
      los inyectores de tools/ (tampoco la relativa ../config/…).
- (2) Todo arranque de uno de los tres binarios en un fichero trackeado que lanza procesos (Makefile, *.mk, Vagrantfile,
+ (2) Todo arranque de uno de los cuatro binarios en un fichero trackeado que lanza procesos (Makefile, *.mk, Vagrantfile,
      *.service, *.sh) lleva -c con la ruta de su componente, o la variable del Makefile que la vale. Busca en todo el
      repo, no en una lista: un arranque nuevo entra solo. Un arranque SIN -c es un fallo: sin -c, solo a mano, para una
      prueba rápida (decisión de Alonso DAY357).
@@ -24,19 +24,25 @@ CFG = {
     "sniffer": "/etc/ml-defender/sniffer/sniffer.json",
     "sniffer-libpcap": "/etc/ml-defender/sniffer/sniffer-libpcap.json",
     "ml-detector": "/etc/ml-defender/ml-detector/ml_detector_config.json",
+    "etcd-server": "/etc/ml-defender/etcd-server/etcd-server.json",
 }
-VARIABLE = {"sniffer": "SNIFFER_CFG", "sniffer-libpcap": "SNIFFER_LIBPCAP_CFG", "ml-detector": "ML_DETECTOR_CFG"}
-MINIMO = 25
-CODIGO = re.compile(r"^(sniffer/(src|include)/|ml-detector/(src|include)/|tools/synthetic_[a-z_]+\.cpp$)")
+VARIABLE = {"sniffer": "SNIFFER_CFG", "sniffer-libpcap": "SNIFFER_LIBPCAP_CFG", "ml-detector": "ML_DETECTOR_CFG",
+            "etcd-server": "ETCD_SERVER_CFG"}
+# el smoke enterprise de emecas++ (http, memoria), solo desde el Makefile y bajo el mismo prefijo
+SMOKE = ("ETCD_SERVER_SMOKE_CFG", "/etc/ml-defender/smoke-enterprise/etcd-server.json")
+MINIMO = 32
+CODIGO = re.compile(r"^(sniffer/(src|include)/|ml-detector/(src|include)/|etcd-server/(src|include)/|tools/synthetic_[a-z_]+\.cpp$)")
 LANZADOR = re.compile(r"(^|/)(Makefile|Vagrantfile|[^/]+\.mk|[^/]+\.service|[^/]+\.sh)$")
 # copias viejas y la web generada: nada las ejecuta
 FUERA = re.compile(r"^(docs|site)/|^scripts/archive_")
-RELATIVA = re.compile(r"\.\./config/(sniffer(-libpcap)?|ml_detector_config)\.json")
+RELATIVA = re.compile(r"\.\./config/(sniffer(-libpcap)?|ml_detector_config|etcd-server)\.json")
+# la carpeta de un componente escrita en el código (la identidad de etcd-server, antes de DAY357)
+CARPETA = re.compile(r'"/etc/ml-defender/(sniffer|ml-detector|etcd-server)/?"')
 # el binario, con su carpeta delante, en posición de orden; detrás, sus argumentos hasta el fin de la orden
 ARRANQUE = re.compile(
-    r"(?:(?P<antes>^\s*|[;&|('\"]\s*|ExecStart=|\b(?:sudo|nohup|exec|env|then|do)\s+(?:-E\s+)?(?:nohup\s+)?"
-    r"|\b[A-Z_]+=[^\s$(]*\s+|\btimeout\s+\d+\s+)"
-    r")(?P<ruta>(?:\./|/)(?:[\w.$()-]+/)*)(?P<bin>sniffer-libpcap|sniffer|ml-detector)(?=[\s'\";]|$)(?P<args>[^;|&>'\"]*)")
+    r"(?:(?P<antes>^\s*|[;&|('\"]\s*|(?<!\^)ExecStart=|\b(?:sudo|nohup|exec|env|then|do)\s+(?:-E\s+)?(?:nohup\s+)?"
+    r"|\b[A-Z_]+=[^\s(]*\s+|\btimeout\s+\d+s?\s+)"
+    r")(?P<ruta>(?:\./|/)(?:[\w.$()-]+/)*)(?P<bin>sniffer-libpcap|sniffer|ml-detector|etcd-server)(?=[\s'\";]|$)(?P<args>[^;|&>'\"]*)")
 DASH_C = re.compile(r"(?:^|\s)(?:-c|--config)(?:\s+|=)(\S+)")
 
 
@@ -97,15 +103,19 @@ def comprobar(ficheros):
         if not CODIGO.search(f):
             continue
         for n, linea in enumerate(ficheros[f].split("\n"), 1):
-            if any(r in linea for r in CFG.values()) or RELATIVA.search(linea):
+            if any(r in linea for r in CFG.values()) or RELATIVA.search(linea) or CARPETA.search(linea):
                 fallos.append("(1) ruta a mano en %s:%d" % (f, n))
     for b, v in VARIABLE.items():
         if len(re.findall(r"(?m)^%s := %s$" % (v, re.escape(CFG[b])), ficheros.get("Makefile", ""))) != 1:
             fallos.append("(2) Makefile: %s no vale %s" % (v, CFG[b]))
+    if "%s := %s\n" % SMOKE not in ficheros.get("Makefile", ""):
+        fallos.append("(2) Makefile: %s no vale %s" % SMOKE)
     total = 0
     for f, n, b, c in arranques(ficheros):
         total += 1
         buenos = {CFG[b]} | ({"$(%s)" % VARIABLE[b]} if f == "Makefile" else set())
+        if b == "etcd-server" and f == "Makefile":
+            buenos.add("$(%s)" % SMOKE[0])
         if c is None:
             fallos.append("(2) %s:%d arranca %s sin -c" % (f, n, b))
         elif c not in buenos:
@@ -130,7 +140,7 @@ def main():
         for f, n, b, c in arranques(repo):
             print("    %s:%d %s -c %s" % (f, n, b, c))
 
-    S, M = CFG["sniffer"], CFG["ml-detector"]
+    S, M, E = CFG["sniffer"], CFG["ml-detector"], CFG["etcd-server"]
     # nombre, fichero, texto, sustituto, lo que tiene que decir el fallo
     rotas = [
         ("seed_sniffer_a_mano", "sniffer/src/userspace/ring_consumer.cpp", "SeedClient>(ruta_config_)", 'SeedClient>("%s")' % S, "(1) ruta a mano"),
@@ -147,6 +157,12 @@ def main():
         ("unidad_opt", "etcd-server/config/sniffer.service", "-c " + S, "-c /etc/ml-defender/sniffer.json", "con -c /etc/ml-defender/sniffer.json"),
         ("alias_relativo", "Vagrantfile", "./sniffer -c " + S, "./sniffer -c ../config/sniffer.json", "con -c ../config/"),
         ("script_config_igual", "scripts/run_lab_dev.sh", "./sniffer -c " + S, "./sniffer --config=../config/sniffer.json", "con -c ../config/"),
+        ("identidad_a_mano", "etcd-server/src/main.cpp", "component_config_path = config_path", 'component_config_path = "/etc/ml-defender/etcd-server/"', "(1) ruta a mano"),
+        ("defecto_etcd_a_mano", "etcd-server/src/main.cpp", "argus::ruta_config::kEtcdServer, std::cout", '"%s", std::cout' % E, "(1) ruta a mano"),
+        ("unidad_etcd_sin_c", "Vagrantfile", "bin/etcd-server -c " + E, "bin/etcd-server", "arranca etcd-server sin -c"),
+        ("smoke_de_vagrant", "Makefile", "-c $(ETCD_SERVER_SMOKE_CFG)", "-c /vagrant/etcd-server/config/etcd-server.smoke-enterprise.json", "con -c /vagrant/"),
+        ("smoke_en_la_unidad", "Vagrantfile", "bin/etcd-server -c " + E, "bin/etcd-server -c " + SMOKE[1], "con -c " + SMOKE[1]),
+        ("smoke_movido", "Makefile", "%s := %s" % SMOKE, "%s := /etc/ml-defender/etcd-server/smoke.json" % SMOKE[0], SMOKE[0] + " no vale"),
     ]
     for nombre, f, a, b, dice in rotas:
         antes = repo.get(f, "")

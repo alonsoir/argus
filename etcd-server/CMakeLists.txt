@@ -384,6 +384,12 @@ add_test(NAME test_autonomy_integration COMMAND test_autonomy_integration)
     target_include_directories(test_etcd_server_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_libraries(test_etcd_server_config PRIVATE GTest::gtest_main)
     add_test(NAME test_etcd_server_config COMMAND test_etcd_server_config)
+    # [RUTA-CONFIG-D357] el binario de verdad con -c bueno, vacío, fuera del prefijo y con --check-config. No llega a
+    # escuchar en ningún puerto ni escribe fuera de su temporal
+    add_test(NAME test_etcd_server_ruta
+            COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_etcd_server_ruta.sh $<TARGET_FILE:etcd-server>
+                    ${CMAKE_CURRENT_SOURCE_DIR}/config/etcd-server.json)
+    set_tests_properties(test_etcd_server_ruta PROPERTIES TIMEOUT 60)
 
     # [ETCD-AUTHZ-D313] tls y authz de etcd-server.json: tabla, plantillas, CN/OU de certificados creados en el test,
     # casos ambiguos, y que los defectos del código sean los que traen los JSON del repo
