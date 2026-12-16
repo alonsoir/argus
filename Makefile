@@ -1678,8 +1678,10 @@ lab-e2e-reinicio-kill9:
 
 # [REINICIO-R3-CONTADOR-D347] el R3 del veredicto del reinicio contra logs fabricados (9 casos; DAY347: 84 marcas
 # tras el reinicio con el detalle topado a 10 por periodo). En el defender: mismo awk (mawk) que el veredicto del lab.
+# [REINICIO-R2-VICTIMA-D357] y el R2 de ordenada y kill9 (DAY357: dos victimas bajo presion, estado bien restaurado).
 test-veredicto-reinicio:
 	@vagrant ssh defender -c "bash /vagrant/scripts/timebase/test_d303_veredicto_r3.sh"
+	@vagrant ssh defender -c "bash /vagrant/scripts/timebase/test_d303_veredicto_r2.sh"
 
 lab-e2e-protegidos:
 	@$(MAKE) lab-e2e-prep

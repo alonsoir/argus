@@ -13,6 +13,8 @@ DIA=${DIA:-day300}
 H=/vagrant/scripts/timebase/lab_corrida_defender.sh
 D=/vagrant/logs/lab/$DIA/$N
 CSV=/var/lib/argus/sniffer/ddos_victim_estado.csv
+# [REINICIO-R2-VICTIMA-D357] copia del estado con el sniffer parado: lo que tiene que restaurar (R2 del veredicto)
+COPIA=$D/ddos_victim_estado_parada.csv
 CLI=/tmp/$N.client.txt
 FIL='dst host 192.168.100.1'
 # [REINICIO-CORTE-D347] segundos con el sniffer YA parado antes de marcar el corte (marca corte, linea_ml_parado y
@@ -38,7 +40,7 @@ make pipeline-stop || falla "pipeline-stop"
 vagrant ssh defender -c "DIA=$DIA bash $H vivos" || falla "quedan procesos vivos"
 paso "3 logs a cero y CSV de estado borrado (las tres corridas empiezan igual)"
 vagrant ssh defender -c "DIA=$DIA bash $H truncar" || falla "truncar"
-vagrant ssh defender -c "sudo rm -f $CSV && mkdir -p $D && : > $D/tiempos.txt && echo modo $MODO >> $D/tiempos.txt" || falla "borrar CSV"
+vagrant ssh defender -c "sudo rm -f $CSV $COPIA && mkdir -p $D && : > $D/tiempos.txt && echo modo $MODO >> $D/tiempos.txt" || falla "borrar CSV"
 paso "4 pipeline-start PROFILE=production"
 make pipeline-start PROFILE=production > "/tmp/${N}_start.txt" 2>&1 || { tail -n 20 "/tmp/${N}_start.txt"; falla "pipeline-start rc!=0"; }
 if grep -E '^[[:space:]]*❌.*STOPPED' "/tmp/${N}_start.txt"; then falla "algun componente STOPPED"; fi
@@ -80,6 +82,9 @@ sleep "$ESPERA_CORTE_S"  # [REINICIO-CORTE-D347]
 marca corte
 marca_linea linea_ml_parado
 marca_linea_fw linea_fw_parado
+if [ "$MODO" != antes ]; then
+  vagrant ssh defender -c "sudo cp $CSV $COPIA && test -s $COPIA" || falla "no se puede copiar el CSV de estado con el sniffer parado"
+fi
 make sniffer-start PROFILE=production || falla "sniffer-start"
 marca reinicio_fin
 paso "11 esperar el fin del cliente (hasta 600 s)"

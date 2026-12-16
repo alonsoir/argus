@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# [REINICIO-R2-VICTIMA-D357] test del R2 (modos ordenada y kill9) de d303_veredicto_reinicio.sh con logs fabricados,
+# con los formatos que escribe ddos_victim_board.hpp, y de que d300_reinicio_e2e.sh copia el CSV cuando debe.
+# El caso dos_bajo_presion es DAY357: 11 victimas, 2 bajo presion, bien restauradas; el R2 de antes fallaba.
+# Uso: bash test_d303_veredicto_r2.sh [VEREDICTO] [E2E]   (por defecto, los de esta carpeta)
+set -u
+export LC_ALL=C
+AQUI=$(dirname "$0")
+V=${1:-$AQUI/d303_veredicto_reinicio.sh}
+E=${2:-$AQUI/d300_reinicio_e2e.sh}
+for f in "$V" "$E"; do [ -f "$f" ] || { echo "no existe $f"; exit 2; }; done
+TMP=$(mktemp -d) || exit 2
+trap 'rm -rf "$TMP"' EXIT
+total=0; bien=0
+NTP=3232261121,17,10.5,500   # 192.168.100.1 UDP, la victima del ataque (sin la columna bajo_presion)
+TCP=3232261121,6,1.0,400     # 192.168.100.1 TCP
+MGR=3232261132,6,30.25,900   # 192.168.100.12 TCP
+
+# fabrica CASO VOLCADO RESTAURADAS FILA... ; VOLCADO y RESTAURADAS: "N B", "" = sin esa linea, "partida" = linea cortada
+#   FILA: fila del CSV copiado; sin filas = sin copia. Entorno: CABECERA=N (filas= de la cabecera), SIN_PREVIO=N
+fabrica() {
+  local d=$TMP/$1 vol=$2 res=$3 f; shift 3
+  mkdir -p "$d"
+  printf '%s\n' "modo x" "sniffer_parado 1000.0" "corte 1015.0" "linea_ml_parado 1" "linea_fw_parado 1" > "$d/tiempos.txt"
+  printf '%s\n' "[ml-detector] [warning] [DDOS-V2] bajo_presion=700 ataque=600 en los últimos 10 s (k_ratio=3)" \
+    "[ml-detector] [warning] [DDOS-V2] bajo_presion=800 ataque=700 en los últimos 10 s (k_ratio=3)" > "$d/ml-detector.log"
+  echo "[SOMBRA-DDOS] resumen: habilitada=1 eventos=1500 flujo=1500 final_decision DROP=1300 ALLOW=200 otro_o_vacio=0" > "$d/firewall-agent.log"
+  {
+    for f in $(seq 1 "${SIN_PREVIO:-1}"); do echo "[DDOS-ESTADO] sin estado previo en /x.csv: todas las victimas arrancan en frio"; done
+    echo "[DDOS-ESTADO] primer volcado: 10 victimas en /x.csv (cada 60 ventanas)"
+    case "$vol" in "") ;; partida) echo "[DDOS-ESTADO] volcado de parada: 11 victimas (";;
+      *) echo "[DDOS-ESTADO] volcado de parada: ${vol% *} victimas (${vol#* } bajo presion) en /x.csv";; esac
+    case "$res" in "") ;; partida) echo "[DDOS-ESTADO] restauradas 11 victimas (";;
+      *) echo "[DDOS-ESTADO] restauradas ${res% *} victimas (${res#* } bajo presion) de /x.csv, volcado de hace 49 s";; esac
+    echo "[DDOS-ESTADO] volcado de parada: 11 victimas (0 bajo presion) en /x.csv"
+  } > "$d/sniffer.log"
+  [ $# -eq 0 ] && return 0
+  { echo "argus-ddos-victim-estado v1"; echo "volcado_wall_ns=1797369866000000000 interval_ms=1000 filas=${CABECERA:-$#}"
+    echo "dst_ip,proto,ewma,seen,bajo_presion"; printf '%s\n' "$@"; } > "$d/ddos_victim_estado_parada.csv"
+}
+
+# caso NOMBRE MODO PASA|FALLA TEXTO : codigo de salida del veredicto, linea del R2 y un texto en la salida
+caso() {
+  local n=$1 m=$2 r=$3 txt=$4 out rc esp=0 pat="[VEREDICTO] PASA  R2 "
+  total=$((total + 1))
+  [ "$r" = FALLA ] && { esp=1; pat="[VEREDICTO] FALLA R2 "; }
+  out=$(bash "$V" "$m" "$TMP/$n" 2>&1); rc=$?
+  if [ "$rc" -eq "$esp" ] && printf '%s\n' "$out" | grep -q -F -- "$pat" && printf '%s\n' "$out" | grep -q -F -- "$txt"; then
+    bien=$((bien + 1)); echo "PASA  $n ($m, R2 $r)"
+  else
+    echo "FALLA $n ($m): rc=$rc (esperado $esp), se buscaba un R2 $r y: $txt"; printf '%s\n' "$out" | sed 's/^/      /'
+  fi
+}
+
+fabrica una "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0;              caso una ordenada PASA "csv_parado=3/1"
+fabrica dos_bajo_presion "3 2" "3 2" $NTP,1 $TCP,1 $MGR,0; caso dos_bajo_presion ordenada PASA "otra victima bajo presion al parar: 192.168.100.1 proto=6"
+fabrica k_dos "" "3 2" $NTP,1 $TCP,0 $MGR,1;               caso k_dos kill9 PASA "otra victima bajo presion al parar: 192.168.100.12 proto=6"
+fabrica otra_victima "3 1" "3 1" $NTP,0 $TCP,1 $MGR,0;     caso otra_victima ordenada FALLA "bajo presion en el csv=0"
+fabrica k_otra_victima "" "3 1" $NTP,0 $TCP,1 $MGR,0;      caso k_otra_victima kill9 FALLA "bajo presion en el csv=0"
+fabrica pierde_presion "3 2" "3 1" $NTP,1 $TCP,1 $MGR,0;   caso pierde_presion ordenada FALLA "csv_parado=3/2 restauradas=3/1"
+fabrica pierde_victimas "3 1" "2 1" $NTP,1 $TCP,0 $MGR,0;  caso pierde_victimas ordenada FALLA "csv_parado=3/1 restauradas=2/1"
+fabrica k_pierde "" "3 0" $NTP,1 $TCP,0 $MGR,0;            caso k_pierde kill9 FALLA "csv_parado=3/1 restauradas=3/0"
+fabrica volcado_distinto "3 2" "3 1" $NTP,1 $TCP,0 $MGR,0; caso volcado_distinto ordenada FALLA "volcado_de_parada=3/2 csv_parado=3/1"
+fabrica sin_copia "3 1" "3 1";                             caso sin_copia ordenada FALLA "csv_parado=falta"
+CABECERA=4 fabrica copia_corta "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0; caso copia_corta ordenada FALLA "csv_parado=incompleto"
+fabrica linea_partida "3 1" partida $NTP,1 $TCP,0 $MGR,0;  caso linea_partida ordenada FALLA "restauradas=ilegible"
+fabrica no_restaura "3 1" "" $NTP,1 $TCP,0 $MGR,0;         caso no_restaura ordenada FALLA "restauradas=0"
+SIN_PREVIO=2 fabrica en_frio "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0; caso en_frio ordenada FALLA "sin_estado_previo=2"
+fabrica k_con_volcado "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0;    caso k_con_volcado kill9 FALLA "volcados_antes_de_restaurar=1"
+fabrica sin_volcado "" "3 1" $NTP,1 $TCP,0 $MGR,0;         caso sin_volcado ordenada FALLA "volcados_antes_de_restaurar=0"
+
+# el E2E: borra la copia vieja al empezar y copia con el sniffer parado, antes de volver a arrancarlo
+total=$((total + 1))
+if awk '/^marca sniffer_parado$/ { p = NR } /^make sniffer-start / { s = NR }
+    /sudo rm -f \$CSV \$COPIA / { if (!p) b = NR } /sudo cp \$CSV \$COPIA / { if (p && !s) c = NR }
+    END { exit !(b && p && c && s) }' "$E"; then bien=$((bien + 1)); echo "PASA  e2e_copia (borra la vieja y copia con el sniffer parado)"
+else echo "FALLA e2e_copia: $E no borra la copia vieja al empezar, o no copia el CSV entre sniffer_parado y sniffer-start"; fi
+
+echo "test_d303_veredicto_r2: $bien/$total casos"
+[ "$bien" -eq "$total" ]
