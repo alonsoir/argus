@@ -12,8 +12,16 @@ DIR=logs/lab/emecas
 mkdir -p "$DIR"
 TS=$(date +%Y%m%d_%H%M%S)
 LOG="$DIR/emecas_${TS}.log"
-if [[ -f "$DIR/emecas_actual.pid" ]] && kill -0 "$(cat "$DIR/emecas_actual.pid")" 2>/dev/null && [[ ! -f "$DIR/emecas_actual.rc" ]]; then
+# [EMECAS-RUN-DOBLE-D358] ni con el lanzador vivo ni con su make vivo. Lanzado con la salida a /dev/null este aviso no se
+# ve: emecas_watch.sh muestra entonces la corrida que ya había.
+. "$(dirname "$0")/emecas_vivo.sh"
+if [[ ! -f "$DIR/emecas_actual.rc" ]] && lanzador_vivo "$(cat "$DIR/emecas_actual.pid" 2>/dev/null)"; then
   echo "[EMECAS-RUN] ya hay una corrida viva (pid $(cat "$DIR/emecas_actual.pid")); no lanzo otra"
+  exit 1
+fi
+mk=$(make_emecas_vivo)
+if [[ -n "$mk" ]]; then
+  echo "[EMECAS-RUN] hay un make emecas vivo (pid ${mk}) sin su lanzador; no lanzo otra. Para pararlo: kill -TERM -${mk}"
   exit 1
 fi
 rm -f "$DIR/emecas_actual.rc"
