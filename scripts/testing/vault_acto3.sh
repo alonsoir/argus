@@ -52,14 +52,16 @@ espera_mas() {
   return 1
 }
 huella() { sed -n 's/.*ICryptoProvider OK.*fingerprint: \([0-9a-f]\{16\}\).*/\1/p' "$log" | head -n 1; }
-salud() {  # sin herramientas de descarga: el /dev/tcp de bash
-  local l=""
-  exec 9<>"/dev/tcp/127.0.0.1/$puerto" || return 1
-  printf 'GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&9
+# [SALUD-SIGPIPE-D358] La petición va en una sola escritura y con SIGPIPE ignorada. El printf de bash hace una escritura por
+# línea: si el otro lado cierra entre medias, SIGPIPE mataba el script con rc=141 y sin decir FALLA (medido DAY358).
+salud() (  # sin herramientas de descarga: el /dev/tcp de bash
+  trap '' PIPE
+  l=""
+  exec 9<>"/dev/tcp/127.0.0.1/$puerto" || exit 1
+  cat <<< $'GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r' >&9   # <<< añade el \n final
   IFS= read -r -t 5 l <&9
-  exec 9<&- 9>&-
   [[ "$l" == *" 200 "* ]]
-}
+)
 CAE='[autonomy] Vault KO → AUTONOMOUS'; VUELVE='[autonomy] Vault OK → RECONCILING'; AVISO='[autonomy] AVISO: sigue en AUTONOMOUS'
 
 [ -x "$binario" ] && [ -s "$json" ] || falla "falta $binario o $json"

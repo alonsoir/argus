@@ -20,7 +20,7 @@ esac
 F
 cat > "$T/etcd-server" <<'F'
 #!/usr/bin/env python3
-import hashlib, os, signal, socket, sys, threading, time
+import hashlib, os, signal, socket, struct, sys, threading, time
 T, VP, MODO = os.environ["T"], os.environ["ARGUS_VAULT_PID"], os.environ.get("MODO", "")
 CACHE, ESTADO = os.environ["ARGUS_VAULT_CACHE"], os.environ["ARGUS_VAULT_ESTADO"]
 signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
@@ -53,7 +53,14 @@ s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(("127.0.0.1", int(os.environ["ARGUS_PUERTO"]))); s.listen(5)
 def web():
     while True:
-        c, _ = s.accept(); c.recv(1000)
+        c, _ = s.accept()
+        if MODO == "salud_corta":  # corta sin leer ni contestar (RST): el script debe decir FALLA, no morir de SIGPIPE
+            c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)); c.close(); continue
+        p = b""
+        while b"\r\n\r\n" not in p:  # la petición entera, como el etcd-server de verdad, antes de contestar y cerrar
+            q = c.recv(1000)
+            if not q: break
+            p += q
         c.sendall(b"HTTP/1.1 %s X\r\n\r\n" % (b"503" if MODO == "sin_salud" else b"200")); c.close()
 threading.Thread(target=web, daemon=True).start()
 di("Escuchando en http://127.0.0.1")
@@ -71,6 +78,9 @@ while True:
         aviso += 1
         if aviso % 3 == 0 and MODO != "no_avisa": di("[autonomy] AVISO: sigue en AUTONOMOUS")
 F
+# para salud_corta: la petición sale 0,3 s después de conectar, con el corte ya recibido. Sin esto, la muerte por SIGPIPE
+# solo se ve unas pocas veces de cada mil (medido DAY358).
+echo "set -T; trap '[[ \$BASH_COMMAND == *\"GET /health\"* ]] && sleep 0.3' DEBUG" > "$T/tarde.sh"
 chmod +x "$T/bin/vault" "$T/etcd-server"
 export T PATH="$T/bin:$PATH" ARGUS_VAULT_PID=$VP ARGUS_VAULT_DIR=$T/v ARGUS_LIB_LOCAL=$T/local ARGUS_VAULT_CACHE=$T/cache
 export ARGUS_VAULT_ESTADO=$T/estado.json ARGUS_PUERTO=${ARGUS_PUERTO:-23791} ARGUS_TRANQUILO_S=1 ARGUS_ESPERA_S=3
@@ -91,6 +101,7 @@ caso muere 1 "FALLA F2 Vault colgado"
 caso no_persiste 1 "FALLA F2 no guarda"
 caso no_avisa 1 "FALLA F2 no repite el aviso"
 caso sin_salud 1 "FALLA F2 /health"
+BASH_ENV=$T/tarde.sh caso salud_corta 1 "FALLA F2 /health"
 caso no_vuelve 1 "FALLA F3"
 caso no_ve_revocado 1 "FALLA F4 token revocado"
 caso degrada 1 "FALLA F4 una caída"
