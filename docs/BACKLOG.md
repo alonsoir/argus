@@ -12333,3 +12333,65 @@ Dos PR apilados con un EMECAS+++ **VERDE en 4h56m34s** sobre `0cb6d4740` (66 pas
   en posición de orden, y que el test lo busque en todo el repo.
 - **Si Falco da un CRITICAL, mirar `proc.cmdline` además de `proc.exepath`**, y leer la regla antes de culpar al PR.
 - **Antes de destruir un lab con un fallo raro, los contadores del kernel**: desaparecen con él.
+
+## DAY357 (noche) y DAY358 — DEBT-LAB-RUNTIME-STANDARD-001, parte c3 (#262), y el R2 del reinicio (#261) [REINICIO-R2-VICTIMA-D357]
+
+Dos PR apilados con un EMECAS+++ **VERDE en 5h05m35s** sobre `cddb31c00` (16-dic, de 04:25:26 a 09:31:01,
+`emecas_20261216_042526.log`). El primer intento de c3 (`emecas_20261215_191025.log`) cayó tras 3h19m en
+`lab-e2e-reinicio-ordenada`, por un criterio del veredicto y no por c3: ver #261.
+
+### Hecho DAY357 (noche)
+- **#262, c3: etcd-server con la regla común de ruta de config** (`argus/ruta_config.hpp`): `-c` manda; sin `-c`, defecto
+  con `[CONFIG-DEFAULT]`; vacío o fuera de `/etc/ml-defender/`, `[CONFIG-ERROR]` y no arranca. `--check-config` acepta
+  cualquier ruta, porque Ansible valida un temporal.
+  - Su identidad Ed25519 sale del mismo fichero que `-c`. Antes, `component_config_path` era un directorio al que se le
+    añadía `<componente>.json`, e ignoraba `-c`.
+  - Todos los arranques del repo, con su `-c`; el JSON del smoke enterprise, en `/etc/ml-defender/smoke-enterprise/` solo
+    mientras dura la prueba. Tests: `test_etcd_server_ruta` (12), `test_uses_the_given_file`, y `test-ruta-config` cubre
+    etcd-server.
+  - Con c3, los cuatro componentes (firewall, sniffer, ml-detector, etcd-server) cumplen la regla. De la deuda quedan d y e.
+- **#261, el R2 del reinicio** (`d303_veredicto_reinicio.sh`, `ordenada` y `kill9`): exigía «1 bajo presion» a secas,
+  suponiendo que en el lab solo lo estaría la víctima del ataque. Ahora `d300_reinicio_e2e.sh` copia el CSV de estado con
+  el sniffer parado (`ddos_victim_estado_parada.csv`) y el R2 exige que se restauren las mismas cifras de la copia y que
+  la víctima del ataque (192.168.100.1 proto 17) esté bajo presión en ella. Otra víctima bajo presión sale como dato, con
+  su IP. `test_d303_veredicto_r2.sh` (17 casos; con el código anterior pasan 4), dentro de `test-veredicto-reinicio`.
+
+### Medido DAY357 (noche) y DAY358
+- La corrida caída: volcado de parada 11 víctimas (2 bajo presión) y restauradas 11 (2 bajo presión); R1 18633 = 18633;
+  R3 razón 1,162. El sniffer hizo lo correcto.
+- El R2 en los EMECAS guardados, hasta esa corrida: `ordenada`, 47 PASA y 2 FALLA (esta, y otra que perdió la cifra al
+  restaurar, como la línea partida de DAY352); `kill9`, 47 PASA.
+- **Sin saber: quién era la segunda víctima.** Se predijo .12 -> .1 TCP y no se confirmó: sus alertas son de unos 40 s
+  después del reinicio. No se ha repetido en las dos corridas sueltas ni en el EMECAS.
+- Con el R2 nuevo, en el EMECAS: `ordenada` 11/1 (volcado, csv y restauradas); `kill9` 10/1 (csv y restauradas).
+- Una corrida suelta de `ordenada` dio en el R3 razón 1,088, por debajo de la banda orientativa de DAY300 (1,15-1,40, no
+  decide; el criterio es 0,5).
+- La huella de identidad del etcd-server de control-1, la misma antes y después de desplegar c3.
+
+### DEBT-VAULT-SMOKE-SIN-VAULT-001 (nueva, ABIERTA, la siguiente por decisión de Alonso DAY357)
+- `test-e2e-vault` (Acto I) y `vault-fault-inject` (Acto III) salen verdes **sin usar Vault**: el etcd-server de
+  `build-vault` carga la `libcrypto_provider` community de `/usr/local/lib`; su huella es la de la semilla local en dos
+  corridas con semillas distintas en Vault; y la fase 4 de `vault-fault-inject` acaba en `; true`. Anterior a c3.
+- Por partes:
+  1. que los pasos fallen si no es Vault de verdad: exigir `[VaultProvider]`, huella distinta de la local y la fase 4 sin
+     `; true`. Tienen que caer con el código de hoy;
+  2. que el binario cargue la biblioteca con Vault sin instalarla encima de la normal;
+  3. medir si la identidad sale de Vault y si aguanta su caída.
+
+### DEBT-EMECAS-RUN-DOBLE-001 (nueva, menor, ABIERTA; OK de Alonso DAY358)
+- `emecas_run.sh` impide lanzar dos corridas a la vez mirando solo si vive el lanzador, no el `make`. El 16-dic el
+  lanzador de una corrida (04:10:04) había muerto con su `make` vivo, y a las 04:20:25 se lanzó otra: cayó en
+  `vagrant-destroy` porque Vagrant tenía bloqueada `zeek`. Además la segunda se quedó con el registro de la primera
+  (`emecas_progreso.txt`). Por qué murió el lanzador, sin medir.
+- Arreglo: no lanzar si hay un `make emecas` vivo, y que `emecas_watch.sh` lo diga (con `nohup … > /dev/null`, el aviso
+  del lanzador no se ve). Con su test.
+
+### Otras nuevas
+- **DEBT-TEST-PLANO-CONTROL-ROJO-001** (menor): `make test-plano-control` falla también en main limpio, por dos líneas de
+  `scripts/terceros/etcd_instalar.sh` (14 y 91), falso positivo aparente. No está en el EMECAS.
+
+### Lecciones DAY357-358
+- **Un criterio de E2E comprueba lo que debe cumplirse siempre, no lo que suele pasar** («lo restaurado es lo guardado, y
+  la víctima del ataque está ahí», no «hay una»). Así tolera el ruido del lab y además es más estricto.
+- **«Es indeterminismo» solo vale después de mirar los datos**; no se relanza hasta que salga verde.
+- **Antes de lanzar un EMECAS**: `ps -axo pid,ppid,pgid,lstart,command | grep '[m]ake emecas'` vacío.
