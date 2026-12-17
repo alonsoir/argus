@@ -12459,3 +12459,18 @@ por un defecto del propio script: ver #265.
   entrenar las cabezas con variantes que funcionan de ataques confirmados, ejecutadas como tráfico real en el lab, mejora
   la detección de ataques no vistos. Posible segundo paper. Depende de la anterior; mismo disparo. Ficha en
   `docs/backlog/BACKLOG-RESEARCH-ADVERSARIAL-CORPUS-001.md`.
+
+## DAY359 — las 8 alertas de Dependabot sobre el lock de semgrep, revisadas [SEMGREP-DEPENDABOT-D359]
+
+- **DEBT-AUDIT-SEMGREP-DEPENDABOT-001 — sigue ABIERTA, sin urgencia (revisada DAY359)**. Son las mismas 8 de DAY340
+  (mcp 5, una de ellas alta; opentelemetry-api 2; wcmatch 1), todas en `provisioning/semgrep/requirements.txt`. No están
+  en el pipeline: son de semgrep, que solo corre en `make audit` como `semgrep scan --metrics off`.
+  - Medido en PyPI (17-dic-2026): la última es semgrep 1.189.0 (9-dic). Desde la 1.188.0 pide
+    `opentelemetry-api~=1.45.2`, que corrige 2 de las 8. Las otras 6 siguen sin arreglo: aún fija `mcp==1.29.0` (hace
+    falta 1.30.0) y `wcmatch~=8.3` (hace falta 11.2).
+  - La alta es del cliente OAuth de mcp; nunca se ejecuta `semgrep mcp`.
+  - Qué hacer: no mergear los PR de Dependabot sobre este lock (romperían la versión exacta que pide semgrep y los hashes
+    medidos); dejar las alertas abiertas; subir semgrep cuando haya un EMECAS que compartir o cuando suelte `mcp`, con los
+    hashes medidos otra vez por los tres caminos.
+  - Al subirlo, corregir la cabecera del lock: dice «opcional, fuera del EMECAS», pero `audit-semgrep` es un paso del
+    EMECAS desde DAY352.
