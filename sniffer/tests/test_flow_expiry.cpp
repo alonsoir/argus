@@ -1,7 +1,7 @@
 // sniffer/tests/test_flow_expiry.cpp — [FLOW-TABLE-D308]
 // Caducidad de la tabla de flujos (DEBT-SNIFFER-FLOW-EXPIRY-001, DEBT-SNIFFER-FLOWTABLE-CONFIG-001):
 //   1. lector de la seccion flow_table de sniffer.json (flow_table_config.hpp): valor del JSON y su origen, defecto
-//      + [CONFIG-DEFAULT] si falta, no es entero o esta fuera de rango, reglas cruzadas, [CONFIG-OBSOLETO];
+//      + [CONFIG-DEFAULT] (clave=valor, [CONFIG-REGISTRO-D359]) si falta, no es entero o esta fuera de rango, reglas cruzadas, [CONFIG-OBSOLETO];
 //   2. ShardedFlowManager: limpieza por inactividad desde la cola de la LRU, tope de duracion activa (el flujo
 //      vuelve a cero y el paquete abre el nuevo), guarda de should_expire, desalojo LRU contado, marcas futuras
 //      contadas, y el matiz de la LRU con marcas desordenadas.
@@ -57,14 +57,19 @@ Json::Value json(const std::string& texto) {
 struct Lectura {
     ft::FlowTableParams p;
     std::string aviso, info;
+    size_t defectos = 0;
 };
+
+const std::string kDef = "[CONFIG-DEFAULT] comp=sniffer campo=flow_table.";
 
 Lectura leer(const std::string& texto) {
     std::ostringstream a, i;
     Lectura l;
-    l.p = ft::parse_flow_table(json(texto), a, i);
+    argus::config_log::Registro reg("sniffer", a);
+    l.p = ft::parse_flow_table(json(texto), reg, i);
     l.aviso = a.str();
     l.info = i.str();
+    l.defectos = reg.defectos();
     return l;
 }
 
@@ -76,9 +81,11 @@ void pruebas_lector() {
         comprobar(l.p.shards == 8 && l.p.max_flows_per_shard == 5000 && l.p.idle_timeout_s == 120 &&
                       l.p.active_timeout_s == 600 && l.p.cleanup_interval_ms == 500 && l.p.log_interval_s == 30,
                   "lector: valores validos del JSON");
-        comprobar(l.aviso.empty(), "lector: sin avisos con un JSON valido");
-        comprobar(cuenta(l.info, "(JSON)") == 6 && contiene(l.info, "capacidad=40000"),
-                  "lector: [FLOW-TABLE] con los 6 campos de origen JSON y la capacidad");
+        comprobar(l.defectos == 0 && !contiene(l.aviso, "[CONFIG-DEFAULT]"), "lector: sin avisos con un JSON valido");
+        comprobar(cuenta(l.aviso, "[CONFIG] comp=sniffer campo=flow_table.") == 6 && cuenta(l.aviso, " origen=json ") == 6,
+                  "lector: los 6 campos, dichos con origen=json");
+        comprobar(contiene(l.info, "[FLOW-TABLE] shards=8 ") && contiene(l.info, "capacidad=40000"),
+                  "lector: [FLOW-TABLE] con los valores activos y la capacidad");
     }
     // seccion ausente: todos los defectos, con aviso por campo y resumen
     {
@@ -88,11 +95,9 @@ void pruebas_lector() {
                       l.p.idle_timeout_s == 300 && l.p.active_timeout_s == 0 && l.p.cleanup_interval_ms == 1000 &&
                       l.p.log_interval_s == 60,
                   "lector: defectos con la seccion ausente (300 s, sin tope, 1000 ms, 60 s)");
-        comprobar(cuenta(l.aviso, "[CONFIG-DEFAULT] flow_table.") == 6 &&
-                      contiene(l.aviso, "6 ajustes con valor por defecto en flow_table"),
-                  "lector: un aviso por campo ausente y el resumen");
-        comprobar(cuenta(l.info, "(DEFECTO: ausente)") == 6 && contiene(l.info, "sin tope"),
-                  "lector: [FLOW-TABLE] dice que cada valor sale del defecto");
+        comprobar(cuenta(l.aviso, kDef) == 6 && l.defectos == 6 && cuenta(l.aviso, " origen=defecto motivo=ausente ") == 6,
+                  "lector: un aviso por campo ausente, y los 6 cuentan para el resumen");
+        comprobar(contiene(l.info, "active_timeout_s=0 (sin tope)"), "lector: [FLOW-TABLE] dice que no hay tope");
     }
     // mal formados: texto, real, cero, negativo, fuera de rango
     {
@@ -103,9 +108,9 @@ void pruebas_lector() {
                       l.p.idle_timeout_s == d.idle_timeout_s && l.p.active_timeout_s == d.active_timeout_s &&
                       l.p.cleanup_interval_ms == d.cleanup_interval_ms && l.p.log_interval_s == d.log_interval_s,
                   "lector: defectos para texto, real, cero, negativo y fuera de rango");
-        comprobar(cuenta(l.info, "(DEFECTO: no entero)") == 2 && cuenta(l.info, "(DEFECTO: fuera de rango)") == 4,
-                  "lector: origen de cada defecto (2 no entero, 4 fuera de rango)");
-        comprobar(contiene(l.aviso, "entero en [1, 256]") && contiene(l.aviso, "o 0 (sin tope)"),
+        comprobar(cuenta(l.aviso, " motivo=tipo ") == 2 && cuenta(l.aviso, " motivo=rango ") == 4 && l.defectos == 6,
+                  "lector: motivo de cada defecto (2 tipo, 4 rango)");
+        comprobar(contiene(l.aviso, "entero en [1, 256]") && contiene(l.aviso, "entero en [0, 604800]; se aplica el valor por defecto: sin tope"),
                   "lector: el aviso dice formato y limites");
     }
     // regla: idle_timeout_s * 1000 > cleanup_interval_ms
@@ -114,15 +119,19 @@ void pruebas_lector() {
                                "active_timeout_s": 0, "cleanup_interval_ms": 60000, "log_interval_s": 60}})");
         comprobar(l.p.idle_timeout_s == 300 && l.p.cleanup_interval_ms == 1000,
                   "lector: regla limpieza rota -> defectos de idle y cleanup");
-        comprobar(contiene(l.aviso, "regla idle_timeout_s * 1000 > cleanup_interval_ms rota"),
-                  "lector: aviso de la regla de limpieza");
+        comprobar(contiene(l.aviso, kDef + "idle_timeout_s valor=300 origen=defecto motivo=regla id=CFG_DEFECTO_REGLA msg=\"valor no válido en el "
+                                   "JSON: 30; no cumple la regla: idle_timeout_s * 1000 > cleanup_interval_ms;") &&
+                      contiene(l.aviso, kDef + "cleanup_interval_ms valor=1000 origen=defecto motivo=regla ") && l.defectos == 2,
+                  "lector: aviso de la regla de limpieza en sus dos campos");
+        comprobar(cuenta(l.aviso, "campo=flow_table.idle_timeout_s ") == 1, "lector: cada campo se dice una sola vez");
     }
     // regla: active_timeout_s = 0 o >= idle_timeout_s
     {
         const auto l = leer(R"({"flow_table": {"shards": 16, "max_flows_per_shard": 10000, "idle_timeout_s": 300,
                                "active_timeout_s": 100, "cleanup_interval_ms": 1000, "log_interval_s": 60}})");
         comprobar(l.p.active_timeout_s == 0 && l.p.idle_timeout_s == 300, "lector: regla tope rota -> sin tope");
-        comprobar(contiene(l.info, "(DEFECTO: regla con idle_timeout_s)"), "lector: origen de la regla del tope");
+        comprobar(contiene(l.aviso, kDef + "active_timeout_s valor=0 origen=defecto motivo=regla ") && l.defectos == 1,
+                  "lector: origen de la regla del tope");
     }
     // campos obsoletos
     {
@@ -131,8 +140,8 @@ void pruebas_lector() {
                                "user_space": {"flow_table_size": 1000000},
                                "flow_table": {"shards": 16, "max_flows_per_shard": 10000, "idle_timeout_s": 300,
                                "active_timeout_s": 0, "cleanup_interval_ms": 1000, "log_interval_s": 60}})");
-        comprobar(cuenta(l.aviso, "[CONFIG-OBSOLETO]") == 3, "lector: tres avisos [CONFIG-OBSOLETO]");
-        comprobar(!contiene(l.aviso, "[CONFIG-DEFAULT]"), "lector: los obsoletos no tocan los valores de flow_table");
+        comprobar(cuenta(l.aviso, "[CONFIG-OBSOLETO] comp=sniffer campo=") == 3, "lector: tres avisos [CONFIG-OBSOLETO]");
+        comprobar(!contiene(l.aviso, "[CONFIG-DEFAULT]") && l.defectos == 0, "lector: los obsoletos no tocan los valores de flow_table");
     }
 }
 

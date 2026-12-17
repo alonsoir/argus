@@ -21,6 +21,7 @@
 #include "ddos_contract_v2.hpp"  // [DDOS-HYST-D291]
 #include "timebase.hpp"  // [TIMEBASE-D295]
 #include "flow_table_config.hpp"  // [FLOW-TABLE-D308]
+#include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
 
 // ============================================================================
 // MACROS DE VALIDACIÓN ESTRICTA JSON
@@ -150,6 +151,8 @@ struct StrictSnifferConfig {
 
     ::argus::timebase::TimebaseParams timebase{};  // [TIMEBASE-D295]
     ::argus::flowtable::FlowTableParams flow_table{};  // [FLOW-TABLE-D308]
+    ::argus::config_log::Registro registro{"sniffer", std::cout};  // [CONFIG-REGISTRO-D359] lo que no sale del JSON
+    long long avisos_repetir_segundos = ::argus::config_log::kRepetirDefecto;  // config_avisos.repetir_segundos
 
     // Time windows - TODOS REQUERIDOS
     struct {

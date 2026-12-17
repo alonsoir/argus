@@ -232,7 +232,8 @@ bool RingBufferConsumer::start() {
         namespace tb = ::argus::timebase;
         tb::TimebaseParams p = config_.timebase;
         if (!tb::params_ok(p)) {
-            std::cerr << "[CONFIG-DEFAULT] timebase invalido al llegar al consumidor -> todos los defectos" << std::endl;
+            // No deberia pasar: ConfigManager ya los ha validado. Es un error nuestro, no del JSON [CONFIG-REGISTRO-D359]
+            std::cerr << "[TIMEBASE] ERROR: parametros invalidos al llegar al consumidor: se usan los defectos" << std::endl;
             p = tb::TimebaseParams{};
         }
         tb_state_ = tb::TimebaseState(p);
