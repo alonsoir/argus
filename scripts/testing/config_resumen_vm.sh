@@ -1,29 +1,58 @@
 #!/bin/bash
 # [CONFIG-REGISTRO-D359] (defender, root; lo lanza make test-config-resumen con el pipeline parado) el proceso de verdad:
 #   C1 con su JSON, ningún [CONFIG-DEFAULT] ni [CONFIG-RESUMEN] suyos, y los valores dichos con [CONFIG];
-#   C2 con un JSON con tres defectos puestos a propósito arranca igual, los dice y escribe un [CONFIG-RESUMEN] que los nombra;
-#   C3 lo repite a los config_avisos.repetir_segundos (aquí 60), igual.
+#   C2 con un JSON con tres defectos puestos a propósito (y, en el firewall, sin un campo que no tiene defecto) arranca igual,
+#      los dice y escribe un [CONFIG-RESUMEN] que los nombra;
+#   C3 lo repite a los config_avisos.repetir_segundos (aquí 60), igual;
+#   C4 (sniffer) mientras lo repite, SIGTERM lo sigue parando de forma ordenada: es el mismo hilo el que hace las dos cosas.
 # El JSON de prueba va en un directorio propio bajo /etc/ml-defender/ y sin etcd.endpoints: así el proceso no se registra en
-# el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos 100 s.
-# Uso: config_resumen_vm.sh ml-detector <directorio del binario>   (el de make ml-detector-start, según PROFILE)
+# el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos 100 s por componente. El sniffer se engancha a sus
+# interfaces como siempre y las suelta al parar; su CSV va apagado y su estado por víctima, en el directorio de prueba. El
+# firewall va en dry_run (no toca ipset ni iptables) y escribe su log, su CSV y la caché del manifiesto en ese directorio.
+# Uso: config_resumen_vm.sh <ml-detector|sniffer|firewall-acl-agent> <directorio del binario>   (el de make <componente>-start, según PROFILE)
 set -u
 COMP=${1:?uso: config_resumen_vm.sh <componente> <directorio del binario>}
 DIR=${2:?uso: config_resumen_vm.sh <componente> <directorio del binario>}
+PREPARAR=""  # lo que cambia en los dos JSON para que la prueba no toque nada del pipeline
+AVISOS=0     # [CONFIG-AVISO] que provoca ROMPER
 case "$COMP" in
   ml-detector)
     ORIGEN=/etc/ml-defender/ml-detector/ml_detector_config.json
     ROMPER='d["ml"]["ddos_v2"].pop("k_ratio"); d["bronze_key"]["check_interval_seconds"] = 5; d["monitoring"]["heads_log_interval_seconds"] = "60"'
     CAMPOS=ml.ddos_v2.k_ratio,monitoring.heads_log_interval_seconds,bronze_key.check_interval_seconds
     ;;
+  sniffer)
+    ORIGEN=/etc/ml-defender/sniffer/sniffer.json
+    PREPARAR='d["kernel_space"]["ddos_kernel_agg_csv_path"] = ""; d["kernel_space"]["ddos_victim_estado_ruta"] = "/etc/ml-defender/config-resumen-prueba/estado.csv"; '
+    ROMPER='d["kernel_space"]["ddos_victim_ewma_k_in"] = 500; d["flow_table"].pop("idle_timeout_s"); d["monitoring"]["stats_interval_seconds"] = "30"'
+    CAMPOS=kernel_space.ddos_victim_ewma_k_in,flow_table.idle_timeout_s,monitoring.stats_interval_seconds
+    ;;
+  firewall-acl-agent)
+    ORIGEN=/etc/ml-defender/firewall-acl-agent/firewall.json
+    PREPARAR='q = "/etc/ml-defender/config-resumen-prueba/"; d["operation"]["dry_run"] = True; d["logging"]["file"] = q + "firewall.log"; d["csv_batch_logger"]["output_dir"] = q + "csv"; d["recidivism"]["overflow_log_path"] = q + "desbordes.log"; d["protegidos"]["manifiesto_cache"] = q + "protegidos.manifiesto"; '
+    ROMPER='d["ddos_shadow"]["m"] = 0; d["hmac_key"].pop("check_interval_seconds"); d["protegidos"].pop("hospital_id"); d["protegidos"]["aviso_sec"] = "300"'
+    AVISOS=1
+    CAMPOS=ddos_shadow.m,hmac_key.check_interval_seconds,protegidos.hospital_id,protegidos.aviso_sec
+    ;;
   *) echo "❌ componente desconocido: $COMP"; exit 1 ;;
 esac
 [ "$(id -u)" = 0 ] || { echo "❌ hace falta root"; exit 1; }
 [ -x "$DIR/$COMP" ] || { echo "❌ falta $DIR/$COMP: compílalo antes"; exit 1; }
-if pgrep -x "$COMP" > /dev/null; then echo "❌ $COMP ya está en marcha: make pipeline-stop"; exit 1; fi
+if pgrep -x "${COMP:0:15}" > /dev/null; then echo "❌ $COMP ya está en marcha: make pipeline-stop"; exit 1; fi
 T=$(mktemp -d)
 P=/etc/ml-defender/config-resumen-prueba
 PID=""
-limpiar() { [ -n "$PID" ] && kill -KILL "$PID" 2>/dev/null; rm -rf "$T" "$P"; }
+parar() {  # 0 si paró con SIGTERM; si no, SIGKILL y 1
+  local orden=1
+  [ -n "$PID" ] || return 0
+  kill -TERM "$PID" 2>/dev/null
+  for _ in $(seq 30); do kill -0 "$PID" 2>/dev/null || { orden=0; break; }; sleep 0.5; done
+  kill -KILL "$PID" 2>/dev/null
+  wait "$PID" 2>/dev/null
+  PID=""
+  return $orden
+}
+limpiar() { parar; rm -rf "$T" "$P"; }
 trap limpiar EXIT
 mkdir -p "$P"
 fallos=0
@@ -44,35 +73,35 @@ arrancar() {  # json log
   (cd "$DIR" && exec env LD_LIBRARY_PATH=/usr/local/lib "./$COMP" -c "$1") > "$2" 2>&1 < /dev/null &
   PID=$!
 }
-parar() {
-  kill -TERM "$PID" 2>/dev/null
-  for _ in $(seq 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
-  kill -KILL "$PID" 2>/dev/null
-  wait "$PID" 2>/dev/null
-  PID=""
-}
 resumenes() { grep -c "^\[CONFIG-RESUMEN\] comp=$COMP " "$1"; }
 
-preparar "$P/bien.json" 'd["config_avisos"]["repetir_segundos"] = 60' || { echo "❌ no se pudo preparar el JSON"; exit 1; }
+preparar "$P/bien.json" "${PREPARAR}d[\"config_avisos\"][\"repetir_segundos\"] = 60" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
 arrancar "$P/bien.json" "$T/bien.log"; sleep 10
 kill -0 "$PID" 2>/dev/null; ver $? "C1 $COMP sigue en marcha a los 10 s con su JSON"
 parar
 n=$(grep -c "^\[CONFIG\] comp=$COMP .* origen=json " "$T/bien.log"); [ "$n" -gt 0 ]; ver $? "C1 dice de dónde salen sus valores ($n líneas [CONFIG] origen=json)"
-n=$(grep -c "^\[CONFIG-DEFAULT\] comp=$COMP " "$T/bien.log"); [ "$n" = 0 ]; ver $? "C1 ningún valor por defecto ($n)"
+n=$(grep -cE "^\[CONFIG-(DEFAULT|AVISO)\] comp=$COMP " "$T/bien.log"); [ "$n" = 0 ]; ver $? "C1 ningún valor por defecto ni aviso ($n)"
 n=$(resumenes "$T/bien.log"); [ "$n" = 0 ]; ver $? "C1 ningún resumen ($n)"
 
-preparar "$P/mal.json" "d[\"config_avisos\"][\"repetir_segundos\"] = 60; $ROMPER" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
+preparar "$P/mal.json" "${PREPARAR}d[\"config_avisos\"][\"repetir_segundos\"] = 60; $ROMPER" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
 arrancar "$P/mal.json" "$T/mal.log"; sleep 10
 kill -0 "$PID" 2>/dev/null; ver $? "C2 $COMP arranca y sigue con tres campos mal"
 n=$(grep -c "^\[CONFIG-DEFAULT\] comp=$COMP " "$T/mal.log"); [ "$n" = 3 ]; ver $? "C2 los tres, dichos con [CONFIG-DEFAULT] ($n)"
+if [ "$AVISOS" != 0 ]; then
+  n=$(grep -c "^\[CONFIG-AVISO\] comp=$COMP .* origen=ninguno " "$T/mal.log"); [ "$n" = "$AVISOS" ]; ver $? "C2 lo que no tiene defecto, dicho con [CONFIG-AVISO] ($n)"
+fi
 n=$(resumenes "$T/mal.log"); [ "$n" = 1 ]; ver $? "C2 un resumen al arrancar ($n)"
-grep -q "^\[CONFIG-RESUMEN\] comp=$COMP defectos=3 avisos=0 campos=$CAMPOS id=CFG_RESUMEN " "$T/mal.log"; ver $? "C2 el resumen nombra los tres"
+grep -q "^\[CONFIG-RESUMEN\] comp=$COMP defectos=3 avisos=$AVISOS campos=$CAMPOS id=CFG_RESUMEN " "$T/mal.log"; ver $? "C2 el resumen los nombra"
 sleep 70
 kill -0 "$PID" 2>/dev/null; ver $? "C3 sigue en marcha a los 80 s"
 n=$(resumenes "$T/mal.log"); [ "$n" = 2 ]; ver $? "C3 el resumen se repite a los 60 s ($n)"
 n=$(grep "^\[CONFIG-RESUMEN\] comp=$COMP " "$T/mal.log" | sort -u | wc -l); [ "$n" = 1 ]; ver $? "C3 y es el mismo"
-parar
-grep -E '^\[CONFIG-(DEFAULT|RESUMEN)\]' "$T/mal.log" | sort -u | sed 's/^/      /'
+parar; orden=$?
+if [ "$COMP" = sniffer ]; then
+  ver $orden "C4 SIGTERM lo para sin SIGKILL"
+  grep -q 'recibida: parada ordenada' "$T/mal.log" && grep -q 'All components stopped cleanly' "$T/mal.log"; ver $? "C4 y la parada es la ordenada"
+fi
+grep -E '^\[CONFIG-(DEFAULT|AVISO|RESUMEN)\]' "$T/mal.log" | sort -u | sed 's/^/      /'
 if [ "$fallos" = 0 ]; then echo "[CONFIG-RESUMEN-TEST] $COMP: RESULTADO PASA"; exit 0; fi
 echo "[CONFIG-RESUMEN-TEST] $COMP: RESULTADO FALLA ($fallos)"; tail -15 "$T/mal.log"
 exit 1

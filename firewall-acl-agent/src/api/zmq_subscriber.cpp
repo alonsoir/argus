@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "firewall/zmq_subscriber.hpp"
+#include "firewall/avisos_config.hpp"  // [CONFIG-REGISTRO-D359]
 #include <crypto_transport/contexts.hpp>
 #include <lz4.h>
 #include <cstring>
@@ -632,14 +633,9 @@ void ZMQSubscriber::handle_message(const void* msg_data, size_t msg_size) {
                               << " origenes_seguidos=" << ddos_mitigacion_.origenes_seguidos()
                               << " desbordes=" << ddos_mitigacion_.desbordes() << " purgadas=" << purgadas
                               << " barrera_total=" << processor_.rechazos_protegidos() << std::endl;
-                    if (config_.ddos_mitigacion.habilitada && !config_.ddos_escalones_cortos.empty()) {
-                        std::ostringstream c;
-                        for (std::size_t i = 0; i < config_.ddos_escalones_cortos.size(); ++i) {
-                            c << (i ? ", " : "") << config_.ddos_escalones_cortos[i];
-                        }
-                        std::cerr << "[CONFIG-AVISO] ddos_mitigacion: escalones por debajo de aviso_castigo_corto_sec="
-                                  << config_.ddos_mitigacion.aviso_castigo_corto_sec << " s: [" << c.str()
-                                  << "] = castigo SOLO DE PRUEBAS, no de produccion" << std::endl;
+                    if (config_.ddos_mitigacion.habilitada) {
+                        avisar_castigo_corto(std::cerr, config_.ddos_escalones_cortos,
+                                             config_.ddos_mitigacion.aviso_castigo_corto_sec);
                     }
                     mit_bloquear_ = 0;
                     mit_renovar_ = 0;

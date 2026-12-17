@@ -16,6 +16,7 @@
 #include <sstream>
 #include <cstdio>  // [ARGUS-CADENA-D301]
 #include "firewall/iptables_wrapper.hpp"
+#include "argus/config_log.hpp"  // [CONFIG-REGISTRO-D359]
 #include "argus/safe_exec.hpp"   // CWE-78: execv() sin shell (Consejo 8/8 DAY 128) [SAFE-EXEC-COMMON-D346]
 
 #include <cstring>
@@ -546,8 +547,10 @@ IPTablesResult<void> IPTablesWrapper::setup_base_rules(const FirewallConfig& con
     }
     // 5. rate limiting: no se crea
     if (config.enable_rate_limiting) {
-        std::cerr << "[CONFIG-AVISO] iptables.enable_rate_limiting=true: NO se crea (la implementacion anterior aceptaba "
-                     "toda conexion TCP nueva); DEBT-FW-RATELIMIT-ACCEPT-ALL-001" << std::endl;
+        ::argus::config_log::avisar_json(std::cerr, "firewall-acl-agent", "iptables.enable_rate_limiting", "true", "sin_uso",
+                                         "CFG_AVISO_RATE_LIMITING",
+                                         "NO se crea el límite de conexiones (la implementación anterior aceptaba toda conexión "
+                                         "TCP nueva; DEBT-FW-RATELIMIT-ACCEPT-ALL-001)");
     }
     std::cout << "[ARGUS-CADENA] INPUT -j " << ch << " en posicion 1 (saltos previos retirados=" << retirados
               << "); dentro: " << (config.protegidos_ipset.empty() ? "sin protegidos" : config.protegidos_ipset + " src,src RETURN")

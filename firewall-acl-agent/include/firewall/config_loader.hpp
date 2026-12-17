@@ -5,6 +5,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "firewall/ddos_mitigacion.hpp"  // [DDOS-MITIGACION-B1-D301]
+#include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
+#include <iostream>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -252,6 +254,9 @@ struct FirewallAgentConfig {
     ::mldefender::firewall::DdosMitigacionParams ddos_mitigacion;  // [DDOS-MITIGACION-B1-D301] mitigacion real de ddos_v2
     // [FW-CSV-CLAVE-B2-D316] cada cuánto se pide la clave HMAC del CSV al etcd-server; entero [10, 3600], defecto 60
     int hmac_key_check_interval_seconds = 60;
+    // [CONFIG-REGISTRO-D359] lo que no sale del JSON, para [CONFIG-RESUMEN], y cada cuánto se repite
+    ::argus::config_log::Registro registro{"firewall-acl-agent", std::cout};
+    long long avisos_repetir_segundos = ::argus::config_log::kRepetirDefecto;
 
 
     bool is_valid() const { return true; }
@@ -267,12 +272,12 @@ public:
     static IrpConfig parse_irp(const std::string& isolate_json_path);
     // [RUTA-CONFIG-D356] irp.isolate_json del JSON del firewall: cadena no vacía bajo kPrefijoConfig. Ausente, de otro
     // tipo, vacía o fuera del prefijo -> kRutaIsolateDefecto con [CONFIG-DEFAULT] y su motivo; si vale, [CONFIG].
-    // Nunca lanza (regla DAY291). Una línea clave=valor por llamada en log (argus/config_log.hpp).
-    static std::string leer_ruta_isolate(const Json::Value& root, std::ostream& log);
+    // Nunca lanza (regla DAY291). Una línea clave=valor por llamada, en el registro (argus/config_registro.hpp).
+    static std::string leer_ruta_isolate(const Json::Value& root, ::argus::config_log::Registro& reg);
     // [RUTA-CONFIG-D356] bloques del JSON que el firewall ya no aplica (hoy, alerting: DEBT-ALERTING-VAULT-001): una
     // línea [CONFIG-OBSOLETO] por bloque presente, para que una plantilla vieja no pase en silencio. Decisión de Alonso
     // DAY356: se avisan ahora y se retiran en un mantenimiento (DEBT-CONFIG-OBSOLETOS-RETIRAR-001).
-    static void avisar_obsoletos(const Json::Value& root, std::ostream& log);
+    static void avisar_obsoletos(const Json::Value& root, ::argus::config_log::Registro& reg);
     // public para testabilidad directa — valida CIDRs contra inyección (DEBT-AUTONOMY-REACTOR-CWE78-001)
     static AutonomyConfig parse_autonomy(const Json::Value& json,
                                          const std::string& config_path);
@@ -290,10 +295,10 @@ private:
     static OperationConfig parse_operation(const Json::Value& json);
     static ZMQConfigNew parse_zmq(const Json::Value& json);
     static IPSetConfigNew parse_ipset(const Json::Value& json);
-    static std::map<std::string, IPSetConfigNew> parse_ipsets(const Json::Value& json);
+    static std::map<std::string, IPSetConfigNew> parse_ipsets(const Json::Value& json, ::argus::config_log::Registro& reg);
     static IPTablesConfigNew parse_iptables(const Json::Value& json);
     static BatchProcessorConfigNew parse_batch_processor(const Json::Value& json);
-    static RecidivismConfigNew parse_recidivism(const Json::Value& json);  // RECIDIVISM-D276
+    static RecidivismConfigNew parse_recidivism(const Json::Value& json, ::argus::config_log::Registro& reg);  // RECIDIVISM-D276
     static ValidationConfig parse_validation(const Json::Value& json);
     static LoggingConfigNew parse_logging(const Json::Value& json);
     static EtcdConfig parse_etcd(const Json::Value& json);

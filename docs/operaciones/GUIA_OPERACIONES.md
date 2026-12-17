@@ -149,13 +149,14 @@ resto se cuenta en la linea `protegidos:`.
 ## CONFIG-RESUMEN [CONFIG-REGISTRO-D359]
 
 Cada componente aplica los valores de su JSON. Si un campo falta, es de otro tipo o está fuera de rango, aplica un valor por
-defecto y **arranca igual**: la instalación sigue protegida, pero con un valor que nadie ha elegido para ella. Lo cumple el
-ml-detector; los demás componentes pasan a este formato en DEBT-LAB-RUNTIME-STANDARD-001, parte d.
+defecto y **arranca igual**: la instalación sigue protegida, pero con un valor que nadie ha elegido para ella. Lo cumplen el
+ml-detector, el sniffer y el firewall; los demás componentes pasan a este formato en DEBT-LAB-RUNTIME-STANDARD-001, parte d.
 
 | Línea en el log | Qué significa | Qué hacer |
 |---|---|---|
 | `[CONFIG] comp=... campo=... valor=... origen=json` | Valor aplicado, del JSON | Nada |
-| `[CONFIG-DEFAULT] ... origen=defecto motivo=ausente\|tipo\|rango` | Al arrancar: se aplica el valor por defecto. `msg` dice qué había, el formato y los límites | Corregir ese campo en el JSON de la instalación y reiniciar el componente |
+| `[CONFIG-DEFAULT] ... origen=defecto motivo=ausente\|tipo\|rango\|formato\|regla\|vacio\|prefijo` | Al arrancar: se aplica el valor por defecto. `msg` dice qué había, el formato y los límites. `regla`: el valor vale por sí solo, pero no con otro campo, y van al defecto los dos | Corregir ese campo en el JSON de la instalación y reiniciar el componente |
 | `[CONFIG-AVISO] ... origen=ninguno` | Falta algo que no tiene valor por defecto posible: el componente sigue sin ello | Corregirlo cuanto antes: hay algo que no está funcionando |
+| `[CONFIG-AVISO] ... origen=json` | El valor es del JSON, pero conviene revisarlo: un castigo de pruebas (`CFG_AVISO_CASTIGO_CORTO`) o algo que se pide y no se hace (`CFG_AVISO_RATE_LIMITING`). No entra en el resumen | Confirmar que es lo que se quiere |
 | `[CONFIG-RESUMEN] comp=... defectos=N avisos=M campos=...` | Al arrancar y cada `config_avisos.repetir_segundos` (defecto 3600), mientras quede algo de lo anterior | Buscar en el log, desde el último arranque, la línea de cada campo de la lista y corregirlo. Con todo bien, esta línea no sale |
 | `[CONFIG-OBSOLETO] ... motivo=sin_uso` | El JSON trae un campo que ya no se usa | Quitarlo del JSON; no corre prisa |
