@@ -48,7 +48,8 @@ echo "║  ML Defender Lab - Development Mode                        ║"
 echo "╚════════════════════════════════════════════════════════════╝"
 echo ""
 echo "🧹 Cleaning up existing processes..."
-sudo pkill -9 firewall-acl-agent 2>/dev/null || true
+# firewall-acl-ag: Linux corta el nombre del proceso a 15 caracteres [PROCESO-NOMBRE-D359]
+sudo pkill -9 firewall-acl-ag 2>/dev/null || true
 sudo pkill -9 ml-detector 2>/dev/null || true
 sudo pkill -9 sniffer 2>/dev/null || true
 sleep 2

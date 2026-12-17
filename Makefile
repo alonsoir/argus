@@ -909,6 +909,12 @@ pipeline-stop:
 	@vagrant ssh -c "for s in sniffer ml-detector firewall; do tmux kill-session -t $$s 2>/dev/null || true; done"
 	@echo "✅ Pipeline stopped"
 
+# [PROCESO-NOMBRE-D359] ¿Está en marcha <binario>? Por la línea de órdenes completa, con el binario como primera palabra:
+#  - pgrep -x compara con el nombre que guarda Linux, cortado a 15 caracteres: «firewall-acl-agent» no salía nunca;
+#  - pgrep -f <nombre> a secas encuentra también el bash que lo lanza, que lo lleva en su línea: salía siempre RUNNING.
+# Imprime el PID y la línea entera. Para usar dentro de vagrant ssh -c "…". Lo comprueba test-nombre-proceso.
+en_marcha = pgrep -a -f '^[^ ]*$(1)( |\$$)'
+
 pipeline-status:
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -916,7 +922,7 @@ pipeline-status:
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@# [ETCD-VM-D317] VM etcd: etcd-server (systemd + /health), cada miembro etcd (sano, líder, retraso) y Vault de las claves HMAC
 	@vagrant ssh control-1 -c "bash /vagrant/scripts/etcd_ha/etcd_vm_estado.sh" 2>/dev/null | grep -E '^  (✅|❌|⚠️)|^       - ' || echo '  ❌ etcd-server:   STOPPED [VM etcd parada o inalcanzable: vagrant up control-1]'
-	@vagrant ssh -c "( tmux has-session -t ml-detector 2>/dev/null || pgrep -x ml-detector >/dev/null 2>&1 ) && echo '  ✅ ml-detector:   RUNNING' || echo '  ❌ ml-detector:   STOPPED'"
+	@vagrant ssh -c "( tmux has-session -t ml-detector 2>/dev/null || $(call en_marcha,ml-detector) >/dev/null 2>&1 ) && echo '  ✅ ml-detector:   RUNNING' || echo '  ❌ ml-detector:   STOPPED'"
 	@vagrant ssh -c " \
 	  EBPF=0; PCAP=0; \
 	  tmux has-session -t sniffer         2>/dev/null && EBPF=1; \
@@ -932,7 +938,7 @@ pipeline-status:
 	  else \
 	    echo '  ❌ sniffer:       STOPPED'; \
 	  fi"
-	@vagrant ssh -c "( tmux has-session -t firewall 2>/dev/null || pgrep -x firewall-acl-agent >/dev/null 2>&1 ) && echo '  ✅ firewall:      RUNNING' || echo '  ❌ firewall:      STOPPED'"
+	@vagrant ssh -c "( tmux has-session -t firewall 2>/dev/null || $(call en_marcha,firewall-acl-agent) >/dev/null 2>&1 ) && echo '  ✅ firewall:      RUNNING' || echo '  ❌ firewall:      STOPPED'"
 	@vagrant ssh -c "VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault status >/dev/null 2>&1 && echo '  ✅ vault:         RUNNING [dev]' || echo '  ❌ vault:         STOPPED'"
 	@vagrant ssh -c "curl -s http://127.0.0.1:8080/api/json >/dev/null 2>&1 && echo '  ✅ jenkins:       RUNNING' || echo '  ➖ jenkins:       NOT CONFIGURED'"
 	@echo "╚════════════════════════════════════════════════════════════╝"
@@ -1055,6 +1061,12 @@ test-firewall-ruta-config:
 .PHONY: test-ruta-config
 test-ruta-config:
 	@python3 scripts/testing/test_ruta_config.py
+
+# [PROCESO-NOMBRE-D359] test-nombre-proceso (Mac, sin VMs): nadie busca un proceso por un nombre de más de 15 caracteres ni con
+# un patrón que se encuentra a sí mismo; y el de en_marcha acierta con líneas de órdenes de verdad.
+.PHONY: test-nombre-proceso
+test-nombre-proceso:
+	@python3 -I scripts/testing/test_nombre_proceso.py
 
 # [CONFIG-REGISTRO-D359] test-config-resumen (ml-detector, sniffer y firewall; defender, con el pipeline parado; unos 100 s cada uno): arranca el proceso
 # de verdad con su JSON y con uno roto a propósito; con el roto arranca igual, dice cada defecto y repite [CONFIG-RESUMEN].
@@ -1404,6 +1416,7 @@ emecas:
 	@$(EMECAS_PASO) test-argus-network-isolate-perfil -- $(MAKE) test-argus-network-isolate-perfil
 	@$(EMECAS_PASO) test-firewall-ruta-config -- $(MAKE) test-firewall-ruta-config
 	@$(EMECAS_PASO) test-ruta-config -- $(MAKE) test-ruta-config
+	@$(EMECAS_PASO) test-nombre-proceso -- $(MAKE) test-nombre-proceso
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
 	@$(EMECAS_PASO) test-firewall-perf -- $(MAKE) test-firewall-perf
 	@$(EMECAS_PASO) test-e2e-synthetic -- $(MAKE) test-e2e-synthetic
@@ -2350,13 +2363,13 @@ status-lab:
 	@echo "════════════════════════════════════════════════════════════"
 	@echo "ML Defender Lab Status [$(PROFILE)]:"
 	@echo "════════════════════════════════════════════════════════════"
-	@vagrant ssh -c "pgrep -a -f firewall-acl-agent && echo '✅ Firewall: RUNNING' || echo '❌ Firewall: STOPPED'"
-	@vagrant ssh -c "pgrep -a -f ml-detector && echo '✅ Detector: RUNNING' || echo '❌ Detector: STOPPED'"
-	@vagrant ssh -c "pgrep -a -f 'sniffer.*-c' && echo '✅ Sniffer:  RUNNING' || echo '❌ Sniffer:  STOPPED'"
+	@vagrant ssh -c "$(call en_marcha,firewall-acl-agent) && echo '✅ Firewall: RUNNING' || echo '❌ Firewall: STOPPED'"
+	@vagrant ssh -c "$(call en_marcha,ml-detector) && echo '✅ Detector: RUNNING' || echo '❌ Detector: STOPPED'"
+	@vagrant ssh -c "$(call en_marcha,sniffer(-libpcap)?) && echo '✅ Sniffer:  RUNNING' || echo '❌ Sniffer:  STOPPED'"
 	@echo "════════════════════════════════════════════════════════════"
 
 status-lab-day23: status-lab
-	@vagrant ssh -c "pgrep -a -f etcd-server && echo '✅ etcd-server: RUNNING' || echo '❌ etcd-server: STOPPED'"
+	@vagrant ssh -c "$(call en_marcha,etcd-server) && echo '✅ etcd-server: RUNNING' || echo '❌ etcd-server: STOPPED'"
 
 kill-all: kill-lab-day23
 

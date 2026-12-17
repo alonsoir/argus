@@ -582,8 +582,9 @@ alias run-firewall='cd /vagrant/firewall-acl-agent/build && sudo ./firewall-acl-
 alias run-detector='cd /vagrant/ml-detector/build && sudo env LD_LIBRARY_PATH=/usr/local/lib ./ml-detector -c /etc/ml-defender/ml-detector/ml_detector_config.json'
 alias run-sniffer='cd /vagrant/sniffer/build && sudo ./sniffer -c /etc/ml-defender/sniffer/sniffer.json'
 alias run-lab='cd /vagrant && bash scripts/run_lab_dev.sh'
-alias kill-lab='sudo pkill -9 firewall-acl-agent; sudo pkill -9 ml-detector; sudo pkill -9 sniffer'
-alias status-lab='pgrep -a firewall-acl-agent; pgrep -a ml-detector; pgrep -a sniffer'
+# firewall-acl-ag: Linux corta el nombre del proceso a 15 caracteres; con el nombre entero no lo encontraba [PROCESO-NOMBRE-D359]
+alias kill-lab='sudo pkill -9 firewall-acl-ag; sudo pkill -9 ml-detector; sudo pkill -9 sniffer'
+alias status-lab='pgrep -a firewall-acl-ag; pgrep -a ml-detector; pgrep -a sniffer'
 alias logs-firewall='tail -f /vagrant/firewall-acl-agent/build/logs/*.log 2>/dev/null'
 alias logs-detector='tail -f /vagrant/ml-detector/build/logs/*.log 2>/dev/null'
 alias logs-sniffer='tail -f /vagrant/logs/lab/sniffer.log 2>/dev/null'
