@@ -18,6 +18,7 @@
 #include "bpf_map_manager.h"
 #include "feature_logger.hpp"
 #include "dual_nic_manager.hpp"
+#include "espera_senal.hpp"  // [CONFIG-REGISTRO-D359]
 #include <etcd_client/etcd_client.hpp>  // [ETCD-CLIENTE-D316] leer_bloque_etcd
 #include "etcd_client.hpp"
 
@@ -323,6 +324,10 @@ int main(int argc, char* argv[]) {
         }
 
         std::cout << "✅ Configuration loaded successfully" << std::endl;
+
+        // [CONFIG-REGISTRO-D359] lo que no sale del JSON, en una linea; el hilo principal la repite mientras espera
+        if (!arg_config) g_config.registro.contar_defecto("fichero");
+        g_config.registro.escribir_resumen();
 
         // ============================================================================
         // ETCD INTEGRATION - DAY 20 (Encrypted Config Upload)
@@ -755,14 +760,18 @@ int main(int argc, char* argv[]) {
         }
         if (!ddos_reader_ptr) g_ddos_victim_board->borrar_arranque();  // [DDOS-ESTADO-ARRANQUE-D299] sin lector no hay foto: anomalia, no FRIO
 
-        {   // [SIGWAIT-D300] espera la senal de parada sin sondeo
+        {   // [SIGWAIT-D300] espera la senal de parada sin sondeo; si hay algo que arreglar en el JSON, despierta solo
+            // cada config_avisos.repetir_segundos para repetir [CONFIG-RESUMEN] [CONFIG-REGISTRO-D359]
             int sig = 0;
-            const int rc = sigwait(&g_senales_parada, &sig);
+            const long long cada_ms =
+                g_config.registro.resumen().empty() ? 0 : g_config.avisos_repetir_segundos * 1000;
+            const int rc = sniffer::esperar_senal(
+                g_senales_parada, cada_ms, [] { g_config.registro.escribir_resumen(); }, sig);
             if (rc == 0) {
                 std::cout << "\n[Signal] " << strsignal(sig) << " (" << sig
                           << ") recibida: parada ordenada" << std::endl;
             } else {
-                std::cerr << "\n[Signal] sigwait fallo (" << rc << ", " << std::strerror(rc)
+                std::cerr << "\n[Signal] la espera de la senal fallo (" << rc << ", " << std::strerror(rc)
                           << "): parada ordenada" << std::endl;
             }
             g_running = false;

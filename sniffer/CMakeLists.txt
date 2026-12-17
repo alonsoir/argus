@@ -1075,6 +1075,26 @@ target_link_libraries(test_heads_config
 add_test(NAME test_heads_config COMMAND test_heads_config)
 message(STATUS "🧪 Unit Test: test_heads_config configured (DAY 305 - [HEADS-TESTS-D305])")
 
+# [CONFIG-REGISTRO-D359] la regla del JSON en el sniffer: lectores de jsoncpp, el cargador de verdad con el sniffer.json del
+# repo (y con el roto) y la espera que repite [CONFIG-RESUMEN]
+add_executable(test_config_sniffer
+        tests/test_config_sniffer.cpp
+        src/userspace/config_manager.cpp
+        src/userspace/config_types.cpp
+)
+target_include_directories(test_config_sniffer PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${JSONCPP_INCLUDE_DIRS}
+)
+target_compile_definitions(test_config_sniffer PRIVATE SNIFFER_JSON="${CMAKE_SOURCE_DIR}/config/sniffer.json")
+target_link_directories(test_config_sniffer PRIVATE ${JSONCPP_LIBRARY_DIRS})
+target_link_libraries(test_config_sniffer
+        Threads::Threads
+        ${JSONCPP_LIBRARIES}
+)
+add_test(NAME test_config_sniffer COMMAND test_config_sniffer)
+message(STATUS "🧪 Unit Test: test_config_sniffer configured (DAY 359 - [CONFIG-REGISTRO-D359])")
+
 # ============================================================================
 # DDOS-KAGG-D273:CMAKE  Agregador DDoS en-kernel: lector userspace (DAY 273)
 # Parte pura (compute_delta, ip_to_string): ctest, sin root ni kernel.

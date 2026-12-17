@@ -12,6 +12,7 @@
 #include "heads_config.hpp"  // [HEADS-TESTS-D305]
 using sniffer::heads::leer_enabled;
 using sniffer::heads::leer_entero;
+namespace cj = ::argus::config_jsoncpp;  // [CONFIG-REGISTRO-D359]
 
 bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig& config, bool verbose) {
     try {
@@ -106,6 +107,8 @@ bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig
         config.kernel_space.ddos_victim_ewma = sniffer_config->kernel_space.ddos_victim_ewma;  // [DDOS-HYST-D291]
         config.timebase = sniffer_config->timebase;  // [TIMEBASE-D295]
         config.flow_table = sniffer_config->flow_table;  // [FLOW-TABLE-D308]
+        config.registro = sniffer_config->registro;  // [CONFIG-REGISTRO-D359] abajo se le suman las cabezas
+        config.avisos_repetir_segundos = sniffer_config->avisos_repetir_segundos;
         config.kernel_space.xdp_mode = sniffer_config->kernel_space.xdp_mode;
         config.kernel_space.ring_buffer_size = sniffer_config->kernel_space.ring_buffer_size;
         config.kernel_space.max_flows_in_kernel = sniffer_config->kernel_space.max_flows_in_kernel;
@@ -164,16 +167,15 @@ bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig
             config_file >> root;
             config_file.close();
             config.monitoring.heads_log_interval_seconds = leer_entero(  // [HEADS-SNIFFER-D305]
-                root.get("monitoring", Json::Value()), "heads_log_interval_seconds", "monitoring", 60, 10, 3600);
+                cj::bloque(root, "monitoring"), "heads_log_interval_seconds", "monitoring", 60, 10, 3600, config.registro);
+            // [HEADS-SNIFFER-D305] siempre: sin la seccion, fast-path APAGADO, y se dice campo a campo
+            const Json::Value fd = cj::bloque(root, "fast_detector");
+            config.fast_detector.enabled = leer_enabled(fd, "fast_detector", config.registro);
+            config.fast_detector.ransomware.window_interval_seconds = leer_entero(
+                cj::bloque(fd, "ransomware"), "window_interval_seconds", "fast_detector.ransomware", 30, 5, 3600,
+                config.registro);
 
             if (root.isMember("fast_detector")) {
-                const auto& fd = root["fast_detector"];
-
-                // Main settings
-                config.fast_detector.enabled = leer_enabled(fd, "fast_detector");  // [HEADS-SNIFFER-D305]
-                config.fast_detector.ransomware.window_interval_seconds = leer_entero(
-                    fd.get("ransomware", Json::Value()), "window_interval_seconds", "fast_detector.ransomware",
-                    30, 5, 3600);
 
                 // Ransomware scores
                 if (fd.isMember("ransomware") && fd["ransomware"].isMember("scores")) {
@@ -227,12 +229,6 @@ bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig
                     std::cout << "   - ExtIPs threshold: " << config.fast_detector.ransomware.activation_thresholds.external_ips_30s << std::endl;
                     std::cout << "   - SMB diversity threshold: " << config.fast_detector.ransomware.activation_thresholds.smb_diversity << std::endl;
                 }
-            } else {
-                // [HEADS-SNIFFER-D305] seccion ausente: fast-path APAGADO, siempre avisado (no solo con verbose)
-                config.fast_detector.enabled = false;
-                config.fast_detector.ransomware.window_interval_seconds = 30;
-                std::cerr << "[CONFIG-DEFAULT] seccion fast_detector ausente: fast-path APAGADO (enabled=false), "
-                             "ransomware.window_interval_seconds=30" << std::endl;
             }
             std::cout << "[Config] [HEADS] efectivo: fast_detector.enabled="  // [HEADS-SNIFFER-D305]
                       << (config.fast_detector.enabled ? "true" : "false")

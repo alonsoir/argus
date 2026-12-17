@@ -230,6 +230,7 @@
   "kernel_space": {
     "ebpf_program": "sniffer.bpf.o",
     "ddos_kernel_agg_enabled": true,
+    "_doc_ddos_kernel_agg_interval_ms": "entero, rango [100, 60000] ms, defecto 1000. Ventana del lector del agregador DDoS. Si falta, no es entero o esta fuera de rango: defecto con [CONFIG-DEFAULT].",
     "ddos_kernel_agg_interval_ms": 1000,
     "ddos_kernel_agg_csv_path": "/vagrant/logs/lab/ddos_windows.csv",
     "_doc_ddos_victim_ewma": "[DDOS-HYST-D291] EWMA por victima {dst_ip, proto} con histeresis. ratio = pps_ventana / max(EWMA previa, floor_pps). Entra en bajo_presion con ratio >= k_in si la clave lleva >= warm_windows ventanas vistas; sale con ratio < k_out. Fuera del estado la EWMA aprende con alpha; dentro se CONGELA ([DDOS-ETAPA1-D298]: con alfa lento absorbia un ataque sostenido en ~15-25 min, medido DAY297-298). Una clave fria (menos de warm_windows ventanas vistas) entra con pps >= abs_pps. Una ventana sin trafico de la victima cuenta como pps 0 (sale del estado). Si un campo falta, no es numerico o esta fuera de rango, se usa el defecto y el log muestra [CONFIG-DEFAULT]; el sniffer arranca igual. Regla cruzada: k_out < k_in. Defectos medidos DAY291 (offline 18 dias + pilotos 30/60 pps). La linea [DDOS-HYST] del log muestra los valores activos.",
@@ -289,8 +290,12 @@
     "slew_ppm_threshold": 10000.0,
     "stepped_recent_s": 60.0
   },
+  "config_avisos": {
+    "_doc": "[CONFIG-REGISTRO-D359] repetir_segundos: entero en [60, 86400], defecto 3600. Si algún campo no sale de este JSON (falta, es de otro tipo, está fuera de rango o rompe una regla con otro), el sniffer aplica su valor por defecto, lo dice al arrancar con [CONFIG-DEFAULT] y repite cada repetir_segundos una línea [CONFIG-RESUMEN] con los campos que hay que revisar. Con todo bien, no repite nada. Ausente o fuera de rango: 3600 con [CONFIG-DEFAULT] y el sniffer arranca igual.",
+    "repetir_segundos": 3600
+  },
   "flow_table": {
-    "_doc": "[FLOW-TABLE-D308] Tabla de flujos del sniffer (ShardedFlowManager): unico sitio de su configuracion. Cada campo: si falta, no es entero o esta fuera de rango, se usa el defecto (el valor de aqui, tambien escrito en el codigo, flow_table_params.hpp) con aviso [CONFIG-DEFAULT] y el sniffer arranca igual. La linea [FLOW-TABLE] del arranque dice el valor de cada campo y si sale del JSON o del defecto. Cada log_interval_s, la linea [FLOW-TABLE] da vivos, caducados, cortes_tope, desalojos_lru (tabla llena: si no es 0, la tabla se queda corta), marcas_futuras (debe ser 0: si no, la marca de los paquetes y la hora de la tabla no son el mismo reloj) y max_lock_us. Defectos SEGUROS, no optimos: los optimos se miden por instalacion (barrido, rama propia).",
+    "_doc": "[FLOW-TABLE-D308] Tabla de flujos del sniffer (ShardedFlowManager): unico sitio de su configuracion. Cada campo: si falta, no es entero o esta fuera de rango, se usa el defecto (el valor de aqui, tambien escrito en el codigo, flow_table_params.hpp) con aviso [CONFIG-DEFAULT] y el sniffer arranca igual. Al arrancar, una linea [CONFIG] o [CONFIG-DEFAULT] por campo dice su valor y si sale del JSON o del defecto; la linea [FLOW-TABLE], los valores activos. Cada log_interval_s, la linea [FLOW-TABLE] da vivos, caducados, cortes_tope, desalojos_lru (tabla llena: si no es 0, la tabla se queda corta), marcas_futuras (debe ser 0: si no, la marca de los paquetes y la hora de la tabla no son el mismo reloj) y max_lock_us. Defectos SEGUROS, no optimos: los optimos se miden por instalacion (barrido, rama propia).",
     "_doc_shards": "entero, rango [1, 256], defecto 16. Shards de la tabla, cada uno con su lock.",
     "shards": 16,
     "_doc_max_flows_per_shard": "entero, rango [100, 10000000], defecto 10000. Flujos por shard; con el shard lleno, la LRU echa al flujo de paquete mas antiguo (desalojos_lru). Capacidad = shards x max_flows_per_shard.",
