@@ -1388,6 +1388,7 @@ emecas:
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
+	@$(EMECAS_PASO) test-vault-acto1 -- $(MAKE) test-vault-acto1
 	@$(EMECAS_PASO) test-argus-network-isolate-perfil -- $(MAKE) test-argus-network-isolate-perfil
 	@$(EMECAS_PASO) test-firewall-ruta-config -- $(MAKE) test-firewall-ruta-config
 	@$(EMECAS_PASO) test-ruta-config -- $(MAKE) test-ruta-config
@@ -1967,6 +1968,12 @@ test-dual-compilation:
 test-dual-compilation-receta:
 	@bash scripts/testing/test_dual_compilation_receta.sh
 
+# [VAULT-ACTOS-D358] scripts/testing/vault_acto1.sh con vault, cmake, make, ldd y etcd-server falsos (sin Vault ni red), en
+# el defender: cae si se carga la biblioteca normal, si no hay VaultProvider o si la huella no cambia con la semilla de Vault.
+.PHONY: test-vault-acto1
+test-vault-acto1:
+	@vagrant ssh defender -c "bash /vagrant/scripts/testing/test_vault_acto1.sh"
+
 vault-dev-seed:
 	@echo "── Preparando seed enterprise en Vault dev ──"
 	@vagrant ssh -c "VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault secrets enable -path=argus -version=1 kv 2>&1 | grep -v 'already enabled' || true"
@@ -1981,17 +1988,18 @@ test-e2e-vault: vault-dev-seed
 	@echo ""
 	@echo "── Step 1: Verificando Vault dev activo ──"
 	@vagrant ssh -c "VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault read argus/dev/families/family_A/seed > /dev/null 2>&1 && echo '✅ Vault OK' || (echo '❌ Vault no responde — ejecuta: make vault-dev-start' && exit 1)"
-	@echo "── Step 2: Compilando common/ con ARGUS_VAULT_ENABLED=ON ──"
-	@vagrant ssh -c "cd /vagrant/common/build && cmake .. -DARGUS_VAULT_ENABLED=ON > /dev/null 2>&1 && make -j$$(nproc) > /dev/null 2>&1 && echo '✅ common/ enterprise build OK'"
+	@echo "── Step 2: libcrypto_provider con ARGUS_VAULT_ENABLED=ON, en su propio directorio ──"
+	@# [VAULT-ACTOS-D358] fuera del repo y sin instalar: antes reconfiguraba common/build y el binario cargaba la de /usr/local/lib
+	@vagrant ssh defender -c "bash /vagrant/scripts/testing/vault_acto1.sh compila"
 	@echo "── Step 3: Tests vault_provider (6/6) ──"
 	@$(MAKE) test-enterprise-plugin
 	@echo "── Step 4: Compilando etcd-server con ARGUS_VAULT_ENABLED=ON ──"
 	@# [ARGUS-VAULT-QUOTE-D303] comillas simples: CMAKE_FLAGS lleva comillas dobles (medido DAY303)
-	@vagrant ssh -c 'mkdir -p /vagrant/etcd-server/build-vault-$(PROFILE) && cd /vagrant/etcd-server/build-vault-$(PROFILE) && cmake $(CMAKE_FLAGS) .. -DARGUS_VAULT_ENABLED=ON > /dev/null 2>&1 && make etcd-server -j$$(nproc) 2>&1 | tail -3'
+	@vagrant ssh -c 'set -o pipefail; mkdir -p /vagrant/etcd-server/build-vault-$(PROFILE) && cd /vagrant/etcd-server/build-vault-$(PROFILE) && cmake $(CMAKE_FLAGS) .. -DARGUS_VAULT_ENABLED=ON > /dev/null 2>&1 && make etcd-server -j$$(nproc) 2>&1 | tail -3'
 	@echo "── Step 5: Smoke test etcd-server enterprise (Acto I — VaultProvider) ──"
 	@vagrant ssh -c "sudo install -D -m 0640 /vagrant/etcd-server/config/etcd-server.smoke-enterprise.json $(ETCD_SERVER_SMOKE_CFG)"
-	@vagrant ssh -c "sudo timeout -k 2 8 env LD_LIBRARY_PATH=/usr/local/lib VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token /vagrant/etcd-server/build-vault-$(PROFILE)/etcd-server -c $(ETCD_SERVER_SMOKE_CFG) 2>&1 | tee /tmp/etcd_vault_smoke.log | grep -E 'VaultProvider|ICryptoProvider|epoch|fatal' ; grep -q 'ICryptoProvider OK' /tmp/etcd_vault_smoke.log && echo '✅ Acto I: VaultProvider OK' || (echo '❌ Acto I FAILED' && exit 1)"
-	@vagrant ssh -c "sudo rm -rf $(dir $(ETCD_SERVER_SMOKE_CFG))"
+	@# [VAULT-ACTOS-D358] DEBT-VAULT-SMOKE-SIN-VAULT-001: cuatro arranques y sus huellas (local, Vault, otra semilla, la primera)
+	@vagrant ssh defender -c "sudo bash /vagrant/scripts/testing/vault_acto1.sh mide env /vagrant/etcd-server/build-vault-$(PROFILE)/etcd-server -c $(ETCD_SERVER_SMOKE_CFG); rc=\$$?; sudo rm -rf $(dir $(ETCD_SERVER_SMOKE_CFG)); exit \$$rc"
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
 	@echo "║  ✅ TEST-E2E-VAULT PASSED                                 ║"
