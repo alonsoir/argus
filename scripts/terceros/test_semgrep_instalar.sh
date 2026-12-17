@@ -82,7 +82,7 @@ los_casos() {
   rechaza "lock sin paquetes" sg_lock_valido "$tmp/l_vacio"
   rechaza "lock que no existe" sg_lock_valido "$tmp/no_existe"
   acepta "la versión de semgrep del lock de juguete" test "$(sg_version_lock "$tmp/l_bien")" = 1.187.0
-  acepta "la versión de semgrep del lock del repo es 1.187.0 (medida DAY340)" test "$(sg_version_lock "$lock")" = 1.187.0
+  acepta "la versión de semgrep del lock del repo es 1.189.0 (medida DAY359)" test "$(sg_version_lock "$lock")" = 1.189.0
   acepta "lock sin semgrep: versión vacía" test -z "$(sg_version_lock "$tmp/l_sin_semgrep")"
   acepta "freeze igual al lock" sg_freeze_igual "$tmp/l_bien" "$tmp/f_igual"
   acepta "freeze igual salvo mayúsculas" sg_freeze_igual "$tmp/l_bien" "$tmp/f_mayus"
@@ -105,9 +105,10 @@ los_casos() {
   acepta "comentarios y apt-get no cuentan" sg_sin_pip "$tmp/vf_limpio" "$lock"
   acepta "semgrep-rules-manager no es semgrep" sg_sin_pip "$tmp/vf_otro" "$lock"
   acepta "el Vagrantfile no instala semgrep ni nada de su cierre con pip" sg_sin_pip "$vf" "$lock"
-  acepta "el lock tiene 67 paquetes (medido DAY340)" lock_paquetes 67
+  acepta "el lock tiene 67 paquetes (medido DAY359)" lock_paquetes 67
   acepta "el lock tiene cryptography (mcp pide pyjwt[crypto])" lock_tiene 'cryptography==.+'
   acepta "el lock tiene requests (en el venv no llega de apt)" lock_tiene 'requests==.+'
+  acepta "opentelemetry-api con las dos alertas de DAY340 corregidas (1.45.2 o posterior de la 1.45)" lock_tiene 'opentelemetry-api==1\.45\.([2-9]|[1-9][0-9]+)'
   acepta "make audit-semgrep llama a semgrep_instalar.sh como root en el defender" audit_semgrep_llama
   acepta "test-semgrep-instalar está en el EMECAS" grep -q -E '^[[:space:]]+@\$\(EMECAS_PASO\) test-semgrep-instalar -- \$\(MAKE\) test-semgrep-instalar$' "$raiz/Makefile"
   acepta "audit.mk y el instalador dicen el mismo venv; audit.mk no busca semgrep en el PATH" venv_un_sitio

@@ -6,7 +6,7 @@
 # Antes (hasta DAY339): la provisión base del Vagrantfile hacía `pip3 install semgrep --break-system-packages` en el
 # Python del sistema, sin versión ni hashes, en cada VM nueva: 57 paquetes de pip en /usr/local (medido DAY340), entre
 # ellos urllib3 2.8.0, que tapaba al python3-urllib3 de apt que usa python3-requests, y protobuf 6.33.6, que no está en
-# apt. Solo lo usa make audit (contrib/audit/audit.mk). Lo llama make audit-semgrep (opcional).
+# apt. Solo lo usa make audit (contrib/audit/audit.mk). Lo llama make audit-semgrep (paso del EMECAS).
 # Las funciones sg_* no tocan el sistema (las prueba scripts/terceros/test_semgrep_instalar.sh en el Mac).
 set -u
 LC_ALL=C; export LC_ALL
