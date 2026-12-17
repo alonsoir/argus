@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY359 (sigue de DAY358)
+# aRGus NDR — prompt de continuidad DAY359, mañana (sigue de la madrugada de DAY359)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,14 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY359, madrugada** (detalle en `docs/BACKLOG.md`, sección «DAY359 (madrugada)»): main en el merge del PR de docs; antes,
+  `9dd5012e0` (merge del #271). Dos PR apilados con un EMECAS+++ **VERDE en 5h19m50s** sobre `3225ee7b0` (72 pasos).
+  - **#270**: semgrep 1.189.0 y opentelemetry 1.45.3; de las 8 alertas de Dependabot quedan 6 (`mcp` y `wcmatch`).
+  - **#271**: DEBT-LAB-RUNTIME-STANDARD-001, parte e. El `client` monta `/vagrant` como las demás VMs; `montaje-vagrant` lo
+    comprueba en las 8 dentro del EMECAS. Queda la parte **d**.
+  - Sin EMECAS, solo docs: #268 (dos investigaciones para después del núcleo, no antes de agosto de 2027:
+    `docs/backlog/BACKLOG-RESEARCH-VIGILANCIA-INFECCIONES-001.md` y `BACKLOG-RESEARCH-ADVERSARIAL-CORPUS-001.md`) y #269.
+  - Ramas mergeadas y borradas en local. Archivo: `archivo/parcheadores-d359`. Lab: el del EMECAS verde de `3225ee7b0`.
 - **DAY358 tarde y DAY359** (detalle en `docs/BACKLOG.md`, sección «DAY358 (tarde) y DAY359»): main en el merge del PR de
   docs de DAY359; antes, `d8c5c591f` (merge del #266). Tres PR apilados con un EMECAS+++ **VERDE en 5h47m47s** sobre
   `ea8862f78` (70 pasos).
@@ -42,8 +50,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   - **#259**: fuera el cron de 72 h que reiniciaba ml-detector (DAY30; no podía funcionar desde DAY128).
   - Decisiones de Alonso DAY357: todos los componentes arrancan con el JSON que fabrica Jenkins para cada instalación; sin
     `-c`, solo una prueba rápida. Ninguna acción automática se basa solo en una alerta de Falco.
-  - Pendiente de Alonso: enviar el informe a los mantenedores de Falco (copia en `logs/lab/day357` del Mac). Hasta que
-    respondan, el detalle no va al repo ni a las ramas de archivo.
+  - El informe a los mantenedores de Falco se envió el 15-dic-2026 (copia en `logs/lab/day357` del Mac); a 17-dic, sin
+    respuesta. Hasta que respondan, el detalle no va al repo ni a las ramas de archivo.
   - Ramas mergeadas (borrar en local): `fix/d357-ruta-config-c2`, `fix/d357-cron-reinicio`. Archivo:
     `archivo/parcheadores-d357`. Pruebas del caso de Falco: `logs/lab/day357` (en el Mac, con su script de medida).
   - Lab al cerrar DAY357: el del EMECAS verde de `0cb6d4740`.
@@ -213,8 +221,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - **DAY343**: #211 (Vault, una descarga por corrida). Nuevas abiertas: DEBT-LAB-ZEEK-REPO-HTTP-001 (Zeek por `http://`
   desde un espejo de OBS; la firma, comprobada) y DEBT-CRYPTO-POSTCUANTICA-001 (baja).
   DEBT-FIREWALL-ANTISPOOF-A8-INTERMITENTE-001 se amplió al bloque A2-A7.
-- **Dependabot**: las 8 alertas del lock de semgrep siguen (DEBT-AUDIT-SEMGREP-DEPENDABOT-001; el push del 3-dic: 1
-  high, 7 moderate); decisión de Alonso.
+- **Dependabot**: del lock de semgrep quedan 6 alertas (DEBT-AUDIT-SEMGREP-DEPENDABOT-001; 1 high, 5 moderate) desde el #270.
+  No mergear sus PR sobre ese lock: rompen la versión exacta que pide semgrep y los hashes medidos.
 - La deuda madre de terceros (DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001) sigue ABIERTA solo por la caja de Vagrant
   (lente **F** medida DAY354: sin hash del fabricante, excepción documentada), hasta DEBT-LAB-CAJA-PROPIA-DEBIAN-001;
   la **G**, hecha DAY346 (#219); la **E**, DAY353 (#236).
@@ -226,16 +234,15 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY358)
-0. **DEBT-LAB-RUNTIME-STANDARD-001, partes d y e** (ver el punto 2). DEBT-VAULT-SMOKE-SIN-VAULT-001 y
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY359)
+0. **DEBT-LAB-RUNTIME-STANDARD-001, parte d** (ver el punto 2); la e, hecha DAY359 (#271). DEBT-VAULT-SMOKE-SIN-VAULT-001 y
    DEBT-EMECAS-RUN-DOBLE-001, hechas DAY359 (#264-#266).
 1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
    Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
 2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350), DEBT-LAB-RUNTIME-STANDARD-001 (DAY296; hechas a, b y c1
-   DAY356, c2 y c3 DAY357; quedan **d** las ~110 líneas `[CONFIG-DEFAULT]` al
-   formato clave=valor y su aviso periódico, regla DAY291; **e** el `Permission denied` de `/vagrant/*.sh` en el client,
-   por medir en la VM), DEBT-CONFIG-OBSOLETOS-RETIRAR-001 (nueva DAY356: solo `alerting` del firewall, cuando las
+   DAY356, c2 y c3 DAY357, e DAY359; queda **d**: las ~110 líneas `[CONFIG-DEFAULT]` al
+   formato clave=valor y su aviso periódico, regla DAY291), DEBT-CONFIG-OBSOLETOS-RETIRAR-001 (nueva DAY356: solo `alerting` del firewall, cuando las
    plantillas de Jenkins estén al día; `scoring` de ml-detector NO es obsoleto, corrección DAY357),
    DEBT-FALCO-FIM-COMO-SYSTEMD-001 (nueva DAY357: la regla no se toca sin reproducirlo), DEBT-TSAN-INTEGRACION-SIN-SUDO-001
    (nueva DAY357), DEBT-TEST-PLANO-CONTROL-ROJO-001 (nueva DAY358),
@@ -575,7 +582,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   libbpf 1.4.6 (commit `fdf402b3…`), cpp-httplib 0.67.0 (commit `7800c3dc…`), etcd-cpp-apiv3 0.15.3 (commit
   `e31ac4d4…`), Kuzu 0.11.3 (SHA256 `e99f9671…`), Temurin `21.0.7.0.0+6-0` (clave `3B04D753…F8F04B`), pyarrow 26.0.1
   (`provisioning/pyarrow/requirements.txt`, wheel cp311 con sha256), el entorno de entrenamiento ML
-  (`provisioning/ml-entreno/requirements.txt`, 10 wheels cp311 con sha256) y semgrep 1.187.0
+  (`provisioning/ml-entreno/requirements.txt`, 10 wheels cp311 con sha256) y semgrep 1.189.0
   (`provisioning/semgrep/requirements.txt`, 67 wheels cp311 con sha256; venv `/opt/argus/semgrep`), mkdocs-material
   9.8.2 para la web en GitHub Actions (`provisioning/mkdocs/requirements.txt`, 29 wheels cp312; DAY354) y sus reglas de C
   (`semgrep/semgrep-rules` en el commit de `provisioning/semgrep-reglas/COMMIT`, `a5ad1714`, en
@@ -588,7 +595,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Python del defender (Python 3.11.2, `python3-venv` en el `apt-get` de Python del `Vagrantfile`): jinja2,
   cryptography, six, requests 2.28.1 y urllib3 1.26.12 de apt; de pip, en `/usr/local`, solo pyarrow 26.0.1, de la
   provisión con su hash (`pyarrow_instalar.sh`; `parquet-convert` solo comprueba), medido DAY340. protobuf no está en
-  apt ni hace falta (nadie importa `network_security_pb2.py`). semgrep, solo en su venv opcional
+  apt ni hace falta (nadie importa `network_security_pb2.py`). semgrep, solo en su venv
   `/opt/argus/semgrep` (`make audit-semgrep`, que trae también las reglas); `make audit-taint` copia los ficheros
   trackeados a `/tmp/argus-audit-copia` del defender (sobre `/vagrant`, semgrep no termina) y pasa semgrep
   `--metrics off --error` sobre todo el repo con `argus-taint.yml` y las reglas de C; `make audit-static`, cppcheck

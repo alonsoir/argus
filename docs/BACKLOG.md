@@ -12474,3 +12474,34 @@ por un defecto del propio script: ver #265.
     hashes medidos otra vez por los tres caminos.
   - Al subirlo, corregir la cabecera del lock: dice «opcional, fuera del EMECAS», pero `audit-semgrep` es un paso del
     EMECAS desde DAY352.
+
+## DAY359 (madrugada) — semgrep 1.189.0 (#270) y `/vagrant` igual en todas las VMs (#271) [MONTAJE-VAGRANT-D359]
+
+Dos PR apilados con un EMECAS+++ **VERDE en 5h19m50s** sobre `3225ee7b0` (17-dic, de 03:36:19 a 08:56:09, 72 pasos,
+`emecas_20261217_033618.log`). El anterior, de 70 pasos, tardó 5h47m47s.
+
+### Hecho
+- **#270, DEBT-AUDIT-SEMGREP-DEPENDABOT-001, sigue ABIERTA** [SEMGREP-1189-D359]: semgrep 1.187.0 -> 1.189.0 y
+  opentelemetry 1.37.0 -> 1.45.3. Corrige 2 de las 8 alertas; quedan 6 (5 de `mcp`, 1 de `wcmatch`), porque semgrep aún fija
+  esas versiones. El resto del lock sigue en las versiones de DAY340; salen `importlib-metadata`, `zipp` y
+  `ruamel-yaml-clib`. La cabecera del lock ya dice que `audit-semgrep` es un paso del EMECAS.
+- **#271, DEBT-LAB-RUNTIME-STANDARD-001, parte e, HECHA**: el `client` era la única VM sin `mount_options` en su
+  `synced_folder`. Ahora monta `/vagrant` como las demás (`dmode=775,fmode=775,exec`).
+  - `montaje-vagrant`, en el EMECAS tras `kernel-homogeneo` (30 s): en las 8 VMs lanza por su ruta un `.sh` que en git va en
+    644, y exige 775 en él y en su directorio.
+  - `test-montaje-vagrant` (Mac, 15 casos, 15 s): el `Vagrantfile` lo declara igual en todas, y la comprobación con un vagrant
+    falso. Cae con el `Vagrantfile` anterior.
+
+### Medido
+- En el `client`, `scripts/fetch_neris.sh` se veía en 644 y no se podía ejecutar; en `suricata`, en 775. Los dos, `vboxsf`.
+- `make montaje-vagrant` en el lab: el `client` en rojo y 7 en verde; tras el cambio y `vagrant reload client`, las 8 en verde.
+- `audit-taint` con semgrep 1.187.0 y 1.189.0, fuera del lab: lo mismo con los dos (0 hallazgos con `argus-taint.yml` y con las
+  reglas de C), y los dos cazan un fichero malo puesto a propósito. Con 1.189.0, limpio también en el defender.
+- Los 67 hashes del lock, iguales a los de la API de PyPI. Ninguno retirado.
+
+### Lecciones DAY359
+- **Un lock se sube con el anterior como restricción** (`pip download -c`): resolver desde cero subía además paquetes que
+  semgrep no pedía cambiar.
+- **El cierre se resuelve con el Python de destino**: con un Python 3.13 y `--python-version 3.11` salió otra versión de
+  `bracex` que con un Python 3.11.
+- **Un montaje se comprueba ejecutando algo en él**, no leyendo el `Vagrantfile`.
