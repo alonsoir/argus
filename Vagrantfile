@@ -1116,6 +1116,10 @@ BASHRC_EOF
       ip: "192.168.100.50",
       virtualbox__intnet: "ml_defender_gateway_lan"
 
+    # [MONTAJE-VAGRANT-D359] como las demás VMs: sin esto, los .sh en 644 del Mac daban Permission denied en el client
+    client.vm.synced_folder ".", "/vagrant", type: "virtualbox",
+      mount_options: ["dmode=775,fmode=775,exec"]
+
     client.vm.provision "shell", name: "client-setup", run: "always", inline: <<-CLIENT
           export DEBIAN_FRONTEND=noninteractive
           # NO set -e (regla de provisioning): un repo externo caído no debe tumbar el up

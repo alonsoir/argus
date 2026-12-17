@@ -1338,6 +1338,7 @@ emecas:
 	@$(EMECAS_PASO) vagrant-reload -- vagrant reload --no-provision $(EMECAS_VMS)
 	@$(EMECAS_PASO) vagrant-provision -- vagrant provision $(EMECAS_VMS)
 	@$(EMECAS_PASO) kernel-homogeneo -- $(MAKE) kernel-homogeneo
+	@$(EMECAS_PASO) montaje-vagrant -- $(MAKE) montaje-vagrant
 	@$(EMECAS_PASO) sello-inicio -- vagrant ssh defender -c "mkdir -p /vagrant/logs/lab && date -u > /vagrant/logs/lab/emecas_inicio.stamp"
 	@$(EMECAS_PASO) bootstrap -- $(MAKE) bootstrap
 	@$(EMECAS_PASO) emecas-frescura -- $(MAKE) emecas-frescura
@@ -1361,6 +1362,7 @@ emecas:
 	@$(EMECAS_PASO) test-zeek-instalar -- $(MAKE) test-zeek-instalar
 	@$(EMECAS_PASO) test-anfitrion-recursos -- $(MAKE) test-anfitrion-recursos
 	@$(EMECAS_PASO) test-kernel-homogeneo -- $(MAKE) test-kernel-homogeneo
+	@$(EMECAS_PASO) test-montaje-vagrant -- $(MAKE) test-montaje-vagrant
 	@$(EMECAS_PASO) test-c7-limite -- $(MAKE) test-c7-limite
 	@$(EMECAS_PASO) test-onnxruntime-instalar -- $(MAKE) test-onnxruntime-instalar
 	@$(EMECAS_PASO) test-vault-instalar -- $(MAKE) test-vault-instalar
@@ -1451,6 +1453,16 @@ test-kernel-homogeneo:
 	@bash scripts/emecas/test_provision_with.sh
 	@bash scripts/emecas/test_kernel_homogeneo.sh
 	@bash scripts/emecas/test_grub_disco.sh
+
+# [MONTAJE-VAGRANT-D359] (Mac) DEBT-LAB-RUNTIME-STANDARD-001, parte e: en todas las VMs, /vagrant con dmode=775,fmode=775,
+# exec, y un .sh en 644 del repo se ejecuta por su ruta. test-montaje-vagrant (Mac, sin VMs): el Vagrantfile lo declara
+# igual en todas, y la comprobación con un vagrant falso.
+.PHONY: montaje-vagrant test-montaje-vagrant
+montaje-vagrant:
+	@bash scripts/emecas/montaje_vagrant.sh ansible/inventory/group_vars/all.yml $(EMECAS_VMS)
+
+test-montaje-vagrant:
+	@bash scripts/emecas/test_montaje_vagrant.sh
 
 # [C7-LIMITE-D329] (Mac) DEBT-E2E-VAGRANT-SSH-SIN-LIMITE-001: el examinador de C7 (d322_reinicio_vault.sh) con un
 # vagrant falso: con la VM sana PASA; con la previa, systemd, el arranque o la VM entera sin contestar da ❌ con el paso
