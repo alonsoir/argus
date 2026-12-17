@@ -129,22 +129,53 @@ Líneas de `sniffer.log`:
 El fichero queda con permisos 600 (solo su dueño lo lee y escribe).
 
 
-## DDOS-PROTEGIDOS [PROTEGIDOS-D300]
+## DDOS-PROTEGIDOS [PROTEGIDOS-MANIFIESTO-D318]
 
-Rangos protegidos de la cabeza DDoS (`firewall.json`, bloque `ddos_protegidos`: `dmz`, `intranet`,
-`externos_criticos`). Un DROP de la cabeza DDoS cuyo ORIGEN cae en uno de ellos nunca se convierte en bloqueo
-automatico.
+Los rangos que aRGus no bloquea nunca (el plano de control, la intranet, la DMZ y los externos críticos) salen **solo del
+manifiesto firmado del hospital** (ADR-060). En `firewall.json` no hay rangos: solo qué hospital y qué planta es este firewall
+(`protegidos.hospital_id` y `protegidos.despliegue_id`).
 
-| Linea en el log del firewall | Que significa | Que hacer |
+> **El bloque `ddos_protegidos` de `firewall.json` ya no se lee.** Los rangos escritos ahí **no protegen nada**, y tampoco hay
+> ya unos rangos privados protegidos por defecto: sin manifiesto verificado no hay ninguno. Si el bloque sigue en el JSON, el
+> firewall lo dice al arrancar con `[CONFIG-OBSOLETO] ... campo=ddos_protegidos`. Pasar esos rangos al manifiesto y quitarlo.
+
+**Ver y cambiar los rangos.** Con `argus-infra`, en un nodo de control (en el laboratorio, `vagrant ssh control-1`). Cada cambio
+es una versión nueva firmada en Vault; los firewalls la recogen solos en `protegidos.consulta_sec` segundos (defecto 30), sin
+reiniciar.
+
+```
+sudo argus-infra list
+sudo argus-infra add --planta <despliegue_id> --categoria intranet --cidr 10.20.30.0/24 --interfaz <interfaz> \
+     --motivo-entrada "<qué es>" --motivo "<por qué se cambia>"
+sudo argus-infra del --planta <despliegue_id> --cidr 10.20.30.0/24 --interfaz <interfaz> --motivo "<por qué>"
+sudo argus-infra diff
+sudo argus-infra deshacer <versión> --motivo "<por qué>"
+```
+
+`--comun` en lugar de `--planta` pone la entrada en todas las plantas. `--interfaz` es aquella del firewall por la que entra ese
+origen. Categorías: `infraestructura` (solo hosts), `intranet`, `dmz` y `externos_criticos`. El rango más amplio que se puede firmar
+en cada una lo fija `limites` en `/etc/argus-infra/argus-infra.json`; en IPv6, solo /128.
+
+**Comprobar que protege:** `[SOMBRA-DDOS] protegidos: ... manifiesto=version N` en el log del firewall, con la N de
+`argus-infra list`.
+
+| Línea en el log del firewall | Qué significa | Qué hacer |
 |---|---|---|
-| `[SOMBRA-DDOS] rangos protegidos (JSON): ...` | Rangos efectivos al arrancar | Comprobar que son los de esta instalacion |
-| `[SOMBRA-DDOS] rangos protegidos (DEFECTO RFC 1918 + fc00::/7)` y `[CONFIG-DEFAULT] ddos_protegidos: rigen los rangos privados por defecto` en cada resumen | El JSON no tiene ningun rango valido; se protege todo el espacio privado | Configurar `dmz`, `intranet` y `externos_criticos` reales y reiniciar el firewall-acl-agent. Mientras tanto ningun origen privado se bloquea |
-| `[CONFIG-DEFAULT] ddos_protegidos.<lista>: entrada '...' descartada` | Entrada mal formada; el resto sigue protegiendo | Corregir el formato (CIDR IPv4 o IPv6, p. ej. `10.20.0.0/16`) |
-| `[SOMBRA-DDOS] ALERTA_PROTEGIDO origen=... categoria=...` | Un host protegido se comporta como origen de un ataque segun la cabeza DDoS. No se bloquea | Investigar ese host con el evento y la victima: comprometido (bot interno, posible movimiento lateral), reflector legitimo mal configurado (DNS/NTP propio o de un proveedor critico) o error del modelo. Si es un externo critico, avisar al proveedor |
-| `[SOMBRA-DDOS] protegidos: alertas=N dmz=.. intranet=.. externos_criticos=.. por_defecto=0/1` | Contadores acumulados en cada resumen | Una cifra que crece de forma sostenida merece investigacion aunque no haya bloqueo |
+| `[PROTEGIDOS-MANIFIESTO] verificado version=N ... entradas=...` | Manifiesto verificado y aplicado, con sus entradas por categoría | Comprobar que son las de esta instalación |
+| `[SOMBRA-DDOS] rangos protegidos (manifiesto version N): ...` | Rangos activos al arrancar | Lo mismo |
+| `[INFRA-CAMBIO] version A -> B firmante=... motivo=...` | Alguien ha cambiado los rangos | Confirmar que el cambio es legítimo. Si no lo es, `argus-infra deshacer A` e investigar el firmante |
+| `[PROTEGIDOS-SIN-MANIFIESTO] ...` al arrancar y cada `protegidos.aviso_sec` | **Ningún rango protegido.** La mitigación real de la cabeza DDoS queda bloqueada (candado) | Urgente. Si faltan `hospital_id` o `despliegue_id` (`[CONFIG-AVISO]`), ponerlos. Si no hay manifiesto publicado, firmar el primero con `argus-infra init` |
+| `[PROTEGIDOS-MANIFIESTO-RECHAZADO] motivo=...` | Ha llegado un manifiesto que no vale: `formato`, `firma`, `version` (más antiguo que el aplicado), `hospital`, `planta` o `limite`. Se conserva lo que había | `firma` o `version` pueden ser un ataque: investigar quién lo ha publicado. En los demás, `argus-infra verificar` y firmar una versión correcta |
+| `[PROTEGIDOS-CONSULTA] ... (fallidas=N; se conserva lo vigente)` | El etcd-server no responde o no tiene manifiesto. Los rangos vigentes siguen protegiendo | Mirar el etcd-server: `make pipeline-status` |
+| `[PROTEGIDOS-CACHE] la caché ya no verifica ...` | La copia en disco del manifiesto está dañada o la han tocado. En memoria sigue la buena | Investigar quién ha escrito en el fichero antes de reiniciar el firewall |
+| `[PROTEGIDOS-INFRA-INCOMPLETA] ...` | El manifiesto no cubre los nodos de control de `etcd.endpoints`: un DDoS podría acabar bloqueándolos | Añadirlos con `--categoria infraestructura` |
+| `[PROTEGIDOS-RUTA] <red>: ...` | La interfaz de esa entrada no es por la que llega esa red | Corregir la interfaz en el manifiesto |
+| `[PROTEGIDOS-SPOOFING] origen protegido falsificado: ...` | Llegan paquetes que se hacen pasar por un host protegido | Ataque o red mal configurada. Evidencia: `journalctl -k \| grep ARGUS-SPOOF` |
+| `[SOMBRA-DDOS] ALERTA_PROTEGIDO origen=... categoria=...` | Un host protegido se comporta como origen de un ataque, según la cabeza DDoS. No se bloquea | Investigar ese host con el evento y la víctima: comprometido (bot interno, posible movimiento lateral), reflector legítimo mal configurado (DNS/NTP propio o de un proveedor crítico) o error del modelo. Si es un externo crítico, avisar al proveedor |
+| `[SOMBRA-DDOS] protegidos: alertas=N dmz=.. intranet=.. externos_criticos=.. infraestructura=.. manifiesto=...` | Contadores acumulados y versión vigente, en cada resumen | `manifiesto=ninguno`: como `[PROTEGIDOS-SIN-MANIFIESTO]`. Una cifra que crece de forma sostenida merece investigación aunque no haya bloqueo |
 
-El detalle `ALERTA_PROTEGIDO` se limita a `ddos_shadow.anomalias_detalle_max` lineas por periodo de resumen; el
-resto se cuenta en la linea `protegidos:`.
+El detalle `ALERTA_PROTEGIDO` se limita a `ddos_shadow.anomalias_detalle_max` líneas por periodo de resumen; el resto se cuenta
+en la línea `protegidos:`.
 
 ## CONFIG-RESUMEN [CONFIG-REGISTRO-D359]
 
