@@ -1228,8 +1228,8 @@ test-libs:
 	@$(MAKE) seed-client-test
 	@echo "Testing crypto-transport..."
 	@$(MAKE) crypto-transport-test  # [ASSERT-CRYPTO-D350] sin «|| echo»: tapaba cualquier fallo (los 5 pasan, DAY350)
-	@echo "Testing etcd-client (HMAC only)..."
-	@vagrant ssh -c "cd /vagrant/etcd-client/build/tests && ./test_hmac_client"
+	@echo "Testing etcd-client..."
+	@$(MAKE) etcd-client-test  # [ETCD-CLIENTE-GATE-D359] los 5, también el transporte mTLS y el lector del bloque etcd
 	@echo "Testing plugin-loader..."
 	@$(MAKE) plugin-loader-test
 	@echo "Testing correlation-v1..."
