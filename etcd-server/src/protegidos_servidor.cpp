@@ -1,5 +1,6 @@
 // etcd-server/src/protegidos_servidor.cpp — [PROTEGIDOS-MANIFIESTO-D318] ADR-060 paso 8e.3b. Ver la cabecera.
 #include "etcd_server/protegidos_servidor.hpp"
+#include "argus/config_nlohmann.hpp"  // [CONFIG-REGISTRO-D359]
 
 #include <algorithm>
 #include <cstdio>
@@ -26,23 +27,23 @@ constexpr const char* kVigente = "protegidos/vigente";
 constexpr const char* kHistorico = "protegidos/v/";
 }  // namespace
 
-ResultadoProtegidosConfig parse_protegidos_config(const json& root, std::ostream& aviso, std::ostream& info) {
-    ResultadoProtegidosConfig r;
-    const json* p = (root.is_object() && root.contains("protegidos")) ? &root["protegidos"] : nullptr;
-    if (p != nullptr && p->is_object() && p->contains("hospital_id") && (*p)["hospital_id"].is_string() &&
-        es_id((*p)["hospital_id"].get<std::string>())) {
-        r.cfg.hospital_id = (*p)["hospital_id"].get<std::string>();
-        info << "[ETCD-PROTEGIDOS] protegidos.hospital_id=" << r.cfg.hospital_id << " (JSON)" << std::endl;
-        return r;
+ProtegidosServidorConfig parse_protegidos_config(const json& root, ::argus::config_log::Registro& reg, std::ostream& info) {
+    namespace cn = ::argus::config_nlohmann;
+    ProtegidosServidorConfig cfg;
+    const std::string campo = "protegidos.hospital_id";
+    const auto l = cn::texto(cn::bloque(root, "protegidos"), "hospital_id");
+    if (l.valor && es_id(*l.valor)) {
+        cfg.hospital_id = *l.valor;
+        reg.json(campo, cfg.hospital_id);
+        info << "[ETCD-PROTEGIDOS] protegidos.hospital_id=" << cfg.hospital_id << std::endl;
+        return cfg;
     }
-    r.defectos = 1;
-    const char* que = (p == nullptr) ? "protegidos ausente"
-                      : !p->is_object() ? "protegidos no es un objeto"
-                      : !p->contains("hospital_id") ? "protegidos.hospital_id ausente"
-                                                    : "protegidos.hospital_id mal formado";
-    aviso << "[CONFIG-DEFAULT] " << que << " ([a-z0-9-], de 1 a 64): sin valor sano por defecto; GET y PUT "
-             "/v1/protegidos responderán 503 (ADR-060; Ansible lo escribe desde argus_hospital_id)" << std::endl;
-    return r;
+    std::string msg = l.hay ? "valor no válido en el JSON: " : "falta en el JSON";
+    if (l.hay) msg += ::argus::config_log::acotado(l.crudo);
+    msg += "; formato: [a-z0-9-], de 1 a 64; sin él, GET y PUT /v1/protegidos responderán 503 (ADR-060; Ansible lo escribe "
+           "desde argus_hospital_id)";
+    reg.aviso(campo, !l.hay ? "ausente" : !l.valor ? "tipo" : "formato", msg);
+    return cfg;
 }
 
 AlmacenProtegidos::AlmacenProtegidos(std::unique_ptr<::argus::almacen::IRegistryStore> almacen, ClavesProtegidos claves,

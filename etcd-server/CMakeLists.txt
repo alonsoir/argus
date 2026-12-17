@@ -379,6 +379,9 @@ add_test(NAME test_autonomy_integration COMMAND test_autonomy_integration)
             fmt
     )
 
+    # [CONFIG-REGISTRO-D359] las cabeceras de configuración usan argus/config_registro.hpp: para todos los targets
+    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../common/include)
+
     # [ETCD-CONFIG-D312] lector de etcd-server.json (server/secrets/heartbeat): defectos, tipos, rangos, reglas, obsoletos
     add_executable(test_etcd_server_config tests/test_etcd_server_config.cpp)
     target_include_directories(test_etcd_server_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

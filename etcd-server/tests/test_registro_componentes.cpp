@@ -215,6 +215,11 @@ TEST(RegistroComponentes, MonitorParaAlInstante) {
 
 // ── bloque "almacen" de etcd-server.json ───────────────────────────────────
 namespace {
+// [CONFIG-REGISTRO-D359] el registro escribe en el mismo flujo que los avisos
+argus::etcdcfg::ResultadoAlmacen leer_almacen(const json& j, std::ostream& av, std::ostream& in) {
+    argus::config_log::Registro reg("etcd-server", av);
+    return argus::etcdcfg::parse_almacen_config(j, reg, av, in);
+}
 json leer_json(const std::string& nombre) {
     std::ifstream f(std::string(ETCD_SERVER_CONFIG_DIR) + "/" + nombre);
     EXPECT_TRUE(f.good()) << nombre;
@@ -225,35 +230,33 @@ json leer_json(const std::string& nombre) {
 // [ETCD-ALMACEN-FATAL-D315] en modo etcd, endpoints, prefijo y las tres rutas no tienen defecto: fatales
 TEST(AlmacenConfig, AusenteEnModoEtcdCincoFatales) {
     std::ostringstream av, in;
-    auto r = argus::etcdcfg::parse_almacen_config(json::object(), av, in);
+    auto r = leer_almacen(json::object(), av, in);
     EXPECT_EQ(r.cfg.modo, "etcd");
     EXPECT_EQ(r.fatales.size(), 5u) << av.str();
     EXPECT_EQ(r.defectos, 4) << av.str();  // modo, timeout_ms, aviso_intervalo_s, reconexion_max_ms
     EXPECT_EQ(r.cfg.reconexion_max_ms, 1000);
-    EXPECT_NE(in.str().find("almacen.modo=etcd (DEFECTO: ausente)"), std::string::npos) << in.str();
+    EXPECT_NE(av.str().find("campo=almacen.modo valor=etcd origen=defecto motivo=ausente "), std::string::npos) << av.str();
     for (const char* campo : {"endpoints", "prefijo", "ca_file", "cert_file", "key_file"}) {
         EXPECT_NE(av.str().find(std::string("[ETCD-ALMACEN-FATAL] almacen.") + campo + " ausente"), std::string::npos)
             << campo << "\n" << av.str();
     }
-    EXPECT_NE(in.str().find("almacen.prefijo=/argus/ (FATAL: ausente)"), std::string::npos) << in.str();
-    EXPECT_EQ(av.str().find("[CONFIG-DEFAULT] almacen.endpoints"), std::string::npos) << av.str();
+    EXPECT_EQ(av.str().find("campo=almacen.prefijo "), std::string::npos) << av.str();  // fatal: ni json ni defecto
+    EXPECT_EQ(av.str().find("campo=almacen.endpoints "), std::string::npos) << av.str();
 }
 
 TEST(AlmacenConfig, ModoMemoriaNoEsFatal) {
     std::ostringstream av, in;
-    auto r = argus::etcdcfg::parse_almacen_config(json::parse(R"({"almacen": {"modo": "memoria"}})"), av, in);
+    auto r = leer_almacen(json::parse(R"({"almacen": {"modo": "memoria"}})"), av, in);
     EXPECT_TRUE(r.fatales.empty()) << av.str();
     EXPECT_EQ(r.defectos, 8) << av.str();  // 5 sin uso + 3 enteros
-    EXPECT_NE(av.str().find("almacen.endpoints ausente"), std::string::npos) << av.str();
+    EXPECT_NE(av.str().find("[CONFIG-DEFAULT] comp=etcd-server campo=almacen.endpoints "), std::string::npos) << av.str();
     EXPECT_NE(av.str().find("no se usa en modo memoria"), std::string::npos) << av.str();
-    EXPECT_NE(in.str().find("(SIN USO: ausente)"), std::string::npos) << in.str();
 }
 
 TEST(AlmacenConfig, EndpointsRepetidosEsFatal) {
     std::ostringstream av, in;
-    auto r = argus::etcdcfg::parse_almacen_config(
-        json{{"almacen", {{"endpoints", {"https://10.0.1.11:2381", "https://10.0.1.12:2381", "https://10.0.1.11:2381"}}}}},
-        av, in);
+    auto r = leer_almacen(
+        json{{"almacen", {{"endpoints", {"https://10.0.1.11:2381", "https://10.0.1.12:2381", "https://10.0.1.11:2381"}}}}}, av, in);
     EXPECT_NE(av.str().find("[ETCD-ALMACEN-FATAL] almacen.endpoints mal formado"), std::string::npos) << av.str();
     EXPECT_NE(av.str().find("sin repetir"), std::string::npos) << av.str();
 }
@@ -261,15 +264,14 @@ TEST(AlmacenConfig, EndpointsRepetidosEsFatal) {
 TEST(AlmacenConfig, ErrataNuncaRebajaAMemoria) {
     for (const char* malo : {R"("Memoria")", R"("mem")", R"("")", R"(1)", R"(null)"}) {
         std::ostringstream av, in;
-        auto r = argus::etcdcfg::parse_almacen_config(json::parse(std::string(R"({"almacen": {"modo": )") + malo + "}}"),
-                                                      av, in);
+        auto r = leer_almacen(json::parse(std::string(R"({"almacen": {"modo": )") + malo + "}}"), av, in);
         EXPECT_EQ(r.cfg.modo, "etcd") << malo;
     }
 }
 
 TEST(AlmacenConfig, CamposMalFormados) {
     std::ostringstream av, in;
-    auto r = argus::etcdcfg::parse_almacen_config(json::parse(R"({"almacen": {"modo": "etcd",
+    auto r = leer_almacen(json::parse(R"({"almacen": {"modo": "etcd",
         "endpoints": ["http://127.0.0.1:2381"], "ca_file": "rel", "cert_file": "/a", "key_file": "/b",
         "prefijo": "argus", "timeout_ms": 50, "aviso_intervalo_s": 5, "reconexion_max_ms": 60001}})"), av, in);
     EXPECT_EQ(r.defectos, 3) << av.str();  // los tres enteros fuera de rango
@@ -284,12 +286,12 @@ TEST(AlmacenConfig, CamposMalFormados) {
     for (const char* ep : {"https://1.2.3:2381", "https://1.2.3.4", "https://1.2.3.4:0", "https://1.2.3.4:70000",
                            "https://256.1.1.1:2381", "https://a.b.c.d:2381"}) {
         std::ostringstream a2, i2;
-        auto r2 = argus::etcdcfg::parse_almacen_config(json{{"almacen", {{"endpoints", {ep}}}}}, a2, i2);
+        auto r2 = leer_almacen(json{{"almacen", {{"endpoints", {ep}}}}}, a2, i2);
         EXPECT_NE(a2.str().find("[ETCD-ALMACEN-FATAL] almacen.endpoints mal formado"), std::string::npos) << ep;
         EXPECT_FALSE(r2.fatales.empty()) << ep;
     }
     std::ostringstream a3, i3;
-    auto r3 = argus::etcdcfg::parse_almacen_config(
+    auto r3 = leer_almacen(
         json{{"almacen", {{"endpoints", {"https://192.168.100.20:2381", "https://192.168.100.21:2381"}}}}}, a3, i3);
     EXPECT_EQ(r3.cfg.endpoints.size(), 2u);  // PR2: varios nodos
     EXPECT_EQ(std::count_if(r3.fatales.begin(), r3.fatales.end(),
@@ -299,11 +301,11 @@ TEST(AlmacenConfig, CamposMalFormados) {
 
 TEST(AlmacenConfig, JsonDelRepo) {
     std::ostringstream a1, i1, a2, i2;
-    auto def = argus::etcdcfg::parse_almacen_config(leer_json("etcd-server.smoke-enterprise.json"), a1, i1);
+    auto def = leer_almacen(leer_json("etcd-server.smoke-enterprise.json"), a1, i1);
     EXPECT_EQ(def.defectos, 0) << a1.str();
     EXPECT_TRUE(def.fatales.empty()) << a1.str();
     EXPECT_EQ(def.cfg.modo, "memoria");  // smoke enterprise de emecas++ (DEBT-VAULT-ENTERPRISE-SMOKE-VM-001)
-    auto vm = argus::etcdcfg::parse_almacen_config(leer_json("etcd-server.json"), a2, i2);
+    auto vm = leer_almacen(leer_json("etcd-server.json"), a2, i2);
     EXPECT_EQ(vm.defectos, 0) << a2.str();
     EXPECT_TRUE(vm.fatales.empty()) << a2.str();
     const argus::etcdcfg::AlmacenConfig d{};

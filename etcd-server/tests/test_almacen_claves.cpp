@@ -22,6 +22,11 @@ using json = nlohmann::json;
 
 namespace {
 
+// [CONFIG-REGISTRO-D359] el registro escribe en el mismo flujo que los avisos
+argus::etcdcfg::ResultadoAlmacenClaves leer_claves(const json& j, std::ostream& av, std::ostream& in) {
+    argus::config_log::Registro reg("etcd-server", av);
+    return argus::etcdcfg::parse_almacen_claves_config(j, reg, av, in);
+}
 json leer_json(const std::string& f) {
     std::ifstream in(std::string(ETCD_SERVER_CONFIG_DIR) + "/" + f);
     return json::parse(in);
@@ -69,13 +74,11 @@ std::string hex_de(char c) { return std::string(64, c); }
 // ── configuración ────────────────────────────────────────────────────────────
 TEST(AlmacenClavesConfig, VaultSinDireccionesEsFatal) {
     std::ostringstream av, in;
-    auto r = argus::etcdcfg::parse_almacen_claves_config(json::object(), av, in);
+    auto r = leer_claves(json::object(), av, in);
     EXPECT_EQ(r.cfg.modo, "vault");                 // un modo ausente nunca rebaja a memoria
     EXPECT_EQ(r.fatales.size(), 4u) << av.str();    // vault_addrs, ca_file, cert_file, key_file
     EXPECT_NE(av.str().find("[ETCD-VAULT-FATAL] almacen_claves.vault_addrs ausente"), std::string::npos) << av.str();
-    EXPECT_NE(in.str().find("almacen_claves.vault_addrs=[\"https://127.0.0.1:8200\"] (FATAL: ausente)"),
-              std::string::npos)
-        << in.str();
+    EXPECT_EQ(av.str().find("campo=almacen_claves.vault_addrs "), std::string::npos) << av.str();  // ni json ni defecto
 }
 
 TEST(AlmacenClavesConfig, DireccionesMalFormadas) {
@@ -87,7 +90,7 @@ TEST(AlmacenClavesConfig, DireccionesMalFormadas) {
         std::ostringstream av, in;
         json j = leer_json("etcd-server.json");
         j["almacen_claves"]["vault_addrs"] = json::parse(malo);
-        auto r = argus::etcdcfg::parse_almacen_claves_config(j, av, in);
+        auto r = leer_claves(j, av, in);
         ASSERT_EQ(r.fatales.size(), 1u) << malo << "\n" << av.str();
         EXPECT_NE(r.fatales[0].find("vault_addrs mal formado"), std::string::npos) << r.fatales[0];
     }
@@ -95,7 +98,7 @@ TEST(AlmacenClavesConfig, DireccionesMalFormadas) {
 
 TEST(AlmacenClavesConfig, ModoMemoriaNoEsFatal) {
     std::ostringstream av, in;
-    auto r = argus::etcdcfg::parse_almacen_claves_config(json{{"almacen_claves", {{"modo", "memoria"}}}}, av, in);
+    auto r = leer_claves(json{{"almacen_claves", {{"modo", "memoria"}}}}, av, in);
     EXPECT_EQ(r.cfg.modo, "memoria");
     EXPECT_TRUE(r.fatales.empty());
     EXPECT_NE(av.str().find("no se usa en modo memoria"), std::string::npos) << av.str();
@@ -105,7 +108,7 @@ TEST(AlmacenClavesConfig, ModoMalEscritoVaAVault) {
     std::ostringstream av, in;
     json j = leer_json("etcd-server.json");
     j["almacen_claves"]["modo"] = "Memoria";
-    auto r = argus::etcdcfg::parse_almacen_claves_config(j, av, in);
+    auto r = leer_claves(j, av, in);
     EXPECT_EQ(r.cfg.modo, "vault");
     EXPECT_EQ(r.defectos, 1);
     EXPECT_TRUE(r.fatales.empty());  // el JSON del repo trae las direcciones
@@ -118,23 +121,26 @@ TEST(AlmacenClavesConfig, EnterosRangosYRegla) {
     j["almacen_claves"]["timeout_ms"] = "2000";
     j["almacen_claves"]["espera_inicial_ms"] = 5000;
     j["almacen_claves"]["espera_max_ms"] = 1000;  // < espera_inicial_ms
-    auto r = argus::etcdcfg::parse_almacen_claves_config(j, av, in);
+    auto r = leer_claves(j, av, in);
     EXPECT_TRUE(r.fatales.empty());
     EXPECT_EQ(r.cfg.reintentos_por_direccion, 3);
     EXPECT_EQ(r.cfg.timeout_ms, 2000);
     EXPECT_EQ(r.cfg.espera_inicial_ms, 5000);
     EXPECT_EQ(r.cfg.espera_max_ms, 5000);
     EXPECT_EQ(r.defectos, 3) << av.str();
+    EXPECT_NE(av.str().find("campo=almacen_claves.espera_max_ms valor=5000 origen=defecto motivo=regla id=CFG_DEFECTO_REGLA msg=\"valor "
+                            "no válido en el JSON: 1000; no cumple la regla: espera_max_ms >= espera_inicial_ms; se aplica el valor "
+                            "por defecto: el de espera_inicial_ms\""), std::string::npos) << av.str();
     EXPECT_NE(av.str().find("entero en [1, 10]"), std::string::npos) << av.str();
 }
 
 TEST(AlmacenClavesConfig, JsonDelRepo) {
     std::ostringstream a1, i1, a2, i2;
-    auto def = argus::etcdcfg::parse_almacen_claves_config(leer_json("etcd-server.smoke-enterprise.json"), a1, i1);
+    auto def = leer_claves(leer_json("etcd-server.smoke-enterprise.json"), a1, i1);
     EXPECT_EQ(def.defectos, 0) << a1.str();
     EXPECT_TRUE(def.fatales.empty());
     EXPECT_EQ(def.cfg.modo, "memoria");  // smoke enterprise de emecas++ (DEBT-VAULT-ENTERPRISE-SMOKE-VM-001)
-    auto vm = argus::etcdcfg::parse_almacen_claves_config(leer_json("etcd-server.json"), a2, i2);
+    auto vm = leer_claves(leer_json("etcd-server.json"), a2, i2);
     EXPECT_EQ(vm.defectos, 0) << a2.str();
     EXPECT_TRUE(vm.fatales.empty());
     const argus::etcdcfg::AlmacenClavesConfig d{};

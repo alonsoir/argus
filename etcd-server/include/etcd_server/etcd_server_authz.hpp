@@ -11,6 +11,7 @@
 //     Una regla mal formada invalida la tabla entera: se avisa de cada error y se usa la tabla por defecto (B2).
 //   - Identidad (B3, DAY312): CN = instancia, OU = rol; exactamente un CN y un OU con forma de nombre, o se deniega.
 // Sin estado y sin dependencias del resto del etcd-server, para probarlo suelto (tests/test_etcd_server_authz.cpp).
+#include "etcd_server/etcd_server_config.hpp"  // los ayudantes de lectura [CONFIG-REGISTRO-D359]
 #include <nlohmann/json.hpp>
 #include <openssl/asn1.h>
 #include <openssl/crypto.h>
@@ -46,87 +47,27 @@ inline bool ruta_absoluta_valida(const std::string& s) {
 }
 }  // namespace detalle_tls
 
-inline ResultadoTls parse_tls_config(const nlohmann::json& root, std::ostream& aviso = std::cerr,
+inline ResultadoTls parse_tls_config(const nlohmann::json& root, argus::config_log::Registro& reg,
                                      std::ostream& info = std::cout) {
     ResultadoTls r;
     TlsConfig& c = r.cfg;
     const TlsConfig d{};
-    static const nlohmann::json kVacio = nlohmann::json::object();
-    const nlohmann::json* blk = &kVacio;
-    if (root.is_object() && root.contains("tls")) {
-        if (root["tls"].is_object()) {
-            blk = &root["tls"];
-        } else {
-            aviso << "[CONFIG-DEFAULT] tls no es un objeto: se usan los defectos de todos sus campos" << std::endl;
-        }
-    }
-    std::string o_modo = "JSON";
-    if (!blk->contains("modo")) {
-        aviso << "[CONFIG-DEFAULT] tls.modo ausente (\"mtls\" o \"http\"): se usa " << d.modo << std::endl;
-        o_modo = "DEFECTO: ausente";
-        ++r.defectos;
-    } else {
-        const auto& v = (*blk)["modo"];
-        if (v.is_string() && (v.get<std::string>() == "mtls" || v.get<std::string>() == "http")) {
-            c.modo = v.get<std::string>();
-        } else {
-            aviso << "[CONFIG-DEFAULT] tls.modo=" << v.dump() << " no es \"mtls\" ni \"http\": se usa " << d.modo
-                  << " (una errata nunca rebaja a HTTP)" << std::endl;
-            o_modo = "DEFECTO: mal formado";
-            ++r.defectos;
-        }
-    }
-    auto ruta = [&](const char* clave, const std::string& def, std::string& out) -> std::string {
-        out = def;
-        const std::string campo = std::string("tls.") + clave;
-        if (!blk->contains(clave)) {
-            aviso << "[CONFIG-DEFAULT] " << campo << " ausente (ruta absoluta): se usa " << def << std::endl;
-            ++r.defectos;
-            return "DEFECTO: ausente";
-        }
-        const auto& v = (*blk)[clave];
-        if (!v.is_string() || !detalle_tls::ruta_absoluta_valida(v.get<std::string>())) {
-            aviso << "[CONFIG-DEFAULT] " << campo << "=" << v.dump()
-                  << " no es una ruta absoluta (empieza por /, sin caracteres de control, hasta 4096): se usa " << def
-                  << std::endl;
-            ++r.defectos;
-            return "DEFECTO: mal formado";
-        }
-        out = v.get<std::string>();
-        return "JSON";
+    const auto antes = reg.defectos();
+    const auto blk = detalle::cn::bloque(root, "tls");
+    c.modo = detalle::texto(reg, blk, "tls", "modo", d.modo,
+                            [](const std::string& v) { return v == "mtls" || v == "http"; }, "mtls|http",
+                            "una errata nunca rebaja a HTTP");
+    const auto ruta = [&](const char* clave, const std::string& def) {
+        return detalle::texto(reg, blk, "tls", clave, def, detalle_tls::ruta_absoluta_valida,
+                              "ruta absoluta, sin caracteres de control, hasta 4096");
     };
-    const std::string o_ca = ruta("ca_file", d.ca_file, c.ca_file);
-    const std::string o_cert = ruta("cert_file", d.cert_file, c.cert_file);
-    const std::string o_key = ruta("key_file", d.key_file, c.key_file);
-    std::string o_aviso = "JSON";
-    {
-        const char* clave = "aviso_http_intervalo_s";
-        const char* formato = "entero en [10, 3600]";
-        if (!blk->contains(clave)) {
-            aviso << "[CONFIG-DEFAULT] tls." << clave << " ausente (" << formato << "): se usa "
-                  << d.aviso_http_intervalo_s << std::endl;
-            o_aviso = "DEFECTO: ausente";
-            ++r.defectos;
-        } else if (!(*blk)[clave].is_number_integer()) {
-            aviso << "[CONFIG-DEFAULT] tls." << clave << "=" << (*blk)[clave].dump() << " no es entero (" << formato
-                  << "): se usa " << d.aviso_http_intervalo_s << std::endl;
-            o_aviso = "DEFECTO: no entero";
-            ++r.defectos;
-        } else {
-            const long long x = (*blk)[clave].get<long long>();
-            if (x < 10 || x > 3600) {
-                aviso << "[CONFIG-DEFAULT] tls." << clave << "=" << x << " fuera de rango (" << formato << "): se usa "
-                      << d.aviso_http_intervalo_s << std::endl;
-                o_aviso = "DEFECTO: fuera de rango";
-                ++r.defectos;
-            } else {
-                c.aviso_http_intervalo_s = static_cast<int>(x);
-            }
-        }
-    }
-    info << "[ETCD-TLS] tls.modo=" << c.modo << " (" << o_modo << ") tls.ca_file=" << c.ca_file << " (" << o_ca
-         << ") tls.cert_file=" << c.cert_file << " (" << o_cert << ") tls.key_file=" << c.key_file << " (" << o_key
-         << ") tls.aviso_http_intervalo_s=" << c.aviso_http_intervalo_s << " (" << o_aviso << ")" << std::endl;
+    c.ca_file = ruta("ca_file", d.ca_file);
+    c.cert_file = ruta("cert_file", d.cert_file);
+    c.key_file = ruta("key_file", d.key_file);
+    c.aviso_http_intervalo_s = detalle::entero(reg, blk, "tls", "aviso_http_intervalo_s", d.aviso_http_intervalo_s, 10, 3600);
+    r.defectos = static_cast<int>(reg.defectos() - antes);
+    info << "[ETCD-TLS] tls.modo=" << c.modo << " tls.ca_file=" << c.ca_file << " tls.cert_file=" << c.cert_file
+         << " tls.key_file=" << c.key_file << " tls.aviso_http_intervalo_s=" << c.aviso_http_intervalo_s << std::endl;
     return r;
 }
 
@@ -279,32 +220,30 @@ inline bool parsear_tabla(const nlohmann::json& arr, std::vector<Regla>& reglas,
 }
 }  // namespace detalle
 
-inline ResultadoAuthz parse_authz(const nlohmann::json& root, std::ostream& aviso = std::cerr,
+inline ResultadoAuthz parse_authz(const nlohmann::json& root, argus::config_log::Registro& reg,
                                   std::ostream& info = std::cout) {
+    namespace cn = argus::config_nlohmann;
     ResultadoAuthz r;
-    std::string origen = "JSON";
     std::vector<std::string> errores;
-    bool ok = false;
-    if (!root.is_object() || !root.contains("authz")) {
-        aviso << "[CONFIG-DEFAULT] authz ausente (objeto con \"reglas\": lista de {metodo, ruta, permitir}): se usa "
-                 "la tabla por defecto"
-              << std::endl;
-        origen = "DEFECTO: ausente";
-    } else if (!root["authz"].is_object() || !root["authz"].contains("reglas")) {
-        aviso << "[CONFIG-DEFAULT] authz no es un objeto con \"reglas\": se usa la tabla por defecto" << std::endl;
-        origen = "DEFECTO: mal formado";
+    const auto authz = cn::bloque(root, "authz");
+    const auto* reglas = cn::campo(authz, "reglas");
+    const std::string campo = "authz.reglas";
+    const std::string formato = "lista de {metodo, ruta, permitir}";
+    if (reglas != nullptr && detalle::parsear_tabla(*reglas, r.reglas, errores)) {
+        reg.json(campo, std::to_string(r.reglas.size()) + " reglas");
     } else {
-        ok = detalle::parsear_tabla(root["authz"]["reglas"], r.reglas, errores);
-        if (!ok) {
-            for (const auto& e : errores) aviso << "[CONFIG-DEFAULT] " << e << std::endl;
-            aviso << "[CONFIG-DEFAULT] authz: " << errores.size()
-                  << " regla(s) mal formada(s): se usa la tabla por defecto ENTERA (no una tabla a medias)" << std::endl;
-            origen = "DEFECTO: mal formado";
-        }
-    }
-    if (!ok) {
         std::vector<std::string> e2;
         detalle::parsear_tabla(nlohmann::json::parse(kReglasDefecto), r.reglas, e2);
+        // la primera que falla, que es la que hay que mirar; las demás se cuentan
+        std::string crudo = errores.empty() ? "" : errores.front();
+        if (errores.size() > 1) {
+            crudo += " (y ";
+            crudo += std::to_string(errores.size() - 1);
+            crudo += " más)";
+        }
+        reg.defecto(campo, std::to_string(r.reglas.size()) + " reglas", reglas == nullptr ? "ausente" : "formato", formato, crudo,
+                    "la tabla por defecto ENTERA, no una a medias");
+        for (const auto& e : errores) info << "[ETCD-AUTHZ] ERROR en el JSON: " << e << std::endl;
         r.defectos = 1;
     }
     for (size_t i = 0; i < r.reglas.size(); ++i) {
@@ -317,7 +256,7 @@ inline ResultadoAuthz parse_authz(const nlohmann::json& root, std::ostream& avis
             p += x.texto();
         }
         info << "[ETCD-AUTHZ] regla " << (i + 1) << "/" << r.reglas.size() << ": " << g.metodo << " " << g.ruta
-             << " permitir=" << p << " (" << origen << ")" << std::endl;
+             << " permitir=" << p << std::endl;
     }
     return r;
 }

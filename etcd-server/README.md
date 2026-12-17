@@ -94,7 +94,11 @@ El JSON es la ley. Cada campo documenta en su `_doc` el formato, el rango y los 
 - Un campo de `server`, `heartbeat` o `secrets` (y también de `tls` y `authz`) que falta, tiene otro tipo o está
   fuera de rango: aviso `[CONFIG-DEFAULT]` y se usa el defecto, que es el mismo valor que trae
   `config/etcd-server.json`. El proceso arranca.
+- `protegidos.hospital_id` no tiene defecto posible: `[CONFIG-AVISO]`, y `/v1/protegidos` responde 503.
 - Campos que ya no se usan: aviso `[CONFIG-OBSOLETO]`.
+- Mientras quede algún defecto o aviso, una línea `[CONFIG-RESUMEN]` al arrancar y cada `config_avisos.repetir_segundos`.
+  El formato `clave=valor` es común a todos los componentes (`common/include/argus/config_registro.hpp`).
+  `--check-config` termina con 1 si hay alguno.
 - **Sin defecto, no arranca**: en `tls.modo=mtls`, un certificado ilegible (`[ETCD-TLS-FATAL]`); en
   `almacen.modo=etcd`, `endpoints`, `prefijo` o los certificados ausentes o mal formados (`[ETCD-ALMACEN-FATAL]`);
   en `almacen_claves.modo=vault`, las direcciones o los certificados de Vault (`[ETCD-VAULT-FATAL]`). Son errores de
