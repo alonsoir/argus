@@ -62,6 +62,10 @@ public:
     virtual OperationalMode get_operational_mode() const noexcept {
         return OperationalMode::NORMAL;
     }
+
+    // [VAULT-VIGIA-D358] true si la fuente es un servicio que puede caerse y hay que volver a preguntarle con refresh()
+    // (Vault). Con la semilla en un fichero local no: releerla cada poco no dice nada.
+    virtual bool source_is_remote() const noexcept { return false; }
 };
 
 // ── Configuración de la factoría ─────────────────────────────────────────────

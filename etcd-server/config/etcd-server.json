@@ -183,6 +183,11 @@
     "timeout_multiplier": 3,
     "check_interval_seconds": 10
   },
+  "autonomy": {
+    "_doc": "[VAULT-VIGIA-D358] Solo en la versión enterprise (identidad en Vault); en community no se usa. Enteros. vault_check_seconds [5, 3600]: cada cuánto se pregunta a Vault si sigue vivo. notice_seconds [10, 3600]: cada cuánto se repite el aviso [autonomy] mientras Vault no responda. Ausente, de otro tipo o fuera de rango (también 0): [CONFIG-DEFAULT] y el defecto, 30 y 300. Sin Vault se sigue con las claves ya cargadas (o las de la caché al arrancar) y el firewall no corta nada (decisión de Alonso DAY358).",
+    "vault_check_seconds": 30,
+    "notice_seconds": 300
+  },
   "secrets": {
     "_doc": "HMAC (ADR-004). Enteros. default_key_length_bytes [32, 64], grace_period_seconds [1, 86400], min_rotation_interval_seconds [1, 86400]. Regla: min_rotation_interval_seconds >= grace_period_seconds (si no, los dos van a defecto).",
     "default_key_length_bytes": 32,

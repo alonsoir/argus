@@ -3,6 +3,7 @@
 // la línea [ETCD-CONFIG] diga de dónde sale cada valor. Sin red ni ficheros.
 #include "etcd_server/etcd_server_config.hpp"
 #include <gtest/gtest.h>
+#include <fstream>
 #include <sstream>
 
 using argus::etcdcfg::parse_etcd_server_config;
@@ -14,6 +15,7 @@ json bueno() {
       "server": {"host": "192.168.100.20", "port": 2379},
       "secrets": {"grace_period_seconds": 300, "default_key_length_bytes": 32, "min_rotation_interval_seconds": 600},
       "heartbeat": {"interval_seconds": 30, "timeout_multiplier": 3, "check_interval_seconds": 10},
+      "autonomy": {"vault_check_seconds": 45, "notice_seconds": 120},
       "identity": {"component_id": "etcd-server", "keys_dir": "/etc/ml-defender/etcd-server"},
       "alerting": {"enabled": false, "providers": []}
     })");
@@ -37,7 +39,7 @@ TEST(EtcdServerConfig, JsonBuenoTodoDelJson) {
 TEST(EtcdServerConfig, VacioTodoDefectoYArranca) {
     Salida o;
     auto r = parse_etcd_server_config(json::object(), o.aviso, o.info);
-    EXPECT_EQ(r.defectos, 8);
+    EXPECT_EQ(r.defectos, 10);
     EXPECT_EQ(r.cfg.host, "0.0.0.0");
     EXPECT_EQ(r.cfg.port, 2379);
     EXPECT_EQ(r.cfg.grace_period_seconds, 300);
@@ -50,7 +52,7 @@ TEST(EtcdServerConfig, VacioTodoDefectoYArranca) {
 TEST(EtcdServerConfig, RaizNoObjeto) {
     Salida o;
     auto r = parse_etcd_server_config(json::array(), o.aviso, o.info);
-    EXPECT_EQ(r.defectos, 8);
+    EXPECT_EQ(r.defectos, 10);
     EXPECT_NE(o.aviso.str().find("la raíz de etcd-server.json no es un objeto"), std::string::npos);
 }
 
@@ -156,4 +158,53 @@ TEST(EtcdServerConfig, BloqueQueNoEsObjeto) {
     auto r = parse_etcd_server_config(j, o.aviso, o.info);
     EXPECT_EQ(r.defectos, 3);
     EXPECT_NE(o.aviso.str().find("[CONFIG-DEFAULT] heartbeat no es un objeto"), std::string::npos);
+}
+
+// [VAULT-VIGIA-D358] autonomy: cada cuánto se pregunta a Vault y cada cuánto se repite el aviso
+TEST(EtcdServerConfig, AutonomiaDelJson) {
+    Salida o;
+    auto r = parse_etcd_server_config(bueno(), o.aviso, o.info);
+    EXPECT_EQ(r.cfg.vault_check_seconds, 45);
+    EXPECT_EQ(r.cfg.autonomy_notice_seconds, 120);
+    EXPECT_NE(o.info.str().find("autonomy.vault_check_seconds=45 (JSON) autonomy.notice_seconds=120 (JSON)"),
+              std::string::npos) << o.info.str();
+}
+
+TEST(EtcdServerConfig, AutonomiaCeroYFueraDeRangoAvisanYVanADefecto) {
+    for (int malo : {0, -1, 4, 3601}) {
+        auto j = bueno();
+        j["autonomy"]["vault_check_seconds"] = malo;
+        j["autonomy"]["notice_seconds"] = malo;
+        Salida o;
+        auto r = parse_etcd_server_config(j, o.aviso, o.info);
+        EXPECT_EQ(r.defectos, 2) << malo;
+        EXPECT_EQ(r.cfg.vault_check_seconds, 30) << malo;
+        EXPECT_EQ(r.cfg.autonomy_notice_seconds, 300) << malo;
+        EXPECT_NE(o.aviso.str().find("[CONFIG-DEFAULT] autonomy.vault_check_seconds=" + std::to_string(malo) +
+                                     " fuera de rango (entero en [5, 3600]): se usa 30"), std::string::npos)
+            << o.aviso.str();
+        EXPECT_NE(o.aviso.str().find("[CONFIG-DEFAULT] autonomy.notice_seconds=" + std::to_string(malo) +
+                                     " fuera de rango (entero en [10, 3600]): se usa 300"), std::string::npos)
+            << o.aviso.str();
+    }
+    for (auto [v, a] : {std::pair{5, 10}, std::pair{3600, 3600}}) {  // los límites valen
+        auto j = bueno();
+        j["autonomy"] = {{"vault_check_seconds", v}, {"notice_seconds", a}};
+        Salida o;
+        EXPECT_EQ(parse_etcd_server_config(j, o.aviso, o.info).defectos, 0) << o.aviso.str();
+    }
+}
+
+TEST(EtcdServerConfig, LosJsonDelRepoTraenTodosLosCampos) {
+    for (const char* f : {"/etcd-server.json", "/etcd-server.smoke-enterprise.json"}) {
+        std::ifstream is(std::string(ETCD_SERVER_CONFIG_DIR) + f);
+        ASSERT_TRUE(is) << f;
+        Salida o;
+        auto r = parse_etcd_server_config(json::parse(is), o.aviso, o.info);
+        EXPECT_EQ(r.defectos, 0) << f << "\n" << o.aviso.str();
+        if (std::string(f) == "/etcd-server.json") {  // los defectos del código son los del JSON
+            EXPECT_EQ(r.cfg.vault_check_seconds, argus::etcdcfg::EtcdServerConfig{}.vault_check_seconds);
+            EXPECT_EQ(r.cfg.autonomy_notice_seconds, argus::etcdcfg::EtcdServerConfig{}.autonomy_notice_seconds);
+        }
+    }
 }

@@ -221,6 +221,20 @@ add_executable(test_vault_client
     )
     add_test(NAME test_crypto_autonomy
             COMMAND test_crypto_autonomy)
+    # [VAULT-VIGIA-D358] VaultProvider con un Vault y una caché falsos (sin red): qué dice cuando Vault cae y vuelve.
+    # Compila vault_provider.cpp aquí: así corre siempre, aunque la biblioteca sea la community.
+    add_executable(test_vault_provider_autonomia
+            tests/test_vault_provider_autonomia.cpp
+            vault_provider.cpp
+    )
+    target_include_directories(test_vault_provider_autonomia PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}
+            ${LIBSODIUM_INCLUDE_DIRS}
+            ${CURL_INCLUDE_DIRS}
+    )
+    target_compile_options(test_vault_provider_autonomia PRIVATE -UNDEBUG)
+    target_link_libraries(test_vault_provider_autonomia PRIVATE vault_client ${LIBSODIUM_LIBRARIES})
+    add_test(NAME test_vault_provider_autonomia COMMAND test_vault_provider_autonomia)
 
     # test_autonomy_publisher — DEBT-AUTONOMY-ZMQ-EVENTS-001 (DAY 155)
     add_executable(test_autonomy_publisher

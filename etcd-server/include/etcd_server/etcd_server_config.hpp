@@ -1,6 +1,7 @@
 #pragma once
 // etcd-server/include/etcd_server/etcd_server_config.hpp — [ETCD-CONFIG-D312]
-// Configuración del etcd-server: bloques "server", "secrets" y "heartbeat" de etcd-server.json
+// Configuración del etcd-server: bloques "server", "secrets", "heartbeat" y "autonomy" de
+// etcd-server.json
 // (DEBT-ETCD-SECRETS-CONFIG-HARDCODED-001). Política de Alonso (DAY291/DAY300/DAY308/DAY312): el JSON es la ley y se
 // lee SIEMPRE; si un campo falta, tiene otro tipo o está fuera de rango, se usa el DEFECTO validado (los mismos
 // valores que trae etcd-server.json), se avisa con [CONFIG-DEFAULT] (campo, formato y límites) y el proceso arranca
@@ -26,6 +27,8 @@ struct EtcdServerConfig {
     int heartbeat_interval_seconds = 30;     // heartbeat.interval_seconds: [1, 3600]
     int heartbeat_timeout_multiplier = 3;    // heartbeat.timeout_multiplier: [2, 10]
     int heartbeat_check_interval_seconds = 10; // heartbeat.check_interval_seconds: [1, 3600], <= interval * multiplier
+    int vault_check_seconds = 30;            // autonomy.vault_check_seconds: [5, 3600] [VAULT-VIGIA-D358]
+    int autonomy_notice_seconds = 300;       // autonomy.notice_seconds: [10, 3600]
 };
 
 struct Resultado {
@@ -120,6 +123,7 @@ inline Resultado parse_etcd_server_config(const nlohmann::json& root, std::ostre
     const auto& srv = detalle::bloque(root, "server", aviso);
     const auto& sec = detalle::bloque(root, "secrets", aviso);
     const auto& hb = detalle::bloque(root, "heartbeat", aviso);
+    const auto& aut = detalle::bloque(root, "autonomy", aviso);
 
     std::string o_host = detalle::ipv4(srv, "server", "host", d.host, c.host, n, aviso);
     std::string o_port = detalle::entero(srv, "server", "port", d.port, 1024, 65535, c.port, n, aviso);
@@ -136,6 +140,10 @@ inline Resultado parse_etcd_server_config(const nlohmann::json& root, std::ostre
                                         c.heartbeat_timeout_multiplier, n, aviso);
     std::string o_hbc = detalle::entero(hb, "heartbeat", "check_interval_seconds", d.heartbeat_check_interval_seconds,
                                         1, 3600, c.heartbeat_check_interval_seconds, n, aviso);
+    std::string o_vck = detalle::entero(aut, "autonomy", "vault_check_seconds", d.vault_check_seconds, 5, 3600,
+                                        c.vault_check_seconds, n, aviso);
+    std::string o_avi = detalle::entero(aut, "autonomy", "notice_seconds", d.autonomy_notice_seconds, 10, 3600,
+                                        c.autonomy_notice_seconds, n, aviso);
 
     // Regla ADR-004: una clave antigua no puede acumularse; la rotación mínima no baja de la gracia.
     if (c.min_rotation_interval_seconds < c.grace_period_seconds) {
@@ -185,7 +193,9 @@ inline Resultado parse_etcd_server_config(const nlohmann::json& root, std::ostre
          << ") secrets.min_rotation_interval_seconds=" << c.min_rotation_interval_seconds << " (" << o_minrot
          << ") heartbeat.interval_seconds=" << c.heartbeat_interval_seconds << " (" << o_hbi
          << ") heartbeat.timeout_multiplier=" << c.heartbeat_timeout_multiplier << " (" << o_hbm
-         << ") heartbeat.check_interval_seconds=" << c.heartbeat_check_interval_seconds << " (" << o_hbc << ")"
+         << ") heartbeat.check_interval_seconds=" << c.heartbeat_check_interval_seconds << " (" << o_hbc
+         << ") autonomy.vault_check_seconds=" << c.vault_check_seconds << " (" << o_vck
+         << ") autonomy.notice_seconds=" << c.autonomy_notice_seconds << " (" << o_avi << ")"
          << std::endl;
     return r;
 }

@@ -1389,6 +1389,7 @@ emecas:
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
 	@$(EMECAS_PASO) test-vault-acto1 -- $(MAKE) test-vault-acto1
+	@$(EMECAS_PASO) test-vault-acto3 -- $(MAKE) test-vault-acto3
 	@$(EMECAS_PASO) test-argus-network-isolate-perfil -- $(MAKE) test-argus-network-isolate-perfil
 	@$(EMECAS_PASO) test-firewall-ruta-config -- $(MAKE) test-firewall-ruta-config
 	@$(EMECAS_PASO) test-ruta-config -- $(MAKE) test-ruta-config
@@ -1974,6 +1975,12 @@ test-dual-compilation-receta:
 test-vault-acto1:
 	@vagrant ssh defender -c "bash /vagrant/scripts/testing/test_vault_acto1.sh"
 
+# [VAULT-VIGIA-D358] scripts/testing/vault_acto3.sh con un Vault y un etcd-server falsos, en el defender, sin tocar el Vault
+# de desarrollo: cae si no se ve la caída, si no se guarda, si no se avisa, si no se vuelve o si cambia la identidad.
+.PHONY: test-vault-acto3
+test-vault-acto3:
+	@vagrant ssh defender -c "bash /vagrant/scripts/testing/test_vault_acto3.sh"
+
 vault-dev-seed:
 	@echo "── Preparando seed enterprise en Vault dev ──"
 	@vagrant ssh -c "VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault secrets enable -path=argus -version=1 kv 2>&1 | grep -v 'already enabled' || true"
@@ -2007,8 +2014,8 @@ test-e2e-vault: vault-dev-seed
 
 
 # ── B4: Inyección de fallo Vault controlado (Acto III EMECAS++) ──────────────
-# Crea token hijo para etcd-server, arranca el proceso, revoca el token,
-# verifica AUTONOMOUS (cache RCU), restaura, verifica NORMAL.
+# [VAULT-VIGIA-D358] Con la biblioteca y el binario que dejó el Acto I: Vault colgado y de vuelta, token revocado, reinicio
+# de la caché y sin ella; cada paso falla si no se ve en el log del etcd-server (scripts/testing/vault_acto3.sh). ~1 min.
 vault-fault-inject:
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -2016,21 +2023,10 @@ vault-fault-inject:
 	@echo "║  Simula fallo Vault en componente activo                  ║"
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@echo ""
-	@echo "── Fase 1: Crear token hijo para etcd-server ──"
-	@vagrant ssh -c "CHILD_TOKEN=\$$(VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault token create -ttl=120s -display-name=argus-etcd-server-fault -field=token) && echo \$$CHILD_TOKEN > /tmp/argus_fault_token.txt && echo '✅ Token hijo creado'"
-	@echo "── Fase 2: Arrancar etcd-server con token hijo ──"
 	@vagrant ssh -c "sudo install -D -m 0640 /vagrant/etcd-server/config/etcd-server.smoke-enterprise.json $(ETCD_SERVER_SMOKE_CFG)"
-	@vagrant ssh -c "CHILD_TOKEN=\$$(cat /tmp/argus_fault_token.txt) && sudo bash -c 'LD_LIBRARY_PATH=/usr/local/lib VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN='\$$CHILD_TOKEN' /vagrant/etcd-server/build-vault-$(PROFILE)/etcd-server -c $(ETCD_SERVER_SMOKE_CFG) > /tmp/etcd_fault_test.log 2>&1 &' && sleep 3 && grep -a -E 'VaultProvider|ICryptoProvider OK' /tmp/etcd_fault_test.log && echo '✅ etcd-server arrancado con token hijo'"
-	@echo "── Fase 3: Revocar token hijo (simular Vault KO) ──"
-	@vagrant ssh -c "CHILD_TOKEN=\$$(cat /tmp/argus_fault_token.txt) && VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=argus-dev-token vault token revoke \$$CHILD_TOKEN > /dev/null && echo '✅ Token revocado — Vault KO simulado'"
-	@echo "── Fase 4: Verificar modo AUTONOMOUS (cache RCU) ──"
-	@sleep 8
-	@vagrant ssh -c "grep -a -E 'AUTONOMOUS|vault_unreachable|cache|Vault KO' /tmp/etcd_fault_test.log | tail -5; true && echo '✅ Fase 4 OK — componente en cache RCU'"
-	@echo "── Fase 5: Detener etcd-server ──"
-	@vagrant ssh -c "sudo bash -c 'pkill -x etcd-server &'"; sleep 2; echo "✅ etcd-server detenido"
-	@vagrant ssh -c "sudo rm -rf $(dir $(ETCD_SERVER_SMOKE_CFG))"
+	@vagrant ssh defender -c "sudo bash /vagrant/scripts/testing/vault_acto3.sh env /vagrant/etcd-server/build-vault-$(PROFILE)/etcd-server -c $(ETCD_SERVER_SMOKE_CFG); rc=\$$?; sudo rm -rf $(dir $(ETCD_SERVER_SMOKE_CFG)); exit \$$rc"
 	@echo ""
-	@echo '{"event":"vault_fault_inject","status":"passed","acto":"III","component":"etcd-server","vault_fault":"token_revoked","result":"autonomous_cache_rcu"}'
+	@echo '{"event":"vault_fault_inject","status":"passed","acto":"III","component":"etcd-server","vault_fault":"hung,token_revoked","result":"autonomous_and_recovered"}'
 	@echo "╔════════════════════════════════════════════════════════════╗"
 	@echo "║  ✅ VAULT-FAULT-INJECT PASSED                            ║"
 	@echo "╚════════════════════════════════════════════════════════════╝"

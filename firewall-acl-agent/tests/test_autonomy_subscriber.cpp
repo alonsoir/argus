@@ -60,7 +60,7 @@ int main() {
         publish_event(pub, "AUTONOMOUS");
 
         assert(wait_for_mode(reactor, FirewallAutonomyMode::AUTONOMOUS));
-        assert(reactor.is_deny_active());
+        assert(!reactor.is_deny_active());  // [VAULT-VIGIA-D358] Vault caído: aviso, sin cortar
         sub.stop();
         std::cout << "T1 PASS: evento AUTONOMOUS activa reactor\n";
     }

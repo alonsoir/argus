@@ -315,7 +315,7 @@ TEST(EtcdServerJsonRepo, TlsSmokeHttpYEtcdServerIgualAlDefecto) {
     EXPECT_EQ(vm.cfg.cert_file, d.cert_file);
     EXPECT_EQ(vm.cfg.key_file, d.key_file);
     EXPECT_EQ(vm.cfg.aviso_http_intervalo_s, d.aviso_http_intervalo_s);
-    // fuera de los tres modos y de server.host, los dos JSON son iguales
+    // fuera de los tres modos, de server.host y de los dos tiempos de autonomy, los dos JSON son iguales
     json a = leer("etcd-server.smoke-enterprise.json"), b = leer("etcd-server.json");
     EXPECT_EQ(a["server"]["host"], "127.0.0.1");  // [ETCD-SMOKE-D317] el smoke no abre el 2379 a la red del lab
     a.erase("_doc"); b.erase("_doc");
@@ -323,5 +323,10 @@ TEST(EtcdServerJsonRepo, TlsSmokeHttpYEtcdServerIgualAlDefecto) {
     a["tls"].erase("modo"); b["tls"].erase("modo");
     a["almacen"].erase("modo"); b["almacen"].erase("modo");  // [ETCD-REGISTRO-D313] smoke "memoria", VM "etcd"
     a["almacen_claves"].erase("modo"); b["almacen_claves"].erase("modo");  // [ETCD-CLAVES-D314] "memoria" / "vault"
+    // [VAULT-VIGIA-D358] en el smoke, los mínimos del rango: el Acto III de emecas++ espera a que el etcd-server lo vea
+    for (auto [campo, valor] : {std::pair{"vault_check_seconds", 5}, std::pair{"notice_seconds", 10}}) {
+        EXPECT_EQ(a["autonomy"][campo], valor) << campo;
+        a["autonomy"].erase(campo); b["autonomy"].erase(campo);
+    }
     EXPECT_EQ(a, b);
 }
