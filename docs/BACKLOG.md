@@ -12455,3 +12455,7 @@ por un defecto del propio script: ver #265.
   que no se parecen a nada. Trabajo asíncrono, nunca en los agentes. Es la fase que ADR-043 dejó fuera (`Campaign`).
   Disparo: núcleo estable y, en todo caso, después de julio de 2027. Ficha en
   `docs/backlog/BACKLOG-RESEARCH-VIGILANCIA-INFECCIONES-001.md`.
+- **BACKLOG-RESEARCH-ADVERSARIAL-CORPUS-001 — APARCADA, prioridad MÍNIMA (pedida por Alonso DAY358)**: comprobar si
+  entrenar las cabezas con variantes que funcionan de ataques confirmados, ejecutadas como tráfico real en el lab, mejora
+  la detección de ataques no vistos. Posible segundo paper. Depende de la anterior; mismo disparo. Ficha en
+  `docs/backlog/BACKLOG-RESEARCH-ADVERSARIAL-CORPUS-001.md`.
