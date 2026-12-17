@@ -12447,3 +12447,15 @@ por un defecto del propio script: ver #265.
   script roto.
 - **Para saber si un cambio frena, se compara con los pasos que no lo usan**, no solo con la corrida anterior.
 - **Lo que nadie llama no protege**: la máquina de autonomía tenía sus tests en verde y en producción no se movía.
+
+## DAY358 (noche) — dos líneas de investigación aparcadas para después del núcleo [INVESTIGACION-POSTNUCLEO-D358]
+
+- **BACKLOG-RESEARCH-VIGILANCIA-INFECCIONES-001 — APARCADA, prioridad MÍNIMA (pedida por Alonso DAY358)**: que la nube
+  de aRGus una en el tiempo los casos que envían los agentes, reconozca variantes nuevas de una infección y separe las
+  que no se parecen a nada. Trabajo asíncrono, nunca en los agentes. Es la fase que ADR-043 dejó fuera (`Campaign`).
+  Disparo: núcleo estable y, en todo caso, después de julio de 2027. Ficha en
+  `docs/backlog/BACKLOG-RESEARCH-VIGILANCIA-INFECCIONES-001.md`.
+- **BACKLOG-RESEARCH-ADVERSARIAL-CORPUS-001 — APARCADA, prioridad MÍNIMA (pedida por Alonso DAY358)**: comprobar si
+  entrenar las cabezas con variantes que funcionan de ataques confirmados, ejecutadas como tráfico real en el lab, mejora
+  la detección de ataques no vistos. Posible segundo paper. Depende de la anterior; mismo disparo. Ficha en
+  `docs/backlog/BACKLOG-RESEARCH-ADVERSARIAL-CORPUS-001.md`.
