@@ -36,6 +36,20 @@ class Fallo(Exception):
         self.codigo = codigo
 
 
+def linea(campo, valor, motivo="", msg="valor del JSON"):
+    """Una línea de configuración en el formato común (common/include/argus/config_log.hpp) [CONFIG-REGISTRO-D359]."""
+    def comillas(s):
+        return '"' + re.sub(r'[\\"]', lambda m: "\\" + m.group(0), s).translate(
+            {c: {9: r"\t", 10: r"\n", 13: r"\r"}.get(c, "\\x%02x" % c) for c in (*range(32), 127)}) + '"'
+    v = str(valor)
+    if not v or re.search(r'[\x00-\x20\x7f"=\\]', v):
+        v = comillas(v)
+    if not motivo:
+        return f"[CONFIG] comp=clave-bronce campo={campo} valor={v} origen=json id=CFG_JSON msg={comillas(msg)}"
+    return (f"[CONFIG-DEFAULT] comp=clave-bronce campo={campo} valor={v} origen=defecto motivo={motivo} "
+            f"id=CFG_DEFECTO_{motivo.upper()} msg={comillas(msg)}")
+
+
 def leer_bloque(ruta):
     """(host, puerto, ca_file, timeout_ms, líneas de log) del bloque etcd de un JSON de componente."""
     try:
@@ -60,14 +74,16 @@ def leer_bloque(ruta):
     ca = e.get("ca_file")
     if not isinstance(ca, str) or not ca.startswith("/"):
         raise Fallo(f"{TAG} {ruta}: etcd.ca_file ausente o mal formado (ruta absoluta)", SALIDA_USO)
-    log = [f"[CONFIG] etcd.endpoints[0]={ep} (JSON)", f"[CONFIG] etcd.ca_file={ca} (JSON)"]
+    log = [linea("etcd.endpoints[0]", ep), linea("etcd.ca_file", ca)]
     t = e.get("connection_timeout_ms")
     if type(t) is int and TIMEOUT_MIN_MS <= t <= TIMEOUT_MAX_MS:
-        log.append(f"[CONFIG] etcd.connection_timeout_ms={t} (JSON)")
+        log.append(linea("etcd.connection_timeout_ms", t))
     else:
-        porque = "ausente" if t is None else "mal formado"
-        log.append(f"[CONFIG-DEFAULT] etcd.connection_timeout_ms={TIMEOUT_DEFECTO_MS} (DEFECTO: {porque}; entero en "
-                   f"[{TIMEOUT_MIN_MS}, {TIMEOUT_MAX_MS}] ms)")
+        hay = "connection_timeout_ms" in e
+        que = f"valor no válido en el JSON: {json.dumps(t)[:80]}" if hay else "falta en el JSON"
+        log.append(linea("etcd.connection_timeout_ms", TIMEOUT_DEFECTO_MS,
+                         "ausente" if not hay else "rango" if type(t) is int else "tipo",
+                         f"{que}; formato: entero en [{TIMEOUT_MIN_MS}, {TIMEOUT_MAX_MS}]; se aplica el valor por defecto"))
         t = TIMEOUT_DEFECTO_MS
     return u.hostname, puerto, ca, t, log
 

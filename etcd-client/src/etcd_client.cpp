@@ -471,7 +471,7 @@ bool EtcdClient::connect() {
     if (pImpl->config_.endpoints.empty() || pImpl->config_.ca_file.empty() || pImpl->config_.cert_file.empty() ||
         pImpl->config_.key_file.empty()) {
         std::cerr << "[ETCD-CLIENTE-FATAL] " << pImpl->config_.component_name
-                  << ": faltan endpoints o rutas TLS (ver [ETCD-CLIENTE-FATAL] del bloque etcd del JSON)" << std::endl;
+                  << ": faltan endpoints o rutas TLS (ver los [CONFIG-AVISO] de etcd.* al arrancar)" << std::endl;
         return false;
     }
     std::cout << "🔗 Connecting to etcd-server (" << pImpl->config_.endpoints.size() << " direcciones, TLS): "

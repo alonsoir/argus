@@ -97,6 +97,7 @@ target_include_directories(etcd_client
         PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/../libs/latido/include   # [LATIDO-DATOS-D321] regla única de los datos del latido
+        ${CMAKE_CURRENT_SOURCE_DIR}/../common/include   # argus/config_registro.hpp [CONFIG-REGISTRO-D359]
         ${CRYPTO_TRANSPORT_INCLUDE}
         ${SEED_CLIENT_INCLUDE_DIR}
         ${LZ4_INCLUDE_DIRS}

@@ -3,6 +3,7 @@
 // E2 (decisión de Alonso, DAY316): CA desechable generada por el propio test con openssl en un directorio temporal
 // que se borra al terminar; nada en el repo ni en /vagrant. Dos servidores httplib::SSLServer con certificado de
 // cliente obligatorio hacen de etcd-server.
+#include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
 #include <etcd_client/etcd_client.hpp>
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -208,6 +209,15 @@ struct CapturaCerr {
     std::string str() const { return buf.str(); }
 };
 
+// [CONFIG-REGISTRO-D359] el lector con el registro de un componente que escribe en el mismo log; deja el resumen al final
+template <typename Bloque>
+etcd_client::LecturaBloque leer_bloque(const Bloque& b, std::ostream& log) {
+    argus::config_log::Registro reg("sniffer", log);
+    auto r = leer_bloque_etcd(b, reg, log);
+    reg.escribir_resumen();
+    return r;
+}
+
 int main() {
     Pki p;
     if (!p.ok) {
@@ -227,14 +237,15 @@ int main() {
                   {"_doc", "texto"}};
     {
         std::ostringstream log;
-        auto r = leer_bloque_etcd(bueno, log);
+        auto r = leer_bloque(bueno, log);
         COMPRUEBA("L1 bloque bueno: 0 fatales, 0 defectos", r.fatales.empty() && r.defectos == 0);
         COMPRUEBA("L1 valores aplicados", r.config.endpoints.size() == 2 && r.config.connection_timeout_ms == 2500 &&
                                               r.config.retry_attempts == 2 && r.config.retry_interval_ms == 300 &&
                                               r.config.heartbeat_interval_seconds == 15);
         COMPRUEBA("L1 cada campo en el log con su origen",
-                  log.str().find("[CONFIG] etcd.endpoints=") != std::string::npos &&
-                      log.str().find("[CONFIG] etcd.retry_attempts=2 (JSON)") != std::string::npos);
+                  log.str().find("[CONFIG] comp=sniffer campo=etcd.endpoints valor=") != std::string::npos &&
+                      log.str().find("[CONFIG] comp=sniffer campo=etcd.retry_attempts valor=2 origen=json ") != std::string::npos &&
+                      log.str().find("[CONFIG-RESUMEN]") == std::string::npos);
     }
     auto con = [&](const char* k, const json& v) {
         json b = bueno;
@@ -248,47 +259,53 @@ int main() {
     };
     {
         std::ostringstream log;
-        auto r = leer_bloque_etcd(sin("endpoints"), log);
-        COMPRUEBA("L2 sin endpoints: fatal", r.fatales.size() == 1 && log.str().find("[ETCD-CLIENTE-FATAL] etcd.endpoints") != std::string::npos);
+        auto r = leer_bloque(sin("endpoints"), log);
+        COMPRUEBA("L2 sin endpoints: fatal", r.fatales.size() == 1 && log.str().find("[CONFIG-AVISO] comp=sniffer campo=etcd.endpoints valor=\"\" origen=ninguno motivo=ausente ") != std::string::npos &&
+                      log.str().find("[CONFIG-RESUMEN] comp=sniffer defectos=0 avisos=1 campos=etcd.endpoints ") != std::string::npos);
     }
     {
         std::ostringstream log;
-        auto r = leer_bloque_etcd(con("endpoints", {"http://192.168.100.20:2379"}), log);
+        auto r = leer_bloque(con("endpoints", {"http://192.168.100.20:2379"}), log);
         COMPRUEBA("L3 http:// es mal formado (solo TLS)", r.fatales.size() == 1);
     }
     {
         std::ostringstream log;
-        auto r = leer_bloque_etcd(con("endpoints", {"https://a:1", "https://a:1"}), log);
+        auto r = leer_bloque(con("endpoints", {"https://a:1", "https://a:1"}), log);
         COMPRUEBA("L4 endpoints repetidos: fatal", r.fatales.size() == 1);
     }
     {
         std::ostringstream log;
         json l = json::array();
         for (int i = 1; i <= 8; ++i) l.push_back("https://e" + std::to_string(i) + ":2379");
-        auto r = leer_bloque_etcd(con("endpoints", l), log);
+        auto r = leer_bloque(con("endpoints", l), log);
         COMPRUEBA("L5 ocho endpoints (máx. 7): fatal", r.fatales.size() == 1);
     }
     {
         std::ostringstream log;
-        auto r = leer_bloque_etcd(con("ca_file", "/no/existe/ca.crt"), log);
-        COMPRUEBA("L6 ca_file ilegible: fatal", r.fatales.size() == 1 && log.str().find("etcd.ca_file") != std::string::npos);
+        auto r = leer_bloque(con("ca_file", "/no/existe/ca.crt"), log);
+        COMPRUEBA("L6 ca_file ilegible: fatal", r.fatales.size() == 1 && log.str().find("campo=etcd.ca_file valor=\"\" origen=ninguno motivo=ilegible ") != std::string::npos);
     }
     {
         std::ostringstream log;
-        auto r = leer_bloque_etcd(con("retry_attempts", 0), log);
+        auto r = leer_bloque(con("retry_attempts", 0), log);
         COMPRUEBA("L7 retry_attempts fuera de rango: defecto 3 y aviso",
                   r.fatales.empty() && r.config.retry_attempts == 3 && r.defectos == 1 &&
-                      log.str().find("[CONFIG-DEFAULT] etcd.retry_attempts=0 fuera de rango") != std::string::npos);
+                      log.str().find("[CONFIG-DEFAULT] comp=sniffer campo=etcd.retry_attempts valor=3 origen=defecto motivo=rango ") != std::string::npos);
     }
     {
         std::ostringstream log;
-        auto r = leer_bloque_etcd(con("enabled", true), log);
-        COMPRUEBA("L8 campo obsoleto avisado", r.obsoletos == 1 && log.str().find("[CONFIG-OBSOLETO] etcd.enabled") != std::string::npos);
+        auto r = leer_bloque(con("enabled", true), log);
+        COMPRUEBA("L8 campo obsoleto avisado", r.obsoletos == 1 && log.str().find("[CONFIG-OBSOLETO] comp=sniffer campo=etcd.enabled ") != std::string::npos);
     }
     {
         std::ostringstream log;
-        auto r = leer_bloque_etcd(std::string(), log);
-        COMPRUEBA("L9 sin bloque: fatal", r.fatales.size() == 1);
+        auto r = leer_bloque(std::string(), log);
+        COMPRUEBA("L9 sin bloque: fatal", r.fatales.size() == 1 && log.str().find("[CONFIG-AVISO] comp=sniffer campo=etcd valor=") == 0);
+    }
+    {
+        std::ostringstream log;
+        auto r = leer_bloque(std::string("{roto"), log);
+        COMPRUEBA("L10 bloque ilegible: fatal", r.fatales.size() == 1 && log.str().find("campo=etcd valor=\"\" origen=ninguno motivo=formato ") != std::string::npos);
     }
 
     // ── Transporte (C1, F3) ──────────────────────────────────────────────────

@@ -5,8 +5,9 @@
 #      los dice y escribe un [CONFIG-RESUMEN] que los nombra;
 #   C3 lo repite a los config_avisos.repetir_segundos (aquí 60), igual;
 #   C4 (sniffer) mientras lo repite, SIGTERM lo sigue parando de forma ordenada: es el mismo hilo el que hace las dos cosas.
-# El JSON de prueba va en un directorio propio bajo /etc/ml-defender/ y sin etcd.endpoints: así el proceso no se registra en
-# el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos 100 s por componente. El sniffer se engancha a sus
+# El JSON de prueba va en un directorio propio bajo /etc/ml-defender/ y con etcd.endpoints en un puerto local cerrado: así lee
+# el bloque etcd entero, pero no se registra en el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos
+# 100 s por componente. El sniffer se engancha a sus
 # interfaces como siempre y las suelta al parar; su CSV va apagado y su estado por víctima, en el directorio de prueba. El
 # firewall va en dry_run (no toca ipset ni iptables) y escribe su log, su CSV y la caché del manifiesto en ese directorio.
 # Uso: config_resumen_vm.sh <ml-detector|sniffer|firewall-acl-agent|etcd-server> <directorio del binario>   (el de make <componente>-start, según PROFILE)
@@ -74,7 +75,8 @@ preparar() {  # destino código_python
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     d = json.load(f)
-d.get("etcd", {}).pop("endpoints", None)  # el etcd-server no tiene ese bloque
+if "etcd" in d:  # el etcd-server no tiene ese bloque
+    d["etcd"]["endpoints"] = ["https://127.0.0.1:1"]
 exec(sys.argv[3])
 with open(sys.argv[2], "w", encoding="utf-8") as f:
     json.dump(d, f, ensure_ascii=False)
@@ -93,6 +95,9 @@ parar
 n=$(grep -c "^\[CONFIG\] comp=$COMP .* origen=json " "$T/bien.log"); [ "$n" -gt 0 ]; ver $? "C1 dice de dónde salen sus valores ($n líneas [CONFIG] origen=json)"
 n=$(grep -cE "^\[CONFIG-(DEFAULT|AVISO)\] comp=$COMP " "$T/bien.log"); [ "$n" = 0 ]; ver $? "C1 ningún valor por defecto ni aviso ($n)"
 n=$(resumenes "$T/bien.log"); [ "$n" = 0 ]; ver $? "C1 ningún resumen ($n)"
+if [ "$COMP" != etcd-server ]; then
+  n=$(grep -c "^\[CONFIG\] comp=$COMP campo=etcd\..* origen=json " "$T/bien.log"); [ "$n" = 8 ]; ver $? "C1 y entre ellos, los 8 del bloque etcd ($n)"
+fi
 
 preparar "$P/mal.json" "${PREPARAR}d[\"config_avisos\"][\"repetir_segundos\"] = 60; $ROMPER" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
 arrancar "$P/mal.json" "$T/mal.log"; sleep 10

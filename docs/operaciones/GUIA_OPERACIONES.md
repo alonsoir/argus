@@ -182,7 +182,8 @@ en la línea `protegidos:`.
 Cada componente aplica los valores de su JSON. Si un campo falta, es de otro tipo o está fuera de rango, aplica un valor por
 defecto y **arranca igual**: la instalación sigue protegida, pero con un valor que nadie ha elegido para ella. Lo cumplen el
 ml-detector, el sniffer, el firewall y el etcd-server; los demás pasan a este formato en DEBT-LAB-RUNTIME-STANDARD-001, parte d.
-El etcd-server tiene además campos que fija cada despliegue (direcciones, certificados y prefijo): sin ellos **no arranca** y lo
+Los campos `etcd.*` de cada componente entran en su resumen; si falta uno sin defecto (direcciones o certificados), el
+componente sigue, sin etcd, y lo dice con `[CONFIG-AVISO]`. El etcd-server tiene además campos que fija cada despliegue (direcciones, certificados y prefijo): sin ellos **no arranca** y lo
 dice con `[ETCD-ALMACEN-FATAL]` o `[ETCD-VAULT-FATAL]`.
 
 | Línea en el log | Qué significa | Qué hacer |

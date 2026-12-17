@@ -119,6 +119,8 @@ add_test(NAME hmac_client COMMAND test_hmac_client)
 # Necesita CPPHTTPLIB_OPENSSL_SUPPORT para sus servidores falsos (httplib::SSLServer), igual que la librería.
 add_executable(test_etcd_cliente_tls test_etcd_cliente_tls.cpp)
 target_link_libraries(test_etcd_cliente_tls PRIVATE etcd_client OpenSSL::SSL OpenSSL::Crypto)
+target_include_directories(test_etcd_cliente_tls PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include)  # argus/config_registro.hpp [CONFIG-REGISTRO-D359]
 target_include_directories(test_etcd_cliente_tls PRIVATE ${CMAKE_SOURCE_DIR}/include /usr/local/include)
 target_compile_definitions(test_etcd_cliente_tls PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
 add_test(NAME etcd_cliente_tls COMMAND test_etcd_cliente_tls)

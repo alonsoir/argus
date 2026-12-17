@@ -720,7 +720,6 @@ int main(int argc, char** argv) {
 
         // [CONFIG-REGISTRO-D359] lo que no sale del JSON, en una línea; el bucle principal la repite
         if (!arg_config) config.registro.contar_defecto("fichero");
-        config.registro.escribir_resumen();
 
 #ifdef PLUGIN_LOADER_ENABLED
     plugin_loader = std::make_unique<ml_defender::PluginLoader>(config_path);
@@ -831,7 +830,8 @@ int main(int argc, char** argv) {
     // [ETCD-CLIENTE-B1-D316] G2: el firewall nunca sale ni espera por etcd. Sin fatales, el mantenedor de la librería
     // se registra en segundo plano y sube este JSON (G3); con fatales, sigue sin etcd y lo repite en el log cada 30 s.
     std::unique_ptr<etcd_client::AvisoBloqueFatal> aviso_etcd_fatal;
-    auto lectura_etcd = etcd_client::leer_bloque_etcd(config.etcd.bloque_json, std::cout);
+    auto lectura_etcd = etcd_client::leer_bloque_etcd(config.etcd.bloque_json, config.registro, std::cout);
+    config.registro.escribir_resumen();  // con el bloque etcd ya leído [CONFIG-REGISTRO-D359]
     if (lectura_etcd.fatales.empty()) {
         try {
             etcd_client = std::make_unique<mldefender::firewall::EtcdClient>(

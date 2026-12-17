@@ -95,7 +95,7 @@
     }
   },
   "etcd": {
-    "_doc": "[ETCD-CLIENTE-D316] Lo lee etcd_client::leer_bloque_etcd(). endpoints: 1-7 URLs https://host:puerto sin repetir; ca_file/cert_file/key_file: rutas absolutas legibles (identidad mTLS = CN del certificado). Si falta o falla alguno de esos cuatro: [ETCD-CLIENTE-FATAL]. connection_timeout_ms [100,60000] defecto 5000; retry_attempts [1,10] defecto 3 (por direccion; sin respuesta o 5xx = reintento y luego la siguiente direccion, 4xx = respuesta final); retry_interval_ms [100,60000] defecto 1000; heartbeat_interval_seconds [5,300] defecto 30. Fuera de rango o ausente: [CONFIG-DEFAULT] y se sigue.",
+    "_doc": "[ETCD-CLIENTE-D316] Lo lee etcd_client::leer_bloque_etcd(). endpoints: 1-7 URLs https://host:puerto sin repetir; ca_file/cert_file/key_file: rutas absolutas legibles (identidad mTLS = CN del certificado). Si falta o falla alguno de esos cuatro: [CONFIG-AVISO] y sigue sin etcd. connection_timeout_ms [100,60000] defecto 5000; retry_attempts [1,10] defecto 3 (por direccion; sin respuesta o 5xx = reintento y luego la siguiente direccion, 4xx = respuesta final); retry_interval_ms [100,60000] defecto 1000; heartbeat_interval_seconds [5,300] defecto 30. Fuera de rango o ausente: [CONFIG-DEFAULT] y se sigue.",
     "endpoints": [
       "https://192.168.100.20:2379"
     ],

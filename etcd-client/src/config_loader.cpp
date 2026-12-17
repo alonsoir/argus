@@ -1,68 +1,54 @@
 // etcd-client/src/config_loader.cpp — [ETCD-CLIENTE-D316] lector único del bloque "etcd" (DEBT-ETCD-HA-TLS-RAFT-001
 // paso 5, decisión F1 de Alonso, DAY316). Sustituye a Config::from_json/from_json_file (sin usuarios, F2).
-// El JSON es la ley: cada campo se registra con su valor y su origen. endpoints, ca_file, cert_file y key_file los
-// rellena el aprovisionamiento (D1): sin defecto, fatales para etcd ([ETCD-CLIENTE-FATAL]). El resto: defecto + aviso.
+// El JSON es la ley: cada campo va al registro de quien llama, con su valor y su origen [CONFIG-REGISTRO-D359]. endpoints,
+// ca_file, cert_file y key_file los rellena el aprovisionamiento (D1): sin defecto, fatales para etcd ([CONFIG-AVISO]: el
+// componente sigue, sin etcd). El resto: defecto + aviso.
 #include "etcd_client/etcd_client.hpp"
-#include <nlohmann/json.hpp>
+
+#include "argus/config_nlohmann.hpp"
+
 #include <fstream>
+#include <nlohmann/json.hpp>
 #include <regex>
 #include <set>
-#include <sstream>
 
 namespace etcd_client {
 
 namespace {
 
+namespace cn = argus::config_nlohmann;
+using argus::config_log::Registro;
+
 constexpr int kMaxEndpoints = 7;
 
-void fatal(LecturaBloque& r, std::ostream& log, const std::string& campo, const std::string& motivo,
+void fatal(LecturaBloque& r, Registro& reg, const std::string& clave, const std::string& motivo, const std::string& que,
            const std::string& formato) {
-    std::string linea = "[ETCD-CLIENTE-FATAL] etcd." + campo + ": " + motivo + " (formato: " + formato +
-                        "). Sin este campo el componente no puede hablar con el etcd-server; lo rellena el "
-                        "aprovisionamiento (inventario/Jenkins)";
-    log << linea << std::endl;
-    r.fatales.push_back(linea);
+    std::string campo = "etcd";
+    if (!clave.empty()) {
+        campo += '.';
+        campo += clave;
+    }
+    std::string msg = que;
+    msg += "; formato: ";
+    msg += formato;
+    msg += "; sin él, el componente no puede hablar con el etcd-server; lo rellena el aprovisionamiento (inventario/Jenkins)";
+    reg.aviso(campo, motivo, msg);
+    r.fatales.push_back(campo + ": " + msg);
 }
 
-// Entero en [mn, mx] con defecto (solo enteros JSON: un 300.0, un "300" o un true no valen)
-int entero(const nlohmann::json& b, const char* clave, int def, int mn, int mx, LecturaBloque& r, std::ostream& log) {
-    const std::string campo = std::string("etcd.") + clave;
-    const std::string formato = "entero en [" + std::to_string(mn) + ", " + std::to_string(mx) + "]";
-    if (!b.contains(clave)) {
-        log << "[CONFIG-DEFAULT] " << campo << " ausente (" << formato << "): se usa " << def << std::endl;
-        ++r.defectos;
-        return def;
-    }
-    const nlohmann::json& v = b[clave];
-    if (!v.is_number_integer()) {
-        log << "[CONFIG-DEFAULT] " << campo << "=" << v.dump() << " no es entero (" << formato << "): se usa " << def
-            << std::endl;
-        ++r.defectos;
-        return def;
-    }
-    const long long x = v.get<long long>();
-    if (x < mn || x > mx) {
-        log << "[CONFIG-DEFAULT] " << campo << "=" << x << " fuera de rango (" << formato << "): se usa " << def
-            << std::endl;
-        ++r.defectos;
-        return def;
-    }
-    log << "[CONFIG] " << campo << "=" << x << " (JSON)" << std::endl;
-    return static_cast<int>(x);
-}
+std::string no_vale(const std::string& crudo) { return "valor no válido en el JSON: " + argus::config_log::acotado(crudo); }
 
 // Ruta absoluta de un fichero que se puede leer; sin defecto
-void ruta(const nlohmann::json& b, const char* clave, std::string& out, LecturaBloque& r, std::ostream& log) {
+void ruta(const nlohmann::json& b, const char* clave, std::string& out, LecturaBloque& r, Registro& reg) {
     const char* formato = "ruta absoluta de un fichero PEM legible";
-    if (!b.contains(clave)) return fatal(r, log, clave, "ausente", formato);
-    const nlohmann::json& v = b[clave];
-    if (!v.is_string() || v.get<std::string>().empty() || v.get<std::string>()[0] != '/')
-        return fatal(r, log, clave, "valor " + v.dump() + " mal formado", formato);
-    const std::string p = v.get<std::string>();
-    std::ifstream f(p);
-    if (!f.is_open()) return fatal(r, log, clave, "no se puede leer " + p, formato);
-    out = p;
-    log << "[CONFIG] etcd." << clave << "=" << p << " (JSON)" << std::endl;
+    const auto l = cn::texto(b, clave);
+    if (!l.hay) return fatal(r, reg, clave, "ausente", "falta en el JSON", formato);
+    if (!l.valor) return fatal(r, reg, clave, "tipo", no_vale(l.crudo), formato);
+    if (l.valor->empty() || l.valor->front() != '/') return fatal(r, reg, clave, "formato", no_vale(l.crudo), formato);
+    std::ifstream f(*l.valor);
+    if (!f.is_open()) return fatal(r, reg, clave, "ilegible", "no se puede leer " + *l.valor, formato);
+    out = *l.valor;
+    reg.json(std::string("etcd.") + clave, out);
 }
 
 // https://<host>:<puerto>; host = IPv4 o nombre DNS; puerto 1-65535
@@ -74,51 +60,55 @@ bool url_valida(const std::string& u) {
     return p >= 1 && p <= 65535;
 }
 
-void endpoints(const nlohmann::json& b, std::vector<std::string>& out, LecturaBloque& r, std::ostream& log) {
+void endpoints(const nlohmann::json& b, std::vector<std::string>& out, LecturaBloque& r, Registro& reg) {
     const std::string formato = "lista de 1 a " + std::to_string(kMaxEndpoints) +
-                                " URL https://<host>:<puerto> sin repetir, puerto en [1, 65535]";
-    if (!b.contains("endpoints")) return fatal(r, log, "endpoints", "ausente", formato);
-    const nlohmann::json& v = b["endpoints"];
-    if (!v.is_array() || v.empty() || v.size() > static_cast<size_t>(kMaxEndpoints))
-        return fatal(r, log, "endpoints", "valor " + v.dump() + " mal formado", formato);
+                                " URL https://<host>:<puerto> sin repetir, puerto en [1, 65535] (http:// no vale: solo TLS)";
+    const auto* v = cn::campo(b, "endpoints");
+    if (v == nullptr) return fatal(r, reg, "endpoints", "ausente", "falta en el JSON", formato);
+    if (!v->is_array()) return fatal(r, reg, "endpoints", "tipo", no_vale(v->dump()), formato);
+    if (v->empty() || v->size() > static_cast<size_t>(kMaxEndpoints))
+        return fatal(r, reg, "endpoints", "formato", no_vale(v->dump()), formato);
     std::set<std::string> vistos;
     std::vector<std::string> l;
-    for (const auto& e : v) {
-        if (!e.is_string() || !url_valida(e.get<std::string>()))
-            return fatal(r, log, "endpoints", "elemento " + e.dump() + " mal formado (http:// no vale: solo TLS)",
-                         formato);
-        if (!vistos.insert(e.get<std::string>()).second)
-            return fatal(r, log, "endpoints", "elemento " + e.dump() + " repetido", formato);
+    for (const auto& e : *v) {
+        if (!e.is_string() || !url_valida(e.get<std::string>()) || !vistos.insert(e.get<std::string>()).second)
+            return fatal(r, reg, "endpoints", "formato", no_vale(e.dump()), formato);
         l.push_back(e.get<std::string>());
     }
     out = l;
-    log << "[CONFIG] etcd.endpoints=" << v.dump() << " (JSON)" << std::endl;
+    reg.json("etcd.endpoints", v->dump());
 }
 
 }  // namespace
 
-LecturaBloque leer_bloque_etcd(const nlohmann::json& b, std::ostream& log) {
+LecturaBloque leer_bloque_etcd(const nlohmann::json& b, Registro& reg, std::ostream& log) {
     LecturaBloque r;
     Config& c = r.config;
     const Config d{};
     if (!b.is_object()) {
-        fatal(r, log, "(bloque)", "falta el bloque \"etcd\" o no es un objeto", "objeto JSON");
+        fatal(r, reg, "", b.is_null() ? "ausente" : "tipo", b.is_null() ? "falta en el JSON" : no_vale(b.dump()), "objeto JSON");
         return r;
     }
-    endpoints(b, c.endpoints, r, log);
-    ruta(b, "ca_file", c.ca_file, r, log);
-    ruta(b, "cert_file", c.cert_file, r, log);
-    ruta(b, "key_file", c.key_file, r, log);
-    c.connection_timeout_ms = entero(b, "connection_timeout_ms", d.connection_timeout_ms, 100, 60000, r, log);
-    c.retry_attempts = entero(b, "retry_attempts", d.retry_attempts, 1, 10, r, log);
-    c.retry_interval_ms = entero(b, "retry_interval_ms", d.retry_interval_ms, 100, 60000, r, log);
-    c.heartbeat_interval_seconds = entero(b, "heartbeat_interval_seconds", d.heartbeat_interval_seconds, 5, 300, r, log);
+    const auto antes = reg.defectos();
+    endpoints(b, c.endpoints, r, reg);
+    ruta(b, "ca_file", c.ca_file, r, reg);
+    ruta(b, "cert_file", c.cert_file, r, reg);
+    ruta(b, "key_file", c.key_file, r, reg);
+    // solo enteros JSON: un 300.0, un "300" o un true no valen
+    const auto entero = [&](const char* clave, int def, int mn, int mx) {
+        return static_cast<int>(reg.entero(std::string("etcd.") + clave, cn::entero(b, clave), def, mn, mx));
+    };
+    c.connection_timeout_ms = entero("connection_timeout_ms", d.connection_timeout_ms, 100, 60000);
+    c.retry_attempts = entero("retry_attempts", d.retry_attempts, 1, 10);
+    c.retry_interval_ms = entero("retry_interval_ms", d.retry_interval_ms, 100, 60000);
+    c.heartbeat_interval_seconds = entero("heartbeat_interval_seconds", d.heartbeat_interval_seconds, 5, 300);
+    r.defectos = static_cast<int>(reg.defectos() - antes);
     // C3, D2, E3 (DAY316): campos que ya no hacen nada
     for (const char* k : {"enabled", "crypto_token_path", "config_sync_path", "required_for_encryption",
                           "service_registration_path", "fallback_mode", "lease_ttl_seconds"}) {
-        if (b.contains(k)) {
-            log << "[CONFIG-OBSOLETO] etcd." << k << " ya no se usa desde DAY316 (DEBT-ETCD-HA-TLS-RAFT-001 paso 5). "
-                << "Se ignora: quitarlo del JSON" << std::endl;
+        if (cn::campo(b, k) != nullptr) {
+            reg.obsoleto(std::string("etcd.") + k,
+                         "el campo no se usa desde DAY316 (DEBT-ETCD-HA-TLS-RAFT-001 paso 5); quítalo del JSON");
             ++r.obsoletos;
         }
     }
@@ -127,13 +117,13 @@ LecturaBloque leer_bloque_etcd(const nlohmann::json& b, std::ostream& log) {
     return r;
 }
 
-LecturaBloque leer_bloque_etcd(const std::string& bloque_json, std::ostream& log) {
-    if (bloque_json.empty()) return leer_bloque_etcd(nlohmann::json(), log);
+LecturaBloque leer_bloque_etcd(const std::string& bloque_json, Registro& reg, std::ostream& log) {
+    if (bloque_json.empty()) return leer_bloque_etcd(nlohmann::json(), reg, log);
     try {
-        return leer_bloque_etcd(nlohmann::json::parse(bloque_json), log);
+        return leer_bloque_etcd(nlohmann::json::parse(bloque_json), reg, log);
     } catch (const nlohmann::json::exception& e) {
         LecturaBloque r;
-        fatal(r, log, "(bloque)", std::string("JSON ilegible: ") + e.what(), "objeto JSON");
+        fatal(r, reg, "", "formato", std::string("JSON ilegible: ") + e.what(), "objeto JSON");
         return r;
     }
 }
