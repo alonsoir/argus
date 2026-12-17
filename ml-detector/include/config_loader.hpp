@@ -5,6 +5,8 @@
 #include <map>
 #include <nlohmann/json.hpp>
 
+#include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
+
 namespace ml_detector {
 
 /**
@@ -321,6 +323,11 @@ struct DetectorConfig {
         float divergence_warn_threshold;   // score_divergence > X → DIVERGENCE source
         float malicious_threshold;         // final_score >= X → "MALICIOUS" / "DROP"
     } scoring;
+
+    // [CONFIG-REGISTRO-D359] cada cuánto se repite [CONFIG-RESUMEN] (entero en [60, 86400])
+    struct {
+        long long repetir_segundos = argus::config_log::kRepetirDefecto;
+    } config_avisos;
 };
 
 /**
@@ -332,10 +339,12 @@ public:
     explicit ConfigLoader(const std::string& config_path);
     DetectorConfig load();
     static void print_config(const DetectorConfig& config, bool verbose = false);
+    argus::config_log::Registro& registro() { return registro_; }  // lo que no salió del JSON [CONFIG-REGISTRO-D359]
     
 private:
     std::string config_path_;
     nlohmann::json json_;
+    argus::config_log::Registro registro_;
     
     // Helpers
     template<typename T>

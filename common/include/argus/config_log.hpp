@@ -5,7 +5,7 @@
 //   [CONFIG-DEFAULT] comp=… campo=… valor=… origen=defecto motivo=ausente id=CFG_DEFECTO_AUSENTE msg="…"
 //
 // Decisiones de Alonso (DAY356): claves y códigos fijos y en español (comp, campo, valor, origen, motivo, id; origen
-// json|defecto|-c; motivo ausente|tipo|vacio|prefijo|rango|sin_uso), iguales en todos los idiomas para poder buscar en
+// json|defecto|-c|ninguno; motivo ausente|tipo|vacio|prefijo|rango|sin_uso), iguales en todos los idiomas para poder buscar en
 // los logs de todas las instalaciones a la vez; solo msg es texto para la persona y se traducirá algún día con un
 // catálogo por id (DEBT-LOG-I18N-001). Hoy msg va en español y escrito aquí.
 //
@@ -22,7 +22,8 @@
 
 namespace argus::config_log {
 
-enum class Nivel { config, defecto, obsoleto, error };  // error: el proceso no arranca [RUTA-CONFIG-D357]
+// error: el proceso no arranca [RUTA-CONFIG-D357]. aviso: falta algo sin defecto posible y sigue sin ello [D359]
+enum class Nivel { config, defecto, obsoleto, error, aviso };
 
 inline const char* etiqueta(Nivel n) {
     switch (n) {
@@ -30,6 +31,7 @@ inline const char* etiqueta(Nivel n) {
         case Nivel::defecto:  return "[CONFIG-DEFAULT]";
         case Nivel::obsoleto: return "[CONFIG-OBSOLETO]";
         case Nivel::error:    return "[CONFIG-ERROR]";
+        case Nivel::aviso:    return "[CONFIG-AVISO]";
     }
     return "[CONFIG]";
 }
@@ -80,7 +82,7 @@ struct Campo {
     std::string comp;
     std::string campo;
     std::string valor;
-    std::string origen;   // json | defecto | -c
+    std::string origen;   // json | defecto | -c | ninguno
     std::string motivo;   // vacío en [CONFIG]; en los demás niveles, obligatorio
     std::string id;       // CFG_…: clave del texto en el catálogo de idiomas (DEBT-LOG-I18N-001)
     std::string msg;      // texto para la persona

@@ -3,13 +3,12 @@
 #include <stdexcept>
 #include <iostream>
 #include <iomanip>
-#include <cctype>  // [HEADS-DEFAULT-OFF-D305]
 #include "heads_config.hpp"  // [HEADS-TESTS-D305]
 
 namespace ml_detector {
 
 ConfigLoader::ConfigLoader(const std::string& config_path)
-    : config_path_(config_path) {
+    : config_path_(config_path), registro_("ml-detector", std::cerr) {
 }
 
 template<typename T>
@@ -47,12 +46,6 @@ T ConfigLoader::get_optional(const nlohmann::json& j, const std::string& key, co
 
 // [HEADS-SWITCH-D305] [HEADS-DEFAULT-OFF-D305] [HEADS-TESTS-D305] la regla de 'enabled' vive en heads_config.hpp (probada en
 // tests/unit/test_heads_config.cpp). El estado EFECTIVO de cada cabeza se registra con [HEADS] (zmq_handler).
-namespace {
-bool read_head_enabled(const nlohmann::json& block, const std::string& ctx) {
-    return heads::read_enabled(block, ctx);
-}
-}  // namespace
-
 DetectorConfig ConfigLoader::load() {
     // Abrir archivo JSON
     std::ifstream file(config_path_);
@@ -226,8 +219,8 @@ DetectorConfig ConfigLoader::load() {
         config.ml.thresholds.level1_attack = get_required<float>(thresh, "level1_attack", "ml.thresholds");
         // [DDOS-V1-RETIRE-D306] la cabeza DDoS v1 se retiro: si el JSON aun trae su umbral, se avisa y se ignora
         if (thresh.contains("level2_ddos")) {
-            std::cerr << "[CONFIG-OBSOLETO] ml.thresholds.level2_ddos: la cabeza DDoS v1 se retiro (DAY306); el "
-                         "campo se ignora. Quitelo del JSON. La cabeza DDoS vigente es ml.ddos_v2\n";
+            registro_.obsoleto("ml.thresholds.level2_ddos", "la cabeza DDoS v1 se retiró (DAY306); el campo se ignora: "
+                               "quítalo del JSON. La cabeza DDoS vigente es ml.ddos_v2");
         }
         config.ml.thresholds.level2_ransomware = get_required<float>(thresh, "level2_ransomware", "ml.thresholds");
         config.ml.thresholds.level3_anomaly = get_required<float>(thresh, "level3_anomaly", "ml.thresholds");
@@ -235,32 +228,17 @@ DetectorConfig ConfigLoader::load() {
         config.ml.thresholds.level3_internal = get_required<float>(thresh, "level3_internal", "ml.thresholds");
 
         // [DDOS-V2-D293] ml.ddos_v2: el JSON manda; si un campo falta o es inválido se aplica el defecto validado,
-        // se avisa con [CONFIG-DEFAULT] (campo, formato y límites) y el ml-detector arranca igual.
+        // se dice con [CONFIG-DEFAULT] (argus/config_registro.hpp) y el ml-detector arranca igual.
         {
-            constexpr double kDefK = 3.0;
-            constexpr double kMinK = 1.5;
-            constexpr double kMaxK = 50.0;
-            config.ml.ddos_v2.enabled = false;  // [HEADS-DEFAULT-OFF-D305]
-            config.ml.ddos_v2.k_ratio = kDefK;
-            if (!ml.contains("ddos_v2") || !ml["ddos_v2"].is_object()) {
-                std::cerr << "[CONFIG-DEFAULT] ml.ddos_v2 ausente o no es un objeto: enabled=false (cabeza APAGADA), k_ratio=" << kDefK
-                          << " (número en [" << kMinK << ", " << kMaxK << "])\n";
-            } else {
-                const auto& d2 = ml["ddos_v2"];
-                config.ml.ddos_v2.enabled = read_head_enabled(d2, "ml.ddos_v2");  // [HEADS-DEFAULT-OFF-D305]
-                if (d2.contains("k_ratio") && d2["k_ratio"].is_number() &&
-                    d2["k_ratio"].get<double>() >= kMinK && d2["k_ratio"].get<double>() <= kMaxK) {
-                    config.ml.ddos_v2.k_ratio = d2["k_ratio"].get<double>();
-                } else {
-                    std::cerr << "[CONFIG-DEFAULT] ml.ddos_v2.k_ratio ausente, no numérico o fuera de rango (número en ["
-                              << kMinK << ", " << kMaxK << "]): se usa " << kDefK << "\n";
-                }
-            }
+            const auto d2 = argus::config_nlohmann::bloque(ml, "ddos_v2");
+            config.ml.ddos_v2.enabled = heads::read_enabled(d2, "ml.ddos_v2", registro_);  // [HEADS-DEFAULT-OFF-D305]
+            config.ml.ddos_v2.k_ratio =
+                registro_.real("ml.ddos_v2.k_ratio", argus::config_nlohmann::real(d2, "k_ratio"), 3.0, 1.5, 50.0);
         }
         
         // Level 1
         auto& l1 = ml["level1"];
-        config.ml.level1.enabled = read_head_enabled(l1, "ml.level1");  // [HEADS-SWITCH-D305]
+        config.ml.level1.enabled = heads::read_enabled(l1, "ml.level1", registro_);  // [HEADS-SWITCH-D305]
         config.ml.level1.name = get_required<std::string>(l1, "name", "ml.level1");
         config.ml.level1.model_file = get_required<std::string>(l1, "model_file", "ml.level1");
         config.ml.level1.scaler_file = get_optional<std::string>(l1, "scaler_file", "");
@@ -275,12 +253,12 @@ DetectorConfig ConfigLoader::load() {
         
         // [DDOS-V1-RETIRE-D306] la cabeza DDoS v1 se retiro: si el JSON aun trae su bloque, se avisa y se ignora
         if (l2.contains("ddos")) {
-            std::cerr << "[CONFIG-OBSOLETO] ml.level2.ddos: la cabeza DDoS v1 se retiro (DAY306); el bloque se "
-                         "ignora. Quitelo del JSON. La cabeza DDoS vigente es ml.ddos_v2\n";
+            registro_.obsoleto("ml.level2.ddos", "la cabeza DDoS v1 se retiró (DAY306); el bloque se ignora: quítalo del "
+                               "JSON. La cabeza DDoS vigente es ml.ddos_v2");
         }
         
         auto& l2ransom = l2["ransomware"];
-        config.ml.level2.ransomware.enabled = read_head_enabled(l2ransom, "ml.level2.ransomware");  // [HEADS-SWITCH-D305]
+        config.ml.level2.ransomware.enabled = heads::read_enabled(l2ransom, "ml.level2.ransomware", registro_);  // [HEADS-SWITCH-D305]
         config.ml.level2.ransomware.name = get_required<std::string>(l2ransom, "name", "ml.level2.ransomware");
         config.ml.level2.ransomware.model_file = get_required<std::string>(l2ransom, "model_file", "ml.level2.ransomware");
         config.ml.level2.ransomware.features_count = get_required<int>(l2ransom, "features_count", "ml.level2.ransomware");
@@ -294,7 +272,7 @@ DetectorConfig ConfigLoader::load() {
         auto& l3 = ml["level3"];
         
         auto& l3int = l3["internal"];
-        config.ml.level3.internal.enabled = read_head_enabled(l3int, "ml.level3.internal");  // [HEADS-SWITCH-D305]
+        config.ml.level3.internal.enabled = heads::read_enabled(l3int, "ml.level3.internal", registro_);  // [HEADS-SWITCH-D305]
         config.ml.level3.internal.name = get_required<std::string>(l3int, "name", "ml.level3.internal");
         config.ml.level3.internal.model_file = get_required<std::string>(l3int, "model_file", "ml.level3.internal");
         config.ml.level3.internal.features_count = get_required<int>(l3int, "features_count", "ml.level3.internal");
@@ -305,7 +283,7 @@ DetectorConfig ConfigLoader::load() {
         config.ml.level3.internal.scaler_file = "";
         
         auto& l3web = l3["web"];
-        config.ml.level3.web.enabled = read_head_enabled(l3web, "ml.level3.web");  // [HEADS-SWITCH-D305]
+        config.ml.level3.web.enabled = heads::read_enabled(l3web, "ml.level3.web", registro_);  // [HEADS-SWITCH-D305]
         config.ml.level3.web.name = get_required<std::string>(l3web, "name", "ml.level3.web");
         config.ml.level3.web.model_file = get_required<std::string>(l3web, "model_file", "ml.level3.web");
         config.ml.level3.web.features_count = get_required<int>(l3web, "features_count", "ml.level3.web");
@@ -384,9 +362,10 @@ DetectorConfig ConfigLoader::load() {
     {
         auto& mon = json_["monitoring"];
         config.monitoring.stats_interval_seconds = get_required<int>(mon, "stats_interval_seconds", "monitoring");
-        // [HEADS-INTERVALO-D305] [HEADS-TESTS-D305] entero en [10, 3600], defecto 60; regla en heads_config.hpp
-        config.monitoring.heads_log_interval_seconds = heads::read_int_in_range(
-            mon, "heads_log_interval_seconds", "monitoring", 60, 10, 3600);
+        // [HEADS-INTERVALO-D305] entero en [10, 3600], defecto 60
+        config.monitoring.heads_log_interval_seconds = static_cast<int>(
+            registro_.entero("monitoring.heads_log_interval_seconds",
+                             argus::config_nlohmann::entero(mon, "heads_log_interval_seconds"), 60, 10, 3600));
         config.monitoring.performance_tracking = get_required<bool>(mon, "performance_tracking", "monitoring");
         
         auto& ml_met = mon["ml_metrics"];
@@ -474,14 +453,14 @@ DetectorConfig ConfigLoader::load() {
 
     // [CSV-WRITER-RETIRE-D310] el CsvEventWriter se retiro: si el JSON aun trae su bloque, se avisa y se ignora
     if (json_.contains("csv_writer")) {
-        std::cerr << "[CONFIG-OBSOLETO] csv_writer: el CsvEventWriter se retiro (DAY310); el bloque se ignora. "
-                     "Quitelo del JSON. Los CSV que se generan son los que salen de consultar el grafo\n";
+        registro_.obsoleto("csv_writer", "el CsvEventWriter se retiró (DAY310); el bloque se ignora: quítalo del JSON. Los "
+                           "CSV que se generan son los que salen de consultar el grafo");
     }
 
     // [RAG-LOGGER-RETIRE-D310] el RAG Logger se retiro: si el JSON aun trae su bloque, se avisa y se ignora
     if (json_.contains("rag_logger")) {
-        std::cerr << "[CONFIG-OBSOLETO] rag_logger: el RAG Logger se retiro (DAY310); el bloque se ignora. "
-                     "Quitelo del JSON. El bronce correlation_v1 y el grafo cubren lo que hacia\n";
+        registro_.obsoleto("rag_logger", "el RAG Logger se retiró (DAY310); el bloque se ignora: quítalo del JSON. El "
+                           "bronce correlation_v1 y el grafo cubren lo que hacía");
     }
 
     // ========================================
@@ -493,36 +472,15 @@ DetectorConfig ConfigLoader::load() {
         config.correlation_writer.base_dir = get_required<std::string>(corr, "base_dir", "correlation_writer");
         config.correlation_writer.rotation_seconds = get_required<int>(corr, "rotation_seconds", "correlation_writer");
         // [BRONZE-FASTALERT-D296] opcional: ausente o no booleano -> false con [CONFIG-DEFAULT]; el ml-detector arranca igual
-        if (corr.contains("include_fast_alerts") && corr["include_fast_alerts"].is_boolean()) {
-            config.correlation_writer.include_fast_alerts = corr["include_fast_alerts"].get<bool>();
-        } else {
-            config.correlation_writer.include_fast_alerts = false;
-            std::cerr << "[CONFIG-DEFAULT] correlation_writer.include_fast_alerts ausente o no booleano "
-                         "(formato true|false): se usa false\n";
-        }
+        config.correlation_writer.include_fast_alerts = registro_.booleano(
+            "correlation_writer.include_fast_alerts", argus::config_nlohmann::booleano(corr, "include_fast_alerts"), false);
     }
 
-    // [BRONCE-CLAVE-D310] bronze_key.check_interval_seconds: el JSON manda y se registra siempre de donde sale el valor;
-    // ausente o invalido -> defecto validado (el mismo que trae el JSON) con [CONFIG-DEFAULT] y el ml-detector arranca igual.
-    {
-        constexpr int kDef = 60;
-        constexpr int kMin = 10;
-        constexpr int kMax = 3600;
-        config.bronze_key.check_interval_seconds = kDef;
-        const bool hay = json_.contains("bronze_key") && json_["bronze_key"].is_object() &&
-                         json_["bronze_key"].contains("check_interval_seconds");
-        const bool valido = hay && json_["bronze_key"]["check_interval_seconds"].is_number_integer() &&
-                            json_["bronze_key"]["check_interval_seconds"].get<long long>() >= kMin &&
-                            json_["bronze_key"]["check_interval_seconds"].get<long long>() <= kMax;
-        if (valido) {
-            config.bronze_key.check_interval_seconds = json_["bronze_key"]["check_interval_seconds"].get<int>();
-            std::cerr << "[CONFIG] bronze_key.check_interval_seconds=" << config.bronze_key.check_interval_seconds
-                      << " (del JSON)\n";
-        } else {
-            std::cerr << "[CONFIG-DEFAULT] bronze_key.check_interval_seconds " << (hay ? "mal formado" : "ausente")
-                      << " (formato: entero en [" << kMin << ", " << kMax << "]): se usa " << kDef << "\n";
-        }
-    }
+    // [BRONCE-CLAVE-D310] entero en [10, 3600], defecto 60 (el mismo que trae el JSON)
+    config.bronze_key.check_interval_seconds = static_cast<int>(registro_.entero(
+        "bronze_key.check_interval_seconds",
+        argus::config_nlohmann::entero(argus::config_nlohmann::bloque(json_, "bronze_key"), "check_interval_seconds"), 60,
+        10, 3600));
 
     // [DDOS-DATASET-D287] opcional: sin bloque en el JSON queda apagado
     if (json_.contains("ddos_dataset_writer")) {
@@ -540,12 +498,15 @@ DetectorConfig ConfigLoader::load() {
         // [RAG-LOGGER-RETIRE-D310] solo los usaba el RAG Logger: si el JSON aun los trae, se avisa y se ignoran
         for (const char* obsoleto : {"divergence_high_threshold", "requires_rag_threshold"}) {
             if (sc.contains(obsoleto)) {
-                std::cerr << "[CONFIG-OBSOLETO] scoring." << obsoleto << ": solo lo usaba el RAG Logger, "
-                             "retirado (DAY310); el campo se ignora. Quitelo del JSON\n";
+                registro_.obsoleto(std::string("scoring.") + obsoleto, "solo lo usaba el RAG Logger, retirado (DAY310); "
+                                   "el campo se ignora: quítalo del JSON");
             }
         }
         config.scoring.malicious_threshold       = get_required<float>(sc, "malicious_threshold",       "scoring");
     }
+
+    // [CONFIG-REGISTRO-D359] cada cuánto repite main el resumen de lo que no sale del JSON
+    config.config_avisos.repetir_segundos = argus::config_nlohmann::repetir_segundos(json_, registro_);
 
     return config;
 }
