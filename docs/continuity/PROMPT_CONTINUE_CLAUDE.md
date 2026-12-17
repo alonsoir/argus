@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY358 (sigue de DAY357)
+# aRGus NDR — prompt de continuidad DAY359 (sigue de DAY358)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,16 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY358 tarde y DAY359** (detalle en `docs/BACKLOG.md`, sección «DAY358 (tarde) y DAY359»): main en el merge del PR de
+  docs de DAY359; antes, `d8c5c591f` (merge del #266). Tres PR apilados con un EMECAS+++ **VERDE en 5h47m47s** sobre
+  `ea8862f78` (70 pasos).
+  - **#264 y #265**: DEBT-VAULT-SMOKE-SIN-VAULT-001, CERRADA. Los Actos I y III usan Vault de verdad; el etcd-server pregunta
+    a Vault cada `autonomy.vault_check_seconds` y pasa a AUTONOMOUS si cae. Decisión de Alonso: en AUTONOMOUS el firewall
+    avisa y no corta; en DEGRADED, corta.
+  - **#266**: DEBT-EMECAS-RUN-DOBLE-001, CERRADA. `emecas_watch.sh` dice «VIVA SIN LANZADOR» si el `make` sigue solo.
+  - Al lanzar: `sleep 5; bash scripts/emecas/emecas_watch.sh 60`. Sin la pausa, la primera pantalla mezcla el log anterior.
+  - Ramas mergeadas (borrar en local): `fix/d358-vault-acto1`, `fix/d358-vault-vigia`, `fix/d358-emecas-doble`. Archivo:
+    `archivo/parcheadores-d359`. Medidas: `logs/lab/day358` (en el Mac).
 - **DAY357 noche y DAY358** (detalle en `docs/BACKLOG.md`, sección «DAY357 (noche) y DAY358»): main en el merge del PR de
   docs de DAY358; antes, el merge del #262. Dos PR apilados con un EMECAS+++ **VERDE en 5h05m35s** sobre `cddb31c00`.
   - **#262**: DEBT-LAB-RUNTIME-STANDARD-001, parte c3: etcd-server con `ruta_config.hpp`, y su identidad Ed25519 del mismo
@@ -217,10 +227,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY358)
-0. **DEBT-VAULT-SMOKE-SIN-VAULT-001** (decisión de Alonso DAY357, por delante de las menores): `test-e2e-vault` y
-   `vault-fault-inject` salen verdes sin usar Vault. Tres partes, en el BACKLOG; la primera, que caigan con el código de
-   hoy. Con su EMECAS, DEBT-EMECAS-RUN-DOBLE-001 (OK de Alonso DAY358): `emecas_run.sh` no lanza si vive el `make` de otra
-   corrida.
+0. **DEBT-LAB-RUNTIME-STANDARD-001, partes d y e** (ver el punto 2). DEBT-VAULT-SMOKE-SIN-VAULT-001 y
+   DEBT-EMECAS-RUN-DOBLE-001, hechas DAY359 (#264-#266).
 1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
    Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
@@ -230,7 +238,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    por medir en la VM), DEBT-CONFIG-OBSOLETOS-RETIRAR-001 (nueva DAY356: solo `alerting` del firewall, cuando las
    plantillas de Jenkins estén al día; `scoring` de ml-detector NO es obsoleto, corrección DAY357),
    DEBT-FALCO-FIM-COMO-SYSTEMD-001 (nueva DAY357: la regla no se toca sin reproducirlo), DEBT-TSAN-INTEGRACION-SIN-SUDO-001
-   (nueva DAY357), DEBT-TEST-PLANO-CONTROL-ROJO-001 (nueva DAY358), DEBT-LOG-I18N-001 (nueva DAY356: catálogo de
+   (nueva DAY357), DEBT-TEST-PLANO-CONTROL-ROJO-001 (nueva DAY358),
+   DEBT-AUTONOMIA-AVISO-ENTRE-VMS-001 (nueva DAY359: medir si el aviso de autonomía llega de control-N al firewall), DEBT-LOG-I18N-001 (nueva DAY356: catálogo de
    `msg` por `id`, gettext o JSON, campo `log.idioma` con defecto `es_ES`; sin prisa), DEBT-EMECAS-RELOAD-ESTADO-001 (nueva
    DAY356: tras `vagrant-reload`, todas las VMs `running` o fallo que diga cuáles y si `VBoxSVC` se reinició), la
    limpieza de los ficheros ignorados `.orig`/`.backup`/`.bak` del Mac (28 solo en `firewall-acl-agent`, `git status --ignored`; los borra
@@ -325,6 +334,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   en el reload, que salió con 0): `vagrant status`, `VBoxManage showvminfo <vm> --machinereadable` (`VMStateChangeTime`
   en UTC), el `VBox.log` de cada VM (`Log opened` y duración) y `~/Library/Logs/DiagnosticReports/VBoxSVC-*.ips` antes de
   culpar a la red. Una VM apagada por perder su `VBoxSVC` queda en `poweroff`, no en `aborted`.
+- **Un `rc` mayor que 128 es una señal (rc - 128)** (DAY358: 141 era SIGPIPE, no una espera corta): se mira antes que los
+  tiempos. El `printf` de bash a un socket hace una escritura por línea.
+- **Un caso de test nuevo se prueba también contra el código de antes** (DAY358: el primero pasaba con el script roto).
 - **Los pasos del EMECAS se cuentan en su log** (`paso N/M`), no con `grep -c` en el `Makefile` (DAY356: dije 65 y eran 64).
 - **Una variante rota que «cae» puede caer por otro motivo**: mirar por qué cae cada una (DAY356: las ocho caían por
   los `.orig`).
