@@ -89,7 +89,7 @@ rota seed_a_mano firewall-acl-agent/src/api/zmq_subscriber.cpp \
   "s|std::make_unique<ml_defender::SeedClient>(config_.ruta_config)|std::make_unique<ml_defender::SeedClient>(\"$CFG\")|"
 # isolate.json fija otra vez en el cargador
 rota isolate_a_mano firewall-acl-agent/src/core/config_loader.cpp \
-  "s|config.irp = parse_irp(leer_ruta_isolate(root, reg));|config.irp = parse_irp(\"$ISO\");|"
+  "s|config.irp = parse_irp(leer_ruta_isolate(root, reg), reg);|config.irp = parse_irp(\"$ISO\", reg);|"
 # una unidad con el -c relativo de antes
 rota unidad_relativa etcd-server/config/ml-defender-firewall-acl-agent.service \
   "s|-c $CFG|-c ../config/firewall.json|"

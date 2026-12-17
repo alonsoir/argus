@@ -4,6 +4,7 @@
 
 #include "isolate.hpp"
 #include <iostream>
+#include <sstream>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/sinks/basic_file_sink.h>
 
@@ -54,16 +55,21 @@ int main(int argc, char* argv[]) {
         else if (arg == "--verbose")                 verbose        = true;
     }
 
-    // [IRP-CARGADOR-D355] cargar() no lanza: sin fichero legible, todos los defectos y su [CONFIG-DEFAULT] en el informe
-    argus::irp::IsolateConfig cfg = argus::irp::IsolateConfig::cargar(config_path);
+    // [IRP-CARGADOR-D355] cargar() no lanza: sin fichero legible, todos los defectos y su [CONFIG-AVISO].
+    // El fichero de log sale de esta configuración: las líneas se guardan y se escriben cuando ya está abierto.
+    std::ostringstream lineas;
+    argus::config_log::Registro registro("argus-network-isolate", lineas);  // [CONFIG-REGISTRO-D359]
+    argus::irp::IsolateConfig cfg = argus::irp::IsolateConfig::cargar(config_path, registro);
+    registro.escribir_resumen();
     cfg.config_path = config_path;  // [IRP-SIN-SHELL-D346] el rollback programado lee el mismo JSON
 
     setup_logging(cfg.log_path, verbose);
 
     // [IRP-SIN-SHELL-D346] configuración efectiva: una línea por campo, con su valor y su origen
-    for (const auto& l : cfg.informe) {
-        if (l.rfind("[CONFIG-DEFAULT]", 0) == 0) spdlog::warn("[argus-isolate] {}", l);
-        else                                     spdlog::info("[argus-isolate] {}", l);
+    std::istringstream leidas(lineas.str());
+    for (std::string l; std::getline(leidas, l);) {
+        if (l.rfind("[CONFIG] ", 0) == 0) spdlog::info("[argus-isolate] {}", l);
+        else                              spdlog::warn("[argus-isolate] {}", l);
     }
 
     spdlog::info("[argus-isolate] ===========================================");

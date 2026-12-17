@@ -191,7 +191,6 @@ struct IrpConfig {
     std::string isolate_config_path    = kRutaIsolateDefecto;  // [RUTA-CONFIG-D356] lo fija irp.isolate_json
     std::string isolate_binary_path    = "/usr/local/bin/argus-network-isolate";
     std::vector<std::string> auto_isolate_event_types;
-    std::vector<std::string> informe;  // [IRP-CARGADOR-D355] [CONFIG]/[CONFIG-DEFAULT], una línea por campo
     std::vector<std::string> avisos;   // [IRP-CARGADOR-D355] [IRP-AVISO], al arrancar y cada protegidos.aviso_sec
 };
 
@@ -269,7 +268,7 @@ struct FirewallAgentConfig {
 class ConfigLoader {
 public:
     // public para testabilidad directa — función pura de parseo (ADR-042, DEBT-IRP-AUTOISO-FALSE-001)
-    static IrpConfig parse_irp(const std::string& isolate_json_path);
+    static IrpConfig parse_irp(const std::string& isolate_json_path, ::argus::config_log::Registro& reg);
     // [RUTA-CONFIG-D356] irp.isolate_json del JSON del firewall: cadena no vacía bajo kPrefijoConfig. Ausente, de otro
     // tipo, vacía o fuera del prefijo -> kRutaIsolateDefecto con [CONFIG-DEFAULT] y su motivo; si vale, [CONFIG].
     // Nunca lanza (regla DAY291). Una línea clave=valor por llamada, en el registro (argus/config_registro.hpp).

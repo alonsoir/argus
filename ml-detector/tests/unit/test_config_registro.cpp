@@ -104,12 +104,19 @@ int main() {
               "[CONFIG-AVISO] comp=ml-detector campo=protegidos.hospital_id valor=\"\" origen=ninguno motivo=ausente "
               "id=CFG_SIN_DEFECTO msg=\"sin él no hay protegidos\"\n",
               "línea de aviso");
+        log.str("");
+        r.parcial("isolate.whitelist_ports", "[22]", "lista de enteros en [1, 65535]", "[0,\"x\"]");
+        igual(log.str(),
+              "[CONFIG-DEFAULT] comp=ml-detector campo=isolate.whitelist_ports valor=[22] origen=json motivo=formato "
+              "id=CFG_LISTA_PARCIAL msg=\"elementos no válidos, descartados: [0,\\\"x\\\"]; formato: lista de enteros en "
+              "[1, 65535]; se aplican los demás\"\n",
+              "línea de lista parcial");
         r.obsoleto("csv_writer", "se ignora");
         r.contar_defecto("fichero");
         log.str("");
         r.escribir_resumen();
         igual(log.str(),
-              "[CONFIG-RESUMEN] comp=ml-detector defectos=2 avisos=1 campos=ml.ddos_v2.k_ratio,protegidos.hospital_id,fichero "
+              "[CONFIG-RESUMEN] comp=ml-detector defectos=3 avisos=1 campos=ml.ddos_v2.k_ratio,protegidos.hospital_id,isolate.whitelist_ports,fichero "
               "id=CFG_RESUMEN msg=\"hay campos que no salen del JSON: revísalos; al arrancar se dijo el motivo de cada uno\"\n",
               "resumen: defectos y avisos, no los obsoletos");
     }

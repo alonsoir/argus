@@ -1077,6 +1077,13 @@ test-config-resumen:
 	@vagrant ssh defender -c "sudo bash /vagrant/scripts/testing/config_resumen_vm.sh firewall-acl-agent $(FIREWALL_BUILD_DIR)"
 	@vagrant ssh defender -c "sudo bash /vagrant/scripts/testing/config_resumen_vm.sh etcd-server $(ETCD_SERVER_BUILD_DIR)"
 
+# En EMECAS+++ (emecas-config-resumen): el pipeline está en marcha, así que se para antes; lo vuelve a arrancar el paso
+# siguiente, mitre-check, que parte siempre de un pipeline limpio.
+.PHONY: emecas-config-resumen
+emecas-config-resumen:
+	@$(MAKE) --no-print-directory pipeline-stop
+	@$(MAKE) --no-print-directory test-config-resumen
+
 # [RUNTIME-STANDARD-D356] test-argus-network-isolate-perfil (Mac, sin VMs ni red): con make -n, la receta de
 # argus-network-isolate-build lleva los flags de CMAKE_FLAGS_<PERFIL> (production por defecto, debug, tsan, asan) y deja
 # el CMakeCache en el log; también contra Makefiles rotos (entre ellos, la receta anterior, Debug -O0 fijo).
@@ -3691,6 +3698,7 @@ emecas+++: emecas++
 	@$(EMECAS_PASO) suricata-adapter-test -- $(MAKE) suricata-adapter-test
 	@$(EMECAS_PASO) zeek-adapter-test -- $(MAKE) zeek-adapter-test
 	@$(EMECAS_PASO) wazuh-adapter-test -- $(MAKE) wazuh-adapter-test
+	@$(EMECAS_PASO) emecas-config-resumen -- $(MAKE) emecas-config-resumen
 	@$(EMECAS_PASO) mitre-check -- $(MAKE) mitre-check
 	@$(EMECAS_PY) fin $(EMECAS_META_O) emecas+++
 	@echo ""

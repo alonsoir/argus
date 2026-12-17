@@ -133,6 +133,18 @@ public:
         contar(defectos_, campo);
     }
 
+    // Una lista del JSON con elementos que no valen: se aplican los demás y cuenta como defecto, porque hay que arreglarla.
+    void parcial(const std::string& campo, const std::string& valor, const std::string& formato, const std::string& crudo) {
+        Campo c = base(Nivel::defecto, campo, valor, "json", "formato", "CFG_LISTA_PARCIAL");
+        c.msg = "elementos no válidos, descartados: ";
+        c.msg += acotado(crudo);
+        c.msg += "; formato: ";
+        c.msg += formato;
+        c.msg += "; se aplican los demás";
+        escribir(*log_, c);
+        contar(defectos_, campo);
+    }
+
     void obsoleto(const std::string& campo, const std::string& msg) {
         Campo c = base(Nivel::obsoleto, campo, "", "json", "sin_uso", "CFG_OBSOLETO");
         c.msg = msg;

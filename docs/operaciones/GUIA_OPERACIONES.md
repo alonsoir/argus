@@ -181,15 +181,19 @@ en la línea `protegidos:`.
 
 Cada componente aplica los valores de su JSON. Si un campo falta, es de otro tipo o está fuera de rango, aplica un valor por
 defecto y **arranca igual**: la instalación sigue protegida, pero con un valor que nadie ha elegido para ella. Lo cumplen el
-ml-detector, el sniffer, el firewall y el etcd-server; los demás pasan a este formato en DEBT-LAB-RUNTIME-STANDARD-001, parte d.
+ml-detector, el sniffer, el firewall, el etcd-server y argus-network-isolate (este lo dice en su propio log cada vez que se
+ejecuta; no repite nada). Se comprueba con `make test-config-resumen`, con el pipeline parado.
 Los campos `etcd.*` de cada componente entran en su resumen; si falta uno sin defecto (direcciones o certificados), el
-componente sigue, sin etcd, y lo dice con `[CONFIG-AVISO]`. El etcd-server tiene además campos que fija cada despliegue (direcciones, certificados y prefijo): sin ellos **no arranca** y lo
-dice con `[ETCD-ALMACEN-FATAL]` o `[ETCD-VAULT-FATAL]`.
+componente sigue, sin etcd, y lo dice con `[CONFIG-AVISO]`. Los de `isolate.json` salen en el log del firewall como
+`isolate.*`; si el fichero no se puede leer, `campo=isolate.fichero`, y no hay aislamiento automático. El etcd-server tiene
+además campos que fija cada despliegue (direcciones, certificados y prefijo): sin ellos **no arranca** y lo dice con
+`[ETCD-ALMACEN-FATAL]` o `[ETCD-VAULT-FATAL]`.
 
 | Línea en el log | Qué significa | Qué hacer |
 |---|---|---|
 | `[CONFIG] comp=... campo=... valor=... origen=json` | Valor aplicado, del JSON | Nada |
 | `[CONFIG-DEFAULT] ... origen=defecto motivo=ausente\|tipo\|rango\|formato\|regla\|vacio\|prefijo` | Al arrancar: se aplica el valor por defecto. `msg` dice qué había, el formato y los límites. `regla`: el valor vale por sí solo, pero no con otro campo, y van al defecto los dos | Corregir ese campo en el JSON de la instalación y reiniciar el componente |
+| `[CONFIG-DEFAULT] ... origen=json motivo=formato id=CFG_LISTA_PARCIAL` | Una lista del JSON trae elementos que no valen: `valor` son los que se aplican; `msg` dice los descartados | Corregir esos elementos y reiniciar |
 | `[CONFIG-AVISO] ... origen=ninguno` | Falta algo que no tiene valor por defecto posible: el componente sigue sin ello | Corregirlo cuanto antes: hay algo que no está funcionando |
 | `[CONFIG-AVISO] ... origen=json` | El valor es del JSON, pero conviene revisarlo: un castigo de pruebas (`CFG_AVISO_CASTIGO_CORTO`) o algo que se pide y no se hace (`CFG_AVISO_RATE_LIMITING`). No entra en el resumen | Confirmar que es lo que se quiere |
 | `[CONFIG-RESUMEN] comp=... defectos=N avisos=M campos=...` | Al arrancar y cada `config_avisos.repetir_segundos` (defecto 3600), mientras quede algo de lo anterior | Buscar en el log, desde el último arranque, la línea de cada campo de la lista y corregirlo. Con todo bien, esta línea no sale |
