@@ -1390,6 +1390,7 @@ emecas:
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
 	@$(EMECAS_PASO) test-vault-acto1 -- $(MAKE) test-vault-acto1
 	@$(EMECAS_PASO) test-vault-acto3 -- $(MAKE) test-vault-acto3
+	@$(EMECAS_PASO) test-emecas-run -- $(MAKE) test-emecas-run
 	@$(EMECAS_PASO) test-argus-network-isolate-perfil -- $(MAKE) test-argus-network-isolate-perfil
 	@$(EMECAS_PASO) test-firewall-ruta-config -- $(MAKE) test-firewall-ruta-config
 	@$(EMECAS_PASO) test-ruta-config -- $(MAKE) test-ruta-config
@@ -1649,6 +1650,12 @@ test-audit-limites:
 # Tests del ayudante del avance (unittest, biblioteca estándar, directorio temporal; Mac)
 test-emecas-paso:
 	@python3 scripts/emecas/test_emecas_paso.py
+
+# [EMECAS-RUN-DOBLE-D358] emecas_run.sh no lanza con otra corrida viva, aunque su lanzador haya muerto, y emecas_watch.sh lo
+# dice. Con ps, make y caffeinate falsos, en un directorio temporal (Mac, sin VMs).
+.PHONY: test-emecas-run
+test-emecas-run:
+	@bash scripts/emecas/test_emecas_run.sh
 
 # [ARGUS-CLEAN-D303] emecas-frescura: cada binario del pipeline existe en build-$(PROFILE), build-active
 # apunta ahi y es mas nuevo que el sello escrito tras clean-all. Fuera de EMECAS, sin sello:

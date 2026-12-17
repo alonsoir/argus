@@ -11,6 +11,7 @@
 set -u
 INT="${1:-30}"
 DIR=logs/lab/emecas
+. "$(dirname "$0")/emecas_vivo.sh"  # [EMECAS-RUN-DOBLE-D358]
 LOG="$DIR/emecas_actual.log"
 CALLADO_AVISO=900
 
@@ -81,10 +82,12 @@ while true; do
   edad=$((ahora - $(mtime "$LOG")))
   echo "Tiempo  $(hm $((ahora - inicio))) desde el inicio; ultima linea del log hace $((edad / 60)) min $((edad % 60)) s"
   # vida del proceso
+  mk=$(make_emecas_vivo)
   if [[ -f "$DIR/emecas_actual.rc" ]]; then
     rc=$(cat "$DIR/emecas_actual.rc")
     if [[ "$rc" == "0" ]]; then estado="TERMINADA rc=0  -> VERDE"; else estado="TERMINADA rc=${rc}  -> FALLA"; fi
-  elif kill -0 "$(cat "$DIR/emecas_actual.pid" 2>/dev/null || echo 0)" 2>/dev/null; then
+    if [[ -n "$mk" ]]; then estado="${estado}"$'\n'"OJO     hay otro make emecas vivo (pid ${mk}), de otra corrida: no lances otra"; fi
+  elif lanzador_vivo "$(cat "$DIR/emecas_actual.pid" 2>/dev/null)"; then
     # DAY303 M1: un proceso detenido (estado T, p.ej. "suspended (tty output)") tambien pasa kill -0.
     # Se mira el estado de la corrida y de todos sus hijos (caffeinate, make, vagrant...)
     pid=$(cat "$DIR/emecas_actual.pid")
@@ -96,6 +99,8 @@ while true; do
     else
       estado="VIVA (pid ${pid})"
     fi
+  elif [[ -n "$mk" ]]; then
+    estado="VIVA SIN LANZADOR (make pid ${mk}): sigue, pero no dejara rc al acabar; mira entonces el final del log. No lances otra"
   else
     estado="MUERTA sin rc: el proceso desaparecio sin terminar (cerrada la terminal? reinicio?)"
   fi
