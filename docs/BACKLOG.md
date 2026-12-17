@@ -12368,7 +12368,7 @@ Dos PR apilados con un EMECAS+++ **VERDE en 5h05m35s** sobre `cddb31c00` (16-dic
   decide; el criterio es 0,5).
 - La huella de identidad del etcd-server de control-1, la misma antes y después de desplegar c3.
 
-### DEBT-VAULT-SMOKE-SIN-VAULT-001 (nueva, ABIERTA, la siguiente por decisión de Alonso DAY357)
+### DEBT-VAULT-SMOKE-SIN-VAULT-001 (nueva; CERRADA DAY359, #264 y #265)
 - `test-e2e-vault` (Acto I) y `vault-fault-inject` (Acto III) salen verdes **sin usar Vault**: el etcd-server de
   `build-vault` carga la `libcrypto_provider` community de `/usr/local/lib`; su huella es la de la semilla local en dos
   corridas con semillas distintas en Vault; y la fase 4 de `vault-fault-inject` acaba en `; true`. Anterior a c3.
@@ -12378,7 +12378,7 @@ Dos PR apilados con un EMECAS+++ **VERDE en 5h05m35s** sobre `cddb31c00` (16-dic
   2. que el binario cargue la biblioteca con Vault sin instalarla encima de la normal;
   3. medir si la identidad sale de Vault y si aguanta su caída.
 
-### DEBT-EMECAS-RUN-DOBLE-001 (nueva, menor, ABIERTA; OK de Alonso DAY358)
+### DEBT-EMECAS-RUN-DOBLE-001 (nueva, menor; CERRADA DAY359, #266)
 - `emecas_run.sh` impide lanzar dos corridas a la vez mirando solo si vive el lanzador, no el `make`. El 16-dic el
   lanzador de una corrida (04:10:04) había muerto con su `make` vivo, y a las 04:20:25 se lanzó otra: cayó en
   `vagrant-destroy` porque Vagrant tenía bloqueada `zeek`. Además la segunda se quedó con el registro de la primera
@@ -12395,3 +12395,55 @@ Dos PR apilados con un EMECAS+++ **VERDE en 5h05m35s** sobre `cddb31c00` (16-dic
   la víctima del ataque está ahí», no «hay una»). Así tolera el ruido del lab y además es más estricto.
 - **«Es indeterminismo» solo vale después de mirar los datos**; no se relanza hasta que salga verde.
 - **Antes de lanzar un EMECAS**: `ps -axo pid,ppid,pgid,lstart,command | grep '[m]ake emecas'` vacío.
+
+## DAY358 (tarde) y DAY359 — DEBT-VAULT-SMOKE-SIN-VAULT-001 (#264, #265) y DEBT-EMECAS-RUN-DOBLE-001 (#266), CERRADAS [VAULT-VIGIA-D358]
+
+Tres PR apilados con un EMECAS+++ **VERDE en 5h47m47s** sobre `ea8862f78` (del 16-dic 19:57:59 al 17-dic 01:45:46, 70 pasos,
+`emecas_20261216_195759.log`). El primer intento (`emecas_20261216_135530.log`) cayó tras 3h04m51s en `test-vault-acto3`,
+por un defecto del propio script: ver #265.
+
+### Hecho
+- **#264, Acto I de verdad** (`scripts/testing/vault_acto1.sh`, I1-I5): la `libcrypto_provider` con Vault se compila en
+  `/tmp/argus-vault-smoke`, sin instalarla, y se carga con `LD_LIBRARY_PATH`. Se exige `[VaultProvider]`, huella distinta
+  de la local, que cambie con otra semilla en Vault y que vuelva con la primera. `test-vault-acto1` (16 casos).
+- **#265, el etcd-server ve caer y volver a Vault.**
+  - Antes nadie llamaba a `refresh()` en producción: el bucle miraba `is_healthy()`, que solo cambia con `refresh()`. Y con
+    la caché válida, `refresh()` daba sano. Una caída de Vault no se veía nunca.
+  - Ahora pregunta cada `autonomy.vault_check_seconds` (30, [5, 3600]): NORMAL -> AUTONOMOUS con Vault caído aunque la caché
+    valga, lo guarda en disco, repite el aviso cada `autonomy.notice_seconds` (300, [10, 3600]) y vuelve a NORMAL. La
+    decisión, en una función pura (`etcd_server/vigia_vault.hpp`).
+  - Publica DEGRADED si falla la derivación de claves (antes no). Probado solo con tests unitarios, no en el lab.
+  - `started_with_cache` dice la verdad, y un AUTONOMOUS guardado en disco se deja en cuanto Vault responde.
+  - El firewall, en AUTONOMOUS, avisa y no corta conexiones.
+  - Acto III (`scripts/testing/vault_acto3.sh`, F1-F6): Vault colgado, de vuelta, token revocado, reinicio desde la caché
+    con la misma huella, y sin caché no arranca. `test-vault-acto3` (14 casos).
+- **#266**: `emecas_run.sh` no lanza con otro `make emecas` vivo aunque su lanzador haya muerto, y `emecas_watch.sh` lo dice.
+  `test-emecas-run` (12 casos; con el código anterior pasan 5).
+
+### Decisiones de Alonso DAY358
+- Con Vault caído y caché válida: detectar, avisar y guardar el estado; el firewall no corta nada. DEGRADED sigue cortando.
+- Un valor a cero o fuera de rango en `autonomy`: aviso en el log y el valor por defecto.
+
+### Medido
+- El `rc=141` del primer intento: SIGPIPE. El `printf` de bash hace una escritura por línea, y el servidor falso cerraba tras
+  leer la primera. Con la carga no tenía que ver: 5 de 3000 veces sin carga. Ahora la petición va en una sola escritura y
+  con SIGPIPE ignorada; el caso `salud_corta` fuerza el corte (el script anterior cae 3 de 3).
+- Con Vault de verdad, la huella tras reiniciar desde la caché es la misma (`f3815b8854cf2c79`, 16-dic).
+- El EMECAS tardó 42m12s más que el de `cddb31c00`. Los pasos con el firewall y el etcd-server en marcha, +6,4 %; el resto,
+  +18,6 %; los tres tests nuevos, 93 s. No viene del cambio; por qué el Mac fue más lento, sin medir.
+
+### Límites conocidos
+- Una semilla nueva en Vault no cambia la identidad en uso hasta reiniciar el etcd-server.
+- El aviso de autonomía al firewall va por un socket local, y en el lab el etcd-server está en control-N y el firewall en el
+  defender: leído en el código, sin medir. **DEBT-AUTONOMIA-AVISO-ENTRE-VMS-001** (nueva, ABIERTA): medir si llega y, si no,
+  decidir por dónde.
+- ADR-047, fila D (token expirado con Vault caído), dice «firewall defensivo»; la decisión de DAY358 es no cortar. El ADR,
+  por poner al día.
+
+### Lecciones DAY358-359
+- **Un `rc` mayor que 128 es una señal (rc - 128)**: se mira antes de sospechar de los tiempos. Sospeché de una espera corta
+  por la carga, y era SIGPIPE.
+- **Un caso de test nuevo se prueba también contra el código de antes**: `salud_corta`, en su primera versión, pasaba con el
+  script roto.
+- **Para saber si un cambio frena, se compara con los pasos que no lo usan**, no solo con la corrida anterior.
+- **Lo que nadie llama no protege**: la máquina de autonomía tenía sus tests en verde y en producción no se movía.
