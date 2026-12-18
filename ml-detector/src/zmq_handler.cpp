@@ -596,7 +596,7 @@ void ZMQHandler::process_event(const std::string& message) {
         double hs_ransom_p = 0.0, hs_traffic_p = 0.0, hs_internal_p = 0.0;
         // [EVENT-KIND-D285] sin rasgos de flujo la compuerta nunca abre, ni con FORCE_ALL_HEADS
         const bool hs_gate = is_flow_event &&
-                             l2_gate_open(force_all_heads_, label_l1, confidence_l1, config_.ml.thresholds.level1_attack);
+                             l2_gate_open(force_all_heads_, label_l1, confidence_l1, config_.ml.level1.threshold);
         if (hs_gate) {
             event.set_threat_category("ATTACK");
 
@@ -661,7 +661,7 @@ void ZMQHandler::process_event(const std::string& message) {
                         );
                         level2_ransomware_pred->set_confidence_score(ransomware_result.ransomware_prob);
 
-                        if (ransomware_result.is_ransomware(config_.ml.thresholds.level2_ransomware)) {
+                        if (ransomware_result.is_ransomware(config_.ml.level2.ransomware.threshold)) {
                             event.set_threat_category("RANSOMWARE");
                             ml_analysis->set_final_threat_classification("RANSOMWARE");
                             { std::lock_guard<std::mutex> lock(stats_mutex_); stats_.detections_ransomware++; }  // [SUMMARY-D285]
@@ -731,7 +731,7 @@ void ZMQHandler::process_event(const std::string& message) {
                         level3_traffic_pred->set_confidence_score(traffic_result.probability);
 
                         // Level 3: Internal
-                        if (traffic_result.is_internal(config_.ml.thresholds.level3_web) &&
+                        if (traffic_result.is_internal(config_.ml.level3.web.threshold) &&
                             internal_detector_ && config_.ml.level3.internal.enabled) {
 
                             try {
@@ -778,7 +778,7 @@ void ZMQHandler::process_event(const std::string& message) {
                                 );
                                 level3_internal_pred->set_confidence_score(internal_result.suspicious_prob);
 
-                                if (internal_result.is_suspicious(config_.ml.thresholds.level3_internal)) {
+                                if (internal_result.is_suspicious(config_.ml.level3.internal.threshold)) {
                                     event.set_threat_category("SUSPICIOUS_INTERNAL");
                                     ml_analysis->set_final_threat_classification("SUSPICIOUS_INTERNAL");
                                     { std::lock_guard<std::mutex> lock(stats_mutex_); stats_.detections_internal++; }  // [SUMMARY-D285]

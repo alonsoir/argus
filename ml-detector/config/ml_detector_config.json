@@ -40,44 +40,42 @@
     "heartbeat_interval_seconds": 30
   },
   "ml": {
-    "models_base_dir": "models/production",
-    "thresholds": {
-      "level1_attack": 0.65,
-      "level2_ransomware": 0.75,
-      "level3_web": 0.6,
-      "level3_internal": 0.65
-    },
+    "_doc": "[CONFIG-RETIRADOS-D360] Cada cabeza esta aqui con todo lo suyo (enabled, threshold y, en level1, sus rutas y su inferencia) o no esta. Una cabeza sin bloque no se configura, no se le aplica ningun defecto y no participa en la inferencia: una instalacion puede llevar solo algunas. Los campos de una cabeza solo se leen si esta encendida. Si no queda ninguna activa, el ml-detector arranca igual y lo avisa con [CONFIG-AVISO] y en [CONFIG-RESUMEN].",
     "ddos_v2": {
       "_doc": "[DDOS-V2-D293] Cabeza DDoS v2 factorizada (docs/ml-heads/bloque1_day293.md). enabled: true|false (tambien como texto, sin distinguir mayusculas); si falta o tiene otro valor, false (cabeza APAGADA) con [CONFIG-DEFAULT] [HEADS-DEFAULT-OFF-D305]. k_ratio: número en [1.5, 50], defecto 3.0 = umbral de la etapa 1 sobre victim_rate_ratio (alineado con k_in de la histéresis del sniffer). [DDOS-ETAPA1-D298] La etapa 1 usa victim_state del sniffer: BAJO_PRESION pasa siempre, FRIO nunca, NORMAL con ratio >= k_ratio; un evento sin estado aplica la regla antigua y se avisa en el resumen [DDOS-V2] sin_estado. Si un campo falta o es inválido se aplica el defecto con [CONFIG-DEFAULT] y el ml-detector arranca igual. Valores de LABORATORIO: en un despliegue real se consensúan con el personal de la instalación.",
       "enabled": true,
       "k_ratio": 3.0
     },
     "level1": {
-      "_doc": "[HEADS-SWITCH-D305] level1 (ONNX, 23 rasgos). Apagada: ni rasgos ni inferencia level1, no se publica su prediccion ni su veredicto, ml_score=0. Ademas ransomware/traffic/internal dejan de evaluarse (corren solo tras level1=ATTACK, salvo FORCE_ALL_HEADS). enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado).",
+      "_doc": "[HEADS-SWITCH-D305] level1 (ONNX, 23 rasgos). Apagada: ni rasgos ni inferencia level1, no se publica su prediccion ni su veredicto, ml_score=0. Ademas ransomware/traffic/internal dejan de evaluarse (corren solo tras level1=ATTACK, salvo FORCE_ALL_HEADS). enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado). [CONFIG-RETIRADOS-D360] threshold: numero en [0, 1], defecto 0.65. models_base_dir y model_file: rutas del sistema (no vacias, hasta 4096 caracteres, sin caracteres de control) SIN valor por defecto: si falta alguna o no vale, level1 no se activa aunque enabled sea true, con [CONFIG-AVISO]. inference.enable_model_warmup: true|false, defecto true; inference.warmup_iterations: entero en [0, 1000], defecto 10; inference.intra_op_threads: entero en [1, 64], defecto 4. El numero de rasgos lo dice el modelo ONNX, no este JSON.",
       "enabled": false,
+      "threshold": 0.65,
+      "models_base_dir": "models/production",
       "model_file": "level1/level1_attack_detector.onnx",
-      "features_count": 23
+      "inference": {
+        "enable_model_warmup": true,
+        "warmup_iterations": 10,
+        "intra_op_threads": 4
+      }
     },
     "level2": {
       "ransomware": {
-        "_doc": "[HEADS-SWITCH-D305] ransomware (detras de level1). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado).",
-        "enabled": false
+        "_doc": "[HEADS-SWITCH-D305] ransomware (detras de level1). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado). [CONFIG-RETIRADOS-D360] threshold: numero en [0, 1], defecto 0.75.",
+        "enabled": false,
+        "threshold": 0.75
       }
     },
     "level3": {
       "web": {
-        "_doc": "[HEADS-SWITCH-D305] traffic, Internet vs interno (detras de level1; nombre historico 'web'). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado).",
-        "enabled": false
+        "_doc": "[HEADS-SWITCH-D305] traffic, Internet vs interno (detras de level1; nombre historico 'web'). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado). [CONFIG-RETIRADOS-D360] threshold: numero en [0, 1], defecto 0.6.",
+        "enabled": false,
+        "threshold": 0.6
       },
       "internal": {
-        "_doc": "[HEADS-SWITCH-D305] internal, movimiento lateral y exfiltracion (detras de traffic). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado).",
-        "enabled": false
+        "_doc": "[HEADS-SWITCH-D305] internal, movimiento lateral y exfiltracion (detras de traffic). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado). [CONFIG-RETIRADOS-D360] threshold: numero en [0, 1], defecto 0.65.",
+        "enabled": false,
+        "threshold": 0.65
       }
-    },
-    "inference": {
-      "enable_model_warmup": true,
-      "warmup_iterations": 10,
-      "intra_op_threads": 4
     }
   },
   "monitoring": {

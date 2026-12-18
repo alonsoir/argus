@@ -190,10 +190,11 @@ int main(int argc, char* argv[]) {
                   << " " << config.network.output_socket.endpoint << "\n\n";
 
         std::cout << "🤖 ML Models:\n";
-        std::cout << "   Base Dir: " << config.ml.models_base_dir << "\n";
-        std::cout << "   Level 1: " << (config.ml.level1.enabled ? "✅" : "❌")
-                  << " " << config.ml.level1.model_file
-                  << " (" << config.ml.level1.features_count << " features)\n";
+        // [CONFIG-RETIRADOS-D360] la ruta solo si se aplica; los rasgos los dice el modelo al cargarlo
+        std::cout << "   Level 1: " << (config.ml.level1.enabled ? "✅ " + config.ml.level1.models_base_dir + "/" +
+                                                                       config.ml.level1.model_file
+                                                                 : std::string("❌"))
+                  << "\n";
         std::cout << "   DDoS v2: " << (config.ml.ddos_v2.enabled ? "✅" : "❌")  // [DDOS-V1-RETIRE-D306]
                   << " (k_ratio=" << config.ml.ddos_v2.k_ratio << ")\n";
         // [CONFIG-RETIRADOS-D360] las tres cabezas embebidas: del JSON solo se lee si están encendidas
@@ -228,29 +229,30 @@ int main(int argc, char* argv[]) {
 
         if (config.ml.level1.enabled) {
             log->info("📦 Loading Level 1 model: {}", config.ml.level1.model_file);
-            log->info("   Features: {}", config.ml.level1.features_count);
-            log->info("   Threshold: {}", config.ml.thresholds.level1_attack);
+            log->info("   Threshold: {}", config.ml.level1.threshold);
 
             // Construir path completo
-            std::string model_path = config.ml.models_base_dir + "/" + config.ml.level1.model_file;
+            std::string model_path = config.ml.level1.models_base_dir + "/" + config.ml.level1.model_file;
 
-            model = std::make_shared<ONNXModel>(model_path, config.ml.inference.intra_op_threads);
+            model = std::make_shared<ONNXModel>(model_path, config.ml.level1.inference.intra_op_threads);
+            // [CONFIG-RETIRADOS-D360] el número de rasgos lo dice el modelo, no el JSON
+            log->info("   Features: {} (del modelo)", model->get_num_features());
 
             // Warmup (simple test inference)
-            if (config.ml.inference.enable_model_warmup && config.ml.inference.warmup_iterations > 0) {
+            if (config.ml.level1.inference.enable_model_warmup && config.ml.level1.inference.warmup_iterations > 0) {
                 log->info("🧪 Warming up Level 1 model ({} iterations)...",
-                           config.ml.inference.warmup_iterations);
+                           config.ml.level1.inference.warmup_iterations);
 
-                std::vector<float> dummy_features(static_cast<size_t>(config.ml.level1.features_count), 0.0f);
-                for (int i = 0; i < config.ml.inference.warmup_iterations; ++i) {
+                std::vector<float> dummy_features(model->get_num_features(), 0.0f);
+                for (int i = 0; i < config.ml.level1.inference.warmup_iterations; ++i) {
                     model->predict(dummy_features);
                 }
 
                 log->info("✅ Model warmup complete");
             }
         } else {  // [HEADS-SWITCH-D305] level1 apagada: el ml-detector arranca igual, sin rasgos ni inferencia level1
-            log->warn("[HEADS] level1 DESACTIVADA por configuracion (ml.level1.enabled=false): el ml-detector "
-                      "arranca sin extraccion ni inferencia level1");
+            log->warn("[HEADS] level1 DESACTIVADA por configuracion (sin bloque, enabled=false o sin ruta valida): "
+                      "el ml-detector arranca sin extraccion ni inferencia level1");
         }
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -265,7 +267,7 @@ int main(int argc, char* argv[]) {
         if (config.ml.level2.ransomware.enabled) {
             log->info("📦 Loading Level 2 Ransomware Detector (Embedded C++20)");
             log->info("   Type: RandomForest-Embedded (100 trees, 3764 nodes)");
-            log->info("   Threshold: {}", config.ml.thresholds.level2_ransomware);
+            log->info("   Threshold: {}", config.ml.level2.ransomware.threshold);
             log->info("   Implementation: Native C++20 (no ONNX)");
 
             ransomware_detector = std::make_shared<ml_defender::RansomwareDetector>();
@@ -305,7 +307,7 @@ int main(int argc, char* argv[]) {
             log->info("📦 Loading Level 3 Traffic Detector (Embedded C++20)");
             log->info("   Clases: Internet vs Internal");
             log->info("   Type: RandomForest-Embedded (100 trees, 1,014 nodes)");
-            log->info("   Threshold: {}", config.ml.thresholds.level3_web);
+            log->info("   Threshold: {}", config.ml.level3.web.threshold);
             log->info("   Implementation: Native C++20 (no ONNX)");
 
             traffic_detector = std::make_shared<ml_defender::TrafficDetector>();
@@ -341,7 +343,7 @@ int main(int argc, char* argv[]) {
             log->info("📦 Loading Level 3 Internal Detector (Embedded C++20)");
             log->info("   Clases: Benign vs Suspicious");
             log->info("   Type: RandomForest-Embedded (100 trees, 940 nodes)");
-            log->info("   Threshold: {}", config.ml.thresholds.level3_internal);
+            log->info("   Threshold: {}", config.ml.level3.internal.threshold);
             log->info("   Implementation: Native C++20 (no ONNX)");
             log->info("   Detection: Lateral Movement, Data Exfiltration");
 

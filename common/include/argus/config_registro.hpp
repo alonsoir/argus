@@ -151,6 +151,14 @@ public:
         escribir(*log_, c);
     }
 
+    // Un bloque que el JSON no trae a propósito (una cabeza que esta instalación no usa): no hay defecto ni nada que
+    // arreglar, así que no cuenta para [CONFIG-RESUMEN]. [CONFIG-RETIRADOS-D360]
+    void no_configurado(const std::string& campo, const std::string& msg) {
+        Campo c = base(Nivel::config, campo, "", "ninguno", "", "CFG_NO_CONFIGURADO");
+        c.msg = msg;
+        escribir(*log_, c);
+    }
+
     // Falta, o no vale, y no hay defecto posible: el proceso sigue sin ello.
     void aviso(const std::string& campo, const std::string& motivo, const std::string& msg) {
         Campo c = base(Nivel::aviso, campo, "", "ninguno", motivo, "CFG_SIN_DEFECTO");

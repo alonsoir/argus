@@ -1,7 +1,7 @@
 // ml-detector/tests/unit/test_config_retirados.cpp — [CONFIG-RETIRADOS-D360] los campos que eran obligatorios y que
 // ningún código leía (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001). Predicciones escritas antes de compilar:
 //   1 el JSON del repo carga y no trae ninguno: 0 líneas [CONFIG-OBSOLETO];
-//   2 con los campos antiguos devueltos al JSON: carga igual, una línea [CONFIG-OBSOLETO] por entrada de la lista (88:
+//   2 con los campos antiguos devueltos al JSON: carga igual, una línea [CONFIG-OBSOLETO] por entrada de la lista (87:
 //     los bloques retirados enteros son una), con el mensaje que pide borrarlo y abrir una PR; nada más cambia;
 //   3 un bloque retirado con otro tipo (una cadena) también se dice; un JSON sin ninguno de los bloques retirados no
 //     echa nada en falta.
@@ -75,7 +75,7 @@ int main() {
     const json repo = json::parse(f);
     const auto retirados = ml_detector::ConfigLoader::campos_retirados();
 
-    comprueba(retirados.size() == 88, "la lista tiene 88 entradas", std::to_string(retirados.size()));
+    comprueba(retirados.size() == 87, "la lista tiene 87 entradas", std::to_string(retirados.size()));
     comprueba(std::set<std::string>(retirados.begin(), retirados.end()).size() == retirados.size(), "sin repetidas");
 
     // 1
@@ -120,7 +120,6 @@ int main() {
         {"ml.level2.ransomware.model_type", "RandomForest-Embedded"}, {"ml.level2.ransomware.description", "Ransomware Detection"},
         {"ml.level2.ransomware.requires_scaling", false}, {"ml.level2.ransomware.timeout_ms", 1}, {"ml.level2.ransomware.implementation", "native_cpp"},
         {"ml.level2.ransomware.features", json::array({"io_intensity", "entropy"})},
-        {"ml.level2.ransomware.threshold", 0.75},
         {"ml.level3.internal.name", "internal_detector_embedded"}, {"ml.level3.internal.model_file", ""}, {"ml.level3.internal.features_count", 10},
         {"ml.level3.internal.model_type", "RandomForest-Embedded"}, {"ml.level3.internal.description", "Internal Traffic Analysis"},
         {"ml.level3.internal.requires_scaling", false}, {"ml.level3.internal.timeout_ms", 1}, {"ml.level3.internal.implementation", "native_cpp"},
@@ -183,28 +182,27 @@ int main() {
     for (const auto& [r, v] : antiguos) poner(viejo, r, v);
     const auto b = cargar(viejo, "viejo");
     comprueba(b.ok, "2 el JSON antiguo carga igual", b.error);
-    comprueba(cuenta(b.log, "[CONFIG-OBSOLETO]") == 88, "2 88 líneas [CONFIG-OBSOLETO]",
+    comprueba(cuenta(b.log, "[CONFIG-OBSOLETO]") == 87, "2 87 líneas [CONFIG-OBSOLETO]",
               std::to_string(cuenta(b.log, "[CONFIG-OBSOLETO]")));
     for (const auto& r : retirados) {
         comprueba(cuenta(b.log, "[CONFIG-OBSOLETO] comp=ml-detector campo=" + r + " ") == 1, "2 una línea para " + r);
     }
-    comprueba(cuenta(b.log, "candidato inmediato a ser borrado") == 88 && cuenta(b.log, "abre una PR") == 88,
+    comprueba(cuenta(b.log, "candidato inmediato a ser borrado") == 87 && cuenta(b.log, "abre una PR") == 87,
               "2 cada una pide borrarlo y abrir una PR", b.log.substr(0, 600));
     comprueba(b.ok && a.ok && b.c.zmq.connection_settings.linger_ms == a.c.zmq.connection_settings.linger_ms &&
                   b.c.network.input_socket.endpoint == a.c.network.input_socket.endpoint &&
                   b.c.network.output_socket.high_water_mark == a.c.network.output_socket.high_water_mark &&
                   b.c.ml.level1.model_file == a.c.ml.level1.model_file &&
-                  b.c.ml.level1.features_count == a.c.ml.level1.features_count &&
-                  b.c.ml.thresholds.level2_ransomware == a.c.ml.thresholds.level2_ransomware &&
+                  b.c.ml.level2.ransomware.threshold == a.c.ml.level2.ransomware.threshold &&
                   b.c.ml.level2.ransomware.enabled == a.c.ml.level2.ransomware.enabled &&
                   b.c.ml.level3.web.enabled == a.c.ml.level3.web.enabled &&
                   b.c.ml.level3.internal.enabled == a.c.ml.level3.internal.enabled &&
-                  b.c.ml.inference.intra_op_threads == a.c.ml.inference.intra_op_threads &&
+                  b.c.ml.level1.inference.intra_op_threads == a.c.ml.level1.inference.intra_op_threads &&
                   b.c.monitoring.stats_interval_seconds == a.c.monitoring.stats_interval_seconds &&
                   b.c.monitoring.heads_log_interval_seconds == a.c.monitoring.heads_log_interval_seconds &&
                   b.c.monitoring.alerts.max_memory_usage_mb == a.c.monitoring.alerts.max_memory_usage_mb &&
                   b.c.logging.level == a.c.logging.level && b.c.logging.file == a.c.logging.file &&
-                  b.c.ml.inference.warmup_iterations == a.c.ml.inference.warmup_iterations,
+                  b.c.ml.level1.inference.warmup_iterations == a.c.ml.level1.inference.warmup_iterations,
               "2 lo que sí se lee no cambia");
     comprueba(b.defectos == a.defectos && b.avisos == a.avisos, "2 los obsoletos no cuentan en el resumen");
 

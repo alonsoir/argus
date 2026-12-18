@@ -2,6 +2,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <iostream>
+#include <utility>
 #include "heads_config.hpp"  // [HEADS-TESTS-D305]
 
 namespace ml_detector {
@@ -48,7 +49,7 @@ constexpr const char* kRetiradosD360[] = {
     "ml.level2.ransomware.description",
     "ml.level2.ransomware.requires_scaling",
     "ml.level2.ransomware.timeout_ms",
-    "ml.level2.ransomware.threshold",
+    // ml.level2.ransomware.threshold salió de aquí (DAY360): era un umbral falso que nadie leía y ahora es el de verdad
     "ml.level2.ransomware.implementation",
     "ml.level2.ransomware.features",
     "ml.level3.internal.name",
@@ -113,6 +114,46 @@ constexpr const char* kMsgRetirado =
     "ningún código lo usa (medido DAY360) y ya no está en el JSON de referencia: es candidato inmediato a ser borrado. "
     "Quítalo de este JSON y, por favor, abre una PR para que desaparezca también de la plantilla de la que sale";
 
+// [CONFIG-RETIRADOS-D360] Campos que cambiaron de sitio: cada cabeza lleva en su bloque todo lo suyo (decisión de Alonso
+// DAY360). Si un JSON aún los trae en el sitio antiguo, se dice con [CONFIG-OBSOLETO] y de ahí no se leen.
+constexpr std::pair<const char*, const char*> kMovidosD360[] = {
+    {"ml.models_base_dir", "ml.level1.models_base_dir"},
+    {"ml.thresholds.level1_attack", "ml.level1.threshold"},
+    {"ml.thresholds.level2_ransomware", "ml.level2.ransomware.threshold"},
+    {"ml.thresholds.level3_web", "ml.level3.web.threshold"},
+    {"ml.thresholds.level3_internal", "ml.level3.internal.threshold"},
+    {"ml.inference.enable_model_warmup", "ml.level1.inference.enable_model_warmup"},
+    {"ml.inference.warmup_iterations", "ml.level1.inference.warmup_iterations"},
+    {"ml.inference.intra_op_threads", "ml.level1.inference.intra_op_threads"},
+};
+
+constexpr const char* kMsgRasgos =
+    "el número de rasgos lo dice el modelo ONNX (ONNXModel lo lee al cargarlo), no el JSON: el campo se ignora; quítalo "
+    "de este JSON y de la plantilla de la que sale";
+
+// Defectos de LABORATORIO: los mismos valores que trae el JSON de referencia. Los rangos son límites amplios de
+// cordura; el valor bueno para cada instalación lo elige y lo comprueba el despliegue (Jenkins/Jinja/Ansible).
+constexpr double kUmbralLevel1 = 0.65;
+constexpr double kUmbralRansomware = 0.75;
+constexpr double kUmbralWeb = 0.6;
+constexpr double kUmbralInternal = 0.65;
+constexpr bool kWarmupDefecto = true;
+constexpr long long kWarmupIteraciones = 10;
+constexpr long long kIntraOpHilos = 4;
+
+constexpr const char* kFormatoRuta = "ruta del sistema: no vacía, hasta 4096 caracteres, sin caracteres de control";
+
+// Ruta del sistema: no vacía, hasta 4096 caracteres y sin caracteres de control. Que exista y se pueda leer o escribir lo
+// comprueba quien la usa (y, antes, el despliegue).
+bool ruta_valida(const std::string& s) {
+    if (s.empty() || s.size() > 4096) return false;
+    for (const char ch : s) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (c < 0x20 || c == 0x7f) return false;
+    }
+    return true;
+}
+
 // ¿Trae el JSON esta ruta "a.b.c"? Solo baja por objetos: un tipo inesperado por el camino es «no».
 bool trae(const nlohmann::json& j, const std::string& ruta) {
     const nlohmann::json* n = &j;
@@ -133,6 +174,12 @@ bool trae(const nlohmann::json& j, const std::string& ruta) {
 
 std::vector<std::string> ConfigLoader::campos_retirados() {
     return {std::begin(kRetiradosD360), std::end(kRetiradosD360)};
+}
+
+std::vector<std::pair<std::string, std::string>> ConfigLoader::campos_movidos() {
+    std::vector<std::pair<std::string, std::string>> v;
+    for (const auto& [antes, ahora] : kMovidosD360) v.emplace_back(antes, ahora);
+    return v;
 }
 
 ConfigLoader::ConfigLoader(const std::string& config_path)
@@ -201,6 +248,13 @@ DetectorConfig ConfigLoader::load() {
     for (const char* campo : kRetiradosD360) {
         if (trae(json_, campo)) registro_.obsoleto(campo, kMsgRetirado);
     }
+    for (const auto& [antes, ahora] : kMovidosD360) {
+        if (trae(json_, antes)) {
+            registro_.obsoleto(antes, std::string("este campo ahora va en ") + ahora + " (cada cabeza lleva en su bloque "
+                               "todo lo suyo, DAY360); aquí se ignora: muévelo en este JSON y en la plantilla de la que sale");
+        }
+    }
+    if (trae(json_, "ml.level1.features_count")) registro_.obsoleto("ml.level1.features_count", kMsgRasgos);
     
     // ========================================
     // Network
@@ -234,65 +288,107 @@ DetectorConfig ConfigLoader::load() {
     config.etcd.bloque = json_.contains("etcd") ? json_["etcd"] : nlohmann::json();
     
     // ========================================
-    // ML
+    // ML [CONFIG-RETIRADOS-D360] cada cabeza está en el JSON con todo lo suyo, o no está (decisión de Alonso DAY360):
+    // sin bloque no se configura, no se le aplica ningún defecto y no participa en la inferencia. Los campos de una
+    // cabeza solo se leen si está encendida.
     // ========================================
     {
-        auto& ml = json_["ml"];
-        config.ml.models_base_dir = get_required<std::string>(ml, "models_base_dir", "ml");
-        
-        // Thresholds
-        auto& thresh = ml["thresholds"];
-        config.ml.thresholds.level1_attack = get_required<float>(thresh, "level1_attack", "ml.thresholds");
-        // [DDOS-V1-RETIRE-D306] la cabeza DDoS v1 se retiro: si el JSON aun trae su umbral, se avisa y se ignora
-        if (thresh.contains("level2_ddos")) {
+        namespace cn = argus::config_nlohmann;
+        const auto ml = cn::bloque(json_, "ml");
+        const auto no_configurada = [this](const std::string& ctx) {
+            registro_.no_configurado(ctx, "cabeza sin bloque en el JSON: no se configura, no se le aplica ningún defecto "
+                                          "y no participa en la inferencia");
+        };
+
+        // [DDOS-V1-RETIRE-D306] la cabeza DDoS v1 se retiro: si el JSON aun trae su umbral o su bloque, se avisa y se
+        // ignora
+        if (trae(json_, "ml.thresholds.level2_ddos")) {
             registro_.obsoleto("ml.thresholds.level2_ddos", "la cabeza DDoS v1 se retiró (DAY306); el campo se ignora: "
                                "quítalo del JSON. La cabeza DDoS vigente es ml.ddos_v2");
         }
-        config.ml.thresholds.level2_ransomware = get_required<float>(thresh, "level2_ransomware", "ml.thresholds");
-        config.ml.thresholds.level3_web = get_required<float>(thresh, "level3_web", "ml.thresholds");
-        config.ml.thresholds.level3_internal = get_required<float>(thresh, "level3_internal", "ml.thresholds");
-
-        // [DDOS-V2-D293] ml.ddos_v2: el JSON manda; si un campo falta o es inválido se aplica el defecto validado,
-        // se dice con [CONFIG-DEFAULT] (argus/config_registro.hpp) y el ml-detector arranca igual.
-        {
-            const auto d2 = argus::config_nlohmann::bloque(ml, "ddos_v2");
-            config.ml.ddos_v2.enabled = heads::read_enabled(d2, "ml.ddos_v2", registro_);  // [HEADS-DEFAULT-OFF-D305]
-            config.ml.ddos_v2.k_ratio =
-                registro_.real("ml.ddos_v2.k_ratio", argus::config_nlohmann::real(d2, "k_ratio"), 3.0, 1.5, 50.0);
-        }
-        
-        // Level 1
-        auto& l1 = ml["level1"];
-        config.ml.level1.enabled = heads::read_enabled(l1, "ml.level1", registro_);  // [HEADS-SWITCH-D305]
-        config.ml.level1.model_file = get_required<std::string>(l1, "model_file", "ml.level1");
-        config.ml.level1.features_count = get_required<int>(l1, "features_count", "ml.level1");
-        
-        // Level 2
-        auto& l2 = ml["level2"];
-        
-        // [DDOS-V1-RETIRE-D306] la cabeza DDoS v1 se retiro: si el JSON aun trae su bloque, se avisa y se ignora
-        if (l2.contains("ddos")) {
+        if (trae(json_, "ml.level2.ddos")) {
             registro_.obsoleto("ml.level2.ddos", "la cabeza DDoS v1 se retiró (DAY306); el bloque se ignora: quítalo del "
                                "JSON. La cabeza DDoS vigente es ml.ddos_v2");
         }
-        
-        auto& l2ransom = l2["ransomware"];
-        config.ml.level2.ransomware.enabled = heads::read_enabled(l2ransom, "ml.level2.ransomware", registro_);  // [HEADS-SWITCH-D305]
-        
-        // Level 3
-        auto& l3 = ml["level3"];
-        
-        auto& l3int = l3["internal"];
-        config.ml.level3.internal.enabled = heads::read_enabled(l3int, "ml.level3.internal", registro_);  // [HEADS-SWITCH-D305]
-        
-        auto& l3web = l3["web"];
-        config.ml.level3.web.enabled = heads::read_enabled(l3web, "ml.level3.web", registro_);  // [HEADS-SWITCH-D305]
-        
-        // Inference
-        auto& inf = ml["inference"];
-        config.ml.inference.enable_model_warmup = get_required<bool>(inf, "enable_model_warmup", "ml.inference");
-        config.ml.inference.warmup_iterations = get_required<int>(inf, "warmup_iterations", "ml.inference");
-        config.ml.inference.intra_op_threads = get_required<int>(inf, "intra_op_threads", "ml.inference");
+
+        // [DDOS-V2-D293] ml.ddos_v2: el JSON manda; si un campo falta o es inválido se aplica el defecto validado,
+        // se dice con [CONFIG-DEFAULT] (argus/config_registro.hpp) y el ml-detector arranca igual.
+        if (cn::campo(ml, "ddos_v2") == nullptr) {
+            no_configurada("ml.ddos_v2");
+        } else {
+            const auto d2 = cn::bloque(ml, "ddos_v2");
+            config.ml.ddos_v2.enabled = heads::read_enabled(d2, "ml.ddos_v2", registro_);  // [HEADS-DEFAULT-OFF-D305]
+            if (config.ml.ddos_v2.enabled) {
+                config.ml.ddos_v2.k_ratio =
+                    registro_.real("ml.ddos_v2.k_ratio", cn::real(d2, "k_ratio"), 3.0, 1.5, 50.0);
+            }
+        }
+
+        // level1 (ONNX): sus rutas no tienen defecto (decisión de Alonso DAY360). enabled=true sin ruta válida es como
+        // enabled=false, y se avisa.
+        if (cn::campo(ml, "level1") == nullptr) {
+            no_configurada("ml.level1");
+        } else {
+            const auto l1 = cn::bloque(ml, "level1");
+            bool activa = heads::read_enabled(l1, "ml.level1", registro_);  // [HEADS-SWITCH-D305]
+            // Una ruta de modelo: la del JSON si vale; si no, aviso y level1 no se activa.
+            const auto ruta_modelo = [&](const char* clave, std::string& destino) {
+                const auto l = cn::texto(l1, clave);
+                const std::string campo = std::string("ml.level1.") + clave;
+                if (l.valor && ruta_valida(*l.valor)) {
+                    registro_.json(campo, *l.valor);
+                    destino = *l.valor;
+                    return true;
+                }
+                std::string msg = l.hay ? "valor no válido en el JSON: " + argus::config_log::acotado(l.crudo) + "; "
+                                        : std::string("falta en el JSON; ");
+                msg += kFormatoRuta;
+                msg += ". Una ruta de modelo no tiene valor por defecto: level1 NO se activa aunque enabled sea true; el "
+                       "ml-detector arranca igual";
+                registro_.aviso(campo, !l.hay ? "ausente" : !l.valor ? "tipo" : "formato", msg);
+                return false;
+            };
+            if (activa) {
+                const bool dir = ruta_modelo("models_base_dir", config.ml.level1.models_base_dir);
+                const bool fic = ruta_modelo("model_file", config.ml.level1.model_file);
+                activa = dir && fic;
+            }
+            if (activa) {
+                config.ml.level1.threshold = static_cast<float>(
+                    registro_.real("ml.level1.threshold", cn::real(l1, "threshold"), kUmbralLevel1, 0.0, 1.0));
+                const auto inf = cn::bloque(l1, "inference");
+                config.ml.level1.inference.enable_model_warmup = registro_.booleano(
+                    "ml.level1.inference.enable_model_warmup", cn::booleano(inf, "enable_model_warmup"), kWarmupDefecto);
+                config.ml.level1.inference.warmup_iterations = static_cast<int>(registro_.entero(
+                    "ml.level1.inference.warmup_iterations", cn::entero(inf, "warmup_iterations"), kWarmupIteraciones, 0,
+                    1000));
+                config.ml.level1.inference.intra_op_threads = static_cast<int>(registro_.entero(
+                    "ml.level1.inference.intra_op_threads", cn::entero(inf, "intra_op_threads"), kIntraOpHilos, 1, 64));
+            }
+            config.ml.level1.enabled = activa;
+        }
+
+        // [CONFIG-RETIRADOS-D360] las tres cabezas embebidas en el binario: enabled y, si está encendida, su umbral
+        const auto embebida = [&](const nlohmann::json& padre, const char* clave, const std::string& ctx, double umbral,
+                                  DetectorConfig::CabezaEmbebida& cab) {
+            if (cn::campo(padre, clave) == nullptr) return no_configurada(ctx);
+            const auto b = cn::bloque(padre, clave);
+            cab.enabled = heads::read_enabled(b, ctx, registro_);  // [HEADS-SWITCH-D305]
+            if (cab.enabled) {
+                cab.threshold =
+                    static_cast<float>(registro_.real(ctx + ".threshold", cn::real(b, "threshold"), umbral, 0.0, 1.0));
+            }
+        };
+        const auto l2 = cn::bloque(ml, "level2");
+        const auto l3 = cn::bloque(ml, "level3");
+        embebida(l2, "ransomware", "ml.level2.ransomware", kUmbralRansomware, config.ml.level2.ransomware);
+        embebida(l3, "web", "ml.level3.web", kUmbralWeb, config.ml.level3.web);
+        embebida(l3, "internal", "ml.level3.internal", kUmbralInternal, config.ml.level3.internal);
+
+        if (!config.ml.ddos_v2.enabled && !config.ml.level1.enabled && !config.ml.level2.ransomware.enabled &&
+            !config.ml.level3.web.enabled && !config.ml.level3.internal.enabled) {
+            registro_.aviso("ml", "sin_cabezas", "ninguna cabeza activa: el ml-detector arranca, pero no clasifica nada");
+        }
     }
     
     // ========================================
