@@ -9,12 +9,15 @@
 # el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos 100 s por componente. El sniffer se engancha a sus
 # interfaces como siempre y las suelta al parar; su CSV va apagado y su estado por víctima, en el directorio de prueba. El
 # firewall va en dry_run (no toca ipset ni iptables) y escribe su log, su CSV y la caché del manifiesto en ese directorio.
-# Uso: config_resumen_vm.sh <ml-detector|sniffer|firewall-acl-agent> <directorio del binario>   (el de make <componente>-start, según PROFILE)
+# Uso: config_resumen_vm.sh <ml-detector|sniffer|firewall-acl-agent|etcd-server> <directorio del binario>   (el de make <componente>-start, según PROFILE)
 set -u
 COMP=${1:?uso: config_resumen_vm.sh <componente> <directorio del binario>}
 DIR=${2:?uso: config_resumen_vm.sh <componente> <directorio del binario>}
 PREPARAR=""  # lo que cambia en los dos JSON para que la prueba no toque nada del pipeline
 AVISOS=0     # [CONFIG-AVISO] que provoca ROMPER
+[ "$(id -u)" = 0 ] || { echo "❌ hace falta root"; exit 1; }
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
 case "$COMP" in
   ml-detector)
     ORIGEN=/etc/ml-defender/ml-detector/ml_detector_config.json
@@ -34,12 +37,20 @@ case "$COMP" in
     AVISOS=1
     CAMPOS=ddos_shadow.m,hmac_key.check_interval_seconds,protegidos.hospital_id,protegidos.aviso_sec
     ;;
+  etcd-server)
+    # el de los Actos I y III: HTTP en 127.0.0.1, registro y claves en memoria. Con otro puerto y con una semilla propia, de
+    # usar y tirar: con la del defender, Falco daría un CRITICAL (allí no hay ningún etcd-server de producción que la lea)
+    ORIGEN=/vagrant/etcd-server/config/etcd-server.smoke-enterprise.json
+    head -c 32 /dev/urandom > "$T/seed.bin" && chmod 0400 "$T/seed.bin" || { echo "❌ no se pudo crear la semilla"; exit 1; }
+    PREPARAR="d['server']['port'] = 23790; d['identity']['keys_dir'] = '$T'; "
+    ROMPER='d["server"]["port"] = 80; d["secrets"]["default_key_length_bytes"] = "32"; d["heartbeat"].pop("check_interval_seconds"); d["protegidos"].pop("hospital_id")'
+    AVISOS=1
+    CAMPOS=server.port,secrets.default_key_length_bytes,heartbeat.check_interval_seconds,protegidos.hospital_id
+    ;;
   *) echo "❌ componente desconocido: $COMP"; exit 1 ;;
 esac
-[ "$(id -u)" = 0 ] || { echo "❌ hace falta root"; exit 1; }
 [ -x "$DIR/$COMP" ] || { echo "❌ falta $DIR/$COMP: compílalo antes"; exit 1; }
 if pgrep -x "${COMP:0:15}" > /dev/null; then echo "❌ $COMP ya está en marcha: make pipeline-stop"; exit 1; fi
-T=$(mktemp -d)
 P=/etc/ml-defender/config-resumen-prueba
 PID=""
 parar() {  # 0 si paró con SIGTERM; si no, SIGKILL y 1
@@ -63,7 +74,7 @@ preparar() {  # destino código_python
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     d = json.load(f)
-d["etcd"].pop("endpoints")
+d.get("etcd", {}).pop("endpoints", None)  # el etcd-server no tiene ese bloque
 exec(sys.argv[3])
 with open(sys.argv[2], "w", encoding="utf-8") as f:
     json.dump(d, f, ensure_ascii=False)

@@ -72,6 +72,16 @@ inline Leido<bool> booleano(const nlohmann::json& bloque, const std::string& cla
     return l;
 }
 
+inline Leido<std::string> texto(const nlohmann::json& bloque, const std::string& clave) {
+    Leido<std::string> l;
+    const auto* v = campo(bloque, clave);
+    if (v == nullptr) return l;
+    l.hay = true;
+    l.crudo = v->dump();
+    if (v->is_string()) l.valor = v->get<std::string>();
+    return l;
+}
+
 // config_avisos.repetir_segundos, con la misma regla y los mismos límites en todos los componentes.
 inline long long repetir_segundos(const nlohmann::json& raiz, argus::config_log::Registro& reg) {
     namespace cl = argus::config_log;

@@ -133,7 +133,7 @@
     ]
   },
   "protegidos": {
-    "_doc": "[PROTEGIDOS-MANIFIESTO-D318] ADR-060 8e.3b. hospital_id: el hospital al que sirve ESTE etcd-server ([a-z0-9-], de 1 a 64); sin valor sano por defecto: ausente o mal formado = [CONFIG-DEFAULT] y GET/PUT /v1/protegidos responden 503. Ansible (make deploy-configs) lo escribe desde argus_hospital_id del inventario. GET /v1/protegidos da el sobre vigente (firewall-acl-agent, argus-infra); PUT /v1/protegidos solo con certificado OU=argus-infra: el etcd-server verifica firma (clave publica compilada, la misma que el firewall), formato, limites, hospital y version > la vigente antes de guardarlo en etcd (protegidos/vigente y protegidos/v/<N>). [PROTEGIDOS-MANIFIESTO-D319] GET /v1/protegidos/v/{n} solo con certificado OU=argus-infra: la versi\u00f3n n del hist\u00f3rico tal cual (n: decimal >= 1 sin ceros a la izquierda; 404 si no existe), para el diff y el deshacer de argus-infra.",
+    "_doc": "[PROTEGIDOS-MANIFIESTO-D318] ADR-060 8e.3b. hospital_id: el hospital al que sirve ESTE etcd-server ([a-z0-9-], de 1 a 64); sin valor sano por defecto: ausente o mal formado = [CONFIG-AVISO] y GET/PUT /v1/protegidos responden 503. Ansible (make deploy-configs) lo escribe desde argus_hospital_id del inventario. GET /v1/protegidos da el sobre vigente (firewall-acl-agent, argus-infra); PUT /v1/protegidos solo con certificado OU=argus-infra: el etcd-server verifica firma (clave publica compilada, la misma que el firewall), formato, limites, hospital y version > la vigente antes de guardarlo en etcd (protegidos/vigente y protegidos/v/<N>). [PROTEGIDOS-MANIFIESTO-D319] GET /v1/protegidos/v/{n} solo con certificado OU=argus-infra: la versi\u00f3n n del hist\u00f3rico tal cual (n: decimal >= 1 sin ceros a la izquierda; 404 si no existe), para el diff y el deshacer de argus-infra.",
     "hospital_id": "hospital-lab"
   },
   "almacen": {
@@ -187,6 +187,10 @@
     "_doc": "[VAULT-VIGIA-D358] Solo en la versión enterprise (identidad en Vault); en community no se usa. Enteros. vault_check_seconds [5, 3600]: cada cuánto se pregunta a Vault si sigue vivo. notice_seconds [10, 3600]: cada cuánto se repite el aviso [autonomy] mientras Vault no responda. Ausente, de otro tipo o fuera de rango (también 0): [CONFIG-DEFAULT] y el defecto, 30 y 300. Sin Vault se sigue con las claves ya cargadas (o las de la caché al arrancar) y el firewall no corta nada (decisión de Alonso DAY358).",
     "vault_check_seconds": 30,
     "notice_seconds": 300
+  },
+  "config_avisos": {
+    "_doc": "[CONFIG-REGISTRO-D359] repetir_segundos: entero en [60, 86400], defecto 3600. Si algún campo no sale de este JSON (falta, es de otro tipo, está fuera de rango o rompe una regla con otro), el etcd-server aplica su valor por defecto, lo dice al arrancar con [CONFIG-DEFAULT] (o con [CONFIG-AVISO], si no hay defecto posible) y repite cada repetir_segundos una línea [CONFIG-RESUMEN] con los campos que hay que revisar. Con todo bien, no repite nada. --check-config no acepta ninguno de los dos.",
+    "repetir_segundos": 3600
   },
   "secrets": {
     "_doc": "HMAC (ADR-004). Enteros. default_key_length_bytes [32, 64], grace_period_seconds [1, 86400], min_rotation_interval_seconds [1, 86400]. Regla: min_rotation_interval_seconds >= grace_period_seconds (si no, los dos van a defecto).",

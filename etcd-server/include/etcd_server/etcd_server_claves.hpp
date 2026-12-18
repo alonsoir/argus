@@ -62,162 +62,45 @@ inline bool nombre_ok(const std::string& s) {
 }
 }  // namespace detalle_claves
 
-inline ResultadoAlmacenClaves parse_almacen_claves_config(const nlohmann::json& root, std::ostream& aviso = std::cerr,
-                                                          std::ostream& info = std::cout) {
+inline ResultadoAlmacenClaves parse_almacen_claves_config(const nlohmann::json& root, argus::config_log::Registro& reg,
+                                                          std::ostream& aviso = std::cerr, std::ostream& info = std::cout) {
     ResultadoAlmacenClaves r;
     AlmacenClavesConfig& c = r.cfg;
     const AlmacenClavesConfig d{};
-    static const nlohmann::json kVacio = nlohmann::json::object();
-    const nlohmann::json* blk = &kVacio;
-    if (root.is_object() && root.contains("almacen_claves")) {
-        if (root["almacen_claves"].is_object()) {
-            blk = &root["almacen_claves"];
-        } else {
-            aviso << "[CONFIG-DEFAULT] almacen_claves no es un objeto: se tratan todos sus campos como ausentes"
-                  << std::endl;
-        }
-    }
-    auto ausente = [&](const char* campo, const std::string& formato, const std::string& def) {
-        aviso << "[CONFIG-DEFAULT] almacen_claves." << campo << " ausente (" << formato << "): se usa " << def
-              << std::endl;
-        ++r.defectos;
-        return std::string("DEFECTO: ausente");
-    };
-    auto malo = [&](const char* campo, const nlohmann::json& v, const std::string& formato, const std::string& def) {
-        aviso << "[CONFIG-DEFAULT] almacen_claves." << campo << "=" << v.dump() << " mal formado (" << formato
-              << "): se usa " << def << std::endl;
-        ++r.defectos;
-        return std::string("DEFECTO: mal formado");
-    };
-
-    std::string o_modo = "JSON";
-    if (!blk->contains("modo")) {
-        o_modo = ausente("modo", "\"vault\" o \"memoria\"", d.modo);
-    } else {
-        const auto& v = (*blk)["modo"];
-        if (v.is_string() && (v.get<std::string>() == "vault" || v.get<std::string>() == "memoria")) {
-            c.modo = v.get<std::string>();
-        } else {
-            o_modo = malo("modo", v, "\"vault\" o \"memoria\"; una errata nunca rebaja a memoria", d.modo);
-        }
-    }
-    const bool vault = c.modo == "vault";
-    // Campos de conexión: sin defecto en modo vault (fatal); en modo memoria no se usan y solo se avisa
-    auto fatal = [&](const std::string& campo, const std::string& que, const std::string& formato) {
-        std::string m = "almacen_claves.";
-        m += campo;
-        m += ' ';
-        m += que;
-        m += " (";
-        m += formato;
-        m += ")";
-        if (vault) {
-            r.fatales.push_back(m);
-            aviso << "[ETCD-VAULT-FATAL] " << m << ": sin dirección de Vault fiable no hay claves; no se arranca"
-                  << std::endl;
-        } else {
-            aviso << "[CONFIG-DEFAULT] " << m << ": no se usa en modo memoria" << std::endl;
-            ++r.defectos;
-        }
-        return std::string(vault ? "FATAL: " : "SIN USO: ") + que;
-    };
-
-    std::string o_addr = "JSON";
-    {
-        const std::string fmt = "lista de 1 a 7 \"https://IPv4:puerto\", sin repetir";
-        if (!blk->contains("vault_addrs")) {
-            o_addr = fatal("vault_addrs", "ausente", fmt);
-        } else {
-            const auto& v = (*blk)["vault_addrs"];
-            bool ok = v.is_array() && !v.empty() && v.size() <= 7;
-            std::vector<std::string> lista;
-            if (ok) {
-                for (const auto& e : v) {
-                    if (!e.is_string() || !detalle_almacen::endpoint_ok(e.get<std::string>())) {
-                        ok = false;
-                        break;
-                    }
-                    for (const auto& x : lista) {
-                        if (x == e.get<std::string>()) ok = false;
-                    }
-                    lista.push_back(e.get<std::string>());
-                }
-            }
-            if (ok) {
-                c.vault_addrs = lista;
-            } else {
-                std::string que = "mal formado: ";
-                que += v.dump();
-                o_addr = fatal("vault_addrs", que, fmt);
-            }
-        }
-    }
-
-    auto ruta = [&](const char* clave, std::string& out) -> std::string {
-        const std::string fmt = "ruta absoluta, sin caracteres de control, hasta 4096";
-        if (!blk->contains(clave)) return fatal(clave, "ausente", fmt);
-        const auto& v = (*blk)[clave];
-        if (!v.is_string() || !detalle_almacen::ruta_ok(v.get<std::string>())) {
-            std::string que = "mal formado: ";
-            que += v.dump();
-            return fatal(clave, que, fmt);
-        }
-        out = v.get<std::string>();
-        return "JSON";
-    };
-    const std::string o_ca = ruta("ca_file", c.ca_file);
-    const std::string o_cert = ruta("cert_file", c.cert_file);
-    const std::string o_key = ruta("key_file", c.key_file);
-
-    auto nombre = [&](const char* clave, const std::string& def, std::string& out) -> std::string {
-        out = def;
-        const std::string fmt = "[a-z0-9-], de 1 a 64";
-        if (!blk->contains(clave)) return ausente(clave, fmt, def);
-        const auto& v = (*blk)[clave];
-        if (!v.is_string() || !detalle_claves::nombre_ok(v.get<std::string>())) return malo(clave, v, fmt, def);
-        out = v.get<std::string>();
-        return "JSON";
-    };
-    const std::string o_mon = nombre("montaje", d.montaje, c.montaje);
-    const std::string o_rol = nombre("rol_login", d.rol_login, c.rol_login);
-
-    auto entero = [&](const char* clave, int def, int mn, int mx, int& out) -> std::string {
-        out = def;
-        const std::string fmt = "entero en [" + std::to_string(mn) + ", " + std::to_string(mx) + "]";
-        if (!blk->contains(clave)) return ausente(clave, fmt, std::to_string(def));
-        const auto& v = (*blk)[clave];
-        if (!v.is_number_integer()) return malo(clave, v, fmt, std::to_string(def));
-        const long long x = v.get<long long>();
-        if (x < mn || x > mx) return malo(clave, v, fmt, std::to_string(def));
-        out = static_cast<int>(x);
-        return "JSON";
-    };
-    const std::string o_to = entero("timeout_ms", d.timeout_ms, 100, 30000, c.timeout_ms);
-    const std::string o_re =
-        entero("reintentos_por_direccion", d.reintentos_por_direccion, 1, 10, c.reintentos_por_direccion);
-    const std::string o_ei = entero("espera_inicial_ms", d.espera_inicial_ms, 10, 10000, c.espera_inicial_ms);
-    std::string o_em = entero("espera_max_ms", d.espera_max_ms, 100, 60000, c.espera_max_ms);
-    if (c.espera_max_ms < c.espera_inicial_ms) {
-        aviso << "[CONFIG-DEFAULT] almacen_claves.espera_max_ms=" << c.espera_max_ms << " < espera_inicial_ms="
-              << c.espera_inicial_ms << " (regla: espera_max_ms >= espera_inicial_ms): se usa espera_max_ms="
-              << c.espera_inicial_ms << std::endl;
-        ++r.defectos;
-        c.espera_max_ms = c.espera_inicial_ms;
-        o_em = "DEFECTO: menor que espera_inicial_ms";
-    }
-    const std::string o_so = entero("sondeo_s", d.sondeo_s, 1, 300, c.sondeo_s);
-    const std::string o_av = entero("aviso_intervalo_s", d.aviso_intervalo_s, 10, 3600, c.aviso_intervalo_s);
-
-    info << "[ETCD-CLAVES] almacen_claves.modo=" << c.modo << " (" << o_modo << ") almacen_claves.vault_addrs="
-         << nlohmann::json(c.vault_addrs).dump() << " (" << o_addr << ") almacen_claves.ca_file=" << c.ca_file << " ("
-         << o_ca << ") almacen_claves.cert_file=" << c.cert_file << " (" << o_cert << ") almacen_claves.key_file="
-         << c.key_file << " (" << o_key << ") almacen_claves.montaje=" << c.montaje << " (" << o_mon
-         << ") almacen_claves.rol_login=" << c.rol_login << " (" << o_rol << ") almacen_claves.timeout_ms="
-         << c.timeout_ms << " (" << o_to << ") almacen_claves.reintentos_por_direccion=" << c.reintentos_por_direccion
-         << " (" << o_re << ") almacen_claves.espera_inicial_ms=" << c.espera_inicial_ms << " (" << o_ei
-         << ") almacen_claves.espera_max_ms=" << c.espera_max_ms << " (" << o_em << ") almacen_claves.sondeo_s="
-         << c.sondeo_s << " (" << o_so << ") almacen_claves.aviso_intervalo_s=" << c.aviso_intervalo_s << " (" << o_av
-         << ")" << std::endl;
+    const auto antes = reg.defectos();
+    const std::string ctx = "almacen_claves";
+    const auto blk = detalle::cn::bloque(root, ctx);
+    c.modo = detalle::texto(reg, blk, ctx, "modo", d.modo,
+                            [](const std::string& v) { return v == "vault" || v == "memoria"; }, "vault|memoria",
+                            "una errata nunca rebaja a memoria");
+    detalle_almacen::CamposDespliegue campos(reg, aviso, blk, ctx, c.modo == "vault", "[ETCD-VAULT-FATAL]",
+                                             "sin dirección de Vault fiable no hay claves; no se arranca", r.fatales);
+    campos.direcciones("vault_addrs", c.vault_addrs);
+    campos.ruta("ca_file", c.ca_file);
+    campos.ruta("cert_file", c.cert_file);
+    campos.ruta("key_file", c.key_file);
+    c.montaje = detalle::texto(reg, blk, ctx, "montaje", d.montaje, detalle_claves::nombre_ok, "[a-z0-9-], de 1 a 64");
+    c.rol_login = detalle::texto(reg, blk, ctx, "rol_login", d.rol_login, detalle_claves::nombre_ok, "[a-z0-9-], de 1 a 64");
+    c.timeout_ms = detalle::entero(reg, blk, ctx, "timeout_ms", d.timeout_ms, 100, 30000);
+    c.reintentos_por_direccion = detalle::entero(reg, blk, ctx, "reintentos_por_direccion", d.reintentos_por_direccion, 1, 10);
+    c.espera_inicial_ms = detalle::entero(reg, blk, ctx, "espera_inicial_ms", d.espera_inicial_ms, 10, 10000);
+    // Regla: la espera máxima no baja de la inicial; si baja, vale la inicial (no el defecto, que también podría ser menor)
+    const bool corta = detalle::previo(blk, "espera_max_ms", d.espera_max_ms, 100, 60000) < c.espera_inicial_ms;
+    c.espera_max_ms = static_cast<int>(reg.entero(
+        ctx + ".espera_max_ms", detalle::cn::entero(blk, "espera_max_ms"), corta ? c.espera_inicial_ms : d.espera_max_ms, 100,
+        60000, corta ? "el de espera_inicial_ms" : "", corta ? "espera_max_ms >= espera_inicial_ms" : ""));
+    c.sondeo_s = detalle::entero(reg, blk, ctx, "sondeo_s", d.sondeo_s, 1, 300);
+    c.aviso_intervalo_s = detalle::entero(reg, blk, ctx, "aviso_intervalo_s", d.aviso_intervalo_s, 10, 3600);
+    r.defectos = static_cast<int>(reg.defectos() - antes);
+    info << "[ETCD-CLAVES] almacen_claves.modo=" << c.modo << " almacen_claves.vault_addrs="
+         << nlohmann::json(c.vault_addrs).dump() << " almacen_claves.ca_file=" << c.ca_file
+         << " almacen_claves.cert_file=" << c.cert_file << " almacen_claves.key_file=" << c.key_file
+         << " almacen_claves.montaje=" << c.montaje << " almacen_claves.rol_login=" << c.rol_login
+         << " almacen_claves.timeout_ms=" << c.timeout_ms
+         << " almacen_claves.reintentos_por_direccion=" << c.reintentos_por_direccion
+         << " almacen_claves.espera_inicial_ms=" << c.espera_inicial_ms << " almacen_claves.espera_max_ms=" << c.espera_max_ms
+         << " almacen_claves.sondeo_s=" << c.sondeo_s << " almacen_claves.aviso_intervalo_s=" << c.aviso_intervalo_s
+         << std::endl;
     return r;
 }
 

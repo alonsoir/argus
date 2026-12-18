@@ -28,6 +28,7 @@
 #include <sstream>
 #include "alert_client.hpp"
 #include "argus/ruta_config.hpp"   // [RUTA-CONFIG-D357]
+#include "argus/config_nlohmann.hpp"  // [CONFIG-REGISTRO-D359]
 #include <iomanip>
 #include <optional>
 #include <cstdio>
@@ -80,44 +81,44 @@ int main(int argc, char** argv) {
         if (!ruta) return 1;
         config_path = *ruta;
     }
+    // [CONFIG-REGISTRO-D359] cada campo, con su valor y su origen; lo que no sale del JSON, en [CONFIG-RESUMEN]
+    argus::config_log::Registro registro("etcd-server", std::cout);
+    if (!arg_config && !check_only) registro.contar_defecto("fichero");
     nlohmann::json root = nlohmann::json::object();
     bool fichero_ok = false;
     {
         std::ifstream f(config_path);
         if (!f.good()) {
-            std::cerr << "[CONFIG-DEFAULT] no se puede abrir " << config_path
-                      << ": se usan los defectos de todos los campos" << std::endl;
+            registro.aviso("fichero", "ausente", "no se puede abrir " + config_path + ": se usan los defectos de todos los campos");
         } else {
             try {
                 root = nlohmann::json::parse(f);
                 fichero_ok = true;
             } catch (const std::exception& e) {
-                std::cerr << "[CONFIG-DEFAULT] " << config_path << " no es JSON válido (" << e.what()
-                          << "): se usan los defectos de todos los campos" << std::endl;
+                registro.aviso("fichero", "formato", config_path + " no es JSON válido (" + e.what() +
+                                                         "): se usan los defectos de todos los campos");
             }
         }
     }
-    const auto leida = argus::etcdcfg::parse_etcd_server_config(root);
+    const auto leida = argus::etcdcfg::parse_etcd_server_config(root, registro);
     const auto& cfg = leida.cfg;
     // [ETCD-AUTHZ-D313] bloques tls y authz del mismo JSON
-    const auto leida_tls = argus::etcdcfg::parse_tls_config(root);
+    const auto leida_tls = argus::etcdcfg::parse_tls_config(root, registro);
     const auto& tls = leida_tls.cfg;
-    auto leida_authz = argus::etcdauthz::parse_authz(root);
+    auto leida_authz = argus::etcdauthz::parse_authz(root, registro);
     // [ETCD-REGISTRO-D313] bloque almacen (etcd real | memoria de transición)
-    const auto leida_almacen = argus::etcdcfg::parse_almacen_config(root);
+    const auto leida_almacen = argus::etcdcfg::parse_almacen_config(root, registro);
     const auto& almacen_cfg = leida_almacen.cfg;
     // [ETCD-CLAVES-D314] bloque almacen_claves (Vault | memoria de transición). Direcciones y certificados de Vault
     // ausentes o mal formados en modo vault: [ETCD-VAULT-FATAL], no se arranca (decisión de Alonso DAY314)
-    const auto leida_claves = argus::etcdcfg::parse_almacen_claves_config(root);
+    const auto leida_claves = argus::etcdcfg::parse_almacen_claves_config(root, registro);
     const auto& claves_cfg = leida_claves.cfg;
     // [PROTEGIDOS-MANIFIESTO-D318] bloque protegidos (hospital_id; sin defecto sano: ausente = 503 en /v1/protegidos)
-    const auto leida_protegidos = argus::protegidos::parse_protegidos_config(root, std::cerr, std::cout);
-    const int defectos = leida.defectos + leida_tls.defectos + leida_authz.defectos + leida_almacen.defectos +
-                         leida_claves.defectos + leida_protegidos.defectos;
-    if (defectos > 0) {
-        std::cerr << "[CONFIG-DEFAULT] " << defectos << " ajustes con valor por defecto en " << config_path
-                  << ": revisarlo" << std::endl;
-    }
+    const auto protegidos_cfg = argus::protegidos::parse_protegidos_config(root, registro, std::cout);
+    const long long avisos_repetir_segundos = argus::config_nlohmann::repetir_segundos(root, registro);
+    registro.escribir_resumen();
+    const auto defectos = registro.defectos();
+    const auto avisos = registro.avisos();
     // En mtls, los tres ficheros deben poder leerse: si no, el servidor no arranca ([ETCD-TLS-FATAL])
     int tls_ilegibles = 0;
     if (tls.modo == "mtls") {
@@ -165,10 +166,10 @@ int main(int argc, char** argv) {
     }
     const int claves_fatales = static_cast<int>(leida_claves.fatales.size()) + claves_ilegibles;
     if (check_only) {
-        const bool limpio = fichero_ok && defectos == 0 && tls_ilegibles == 0 && almacen_ilegibles == 0 &&
+        const bool limpio = fichero_ok && defectos == 0 && avisos == 0 && tls_ilegibles == 0 && almacen_ilegibles == 0 &&
                             almacen_fatales == 0 && claves_fatales == 0;
         std::cout << "[ETCD-CONFIG-CHECK] " << config_path << ": " << (limpio ? "OK" : "CON DEFECTOS")
-                  << " (defectos=" << defectos << ", obsoletos=" << leida.obsoletos << ", tls.modo=" << tls.modo
+                  << " (defectos=" << defectos << ", avisos=" << avisos << ", obsoletos=" << leida.obsoletos << ", tls.modo=" << tls.modo
                   << ", ficheros_tls_ilegibles=" << tls_ilegibles << ", almacen.modo=" << almacen_cfg.modo
                   << ", ficheros_almacen_ilegibles=" << almacen_ilegibles << ", almacen_fatales=" << almacen_fatales
                   << ", almacen_claves.modo=" << claves_cfg.modo
@@ -376,9 +377,9 @@ int main(int argc, char** argv) {
             std::cout << "[PROTEGIDOS-CLAVE] actual huella=" << argus::protegidos::huella_clave_protegidos(k.actual)
                       << (k.hay_siguiente ? " siguiente huella=" + argus::protegidos::huella_clave_protegidos(k.siguiente)
                                           : std::string(" siguiente=ninguna"))
-                      << " (compiladas) hospital=" << (leida_protegidos.cfg.hospital_id.empty()
+                      << " (compiladas) hospital=" << (protegidos_cfg.hospital_id.empty()
                                                            ? std::string("SIN CONFIGURAR (503)")
-                                                           : leida_protegidos.cfg.hospital_id)
+                                                           : protegidos_cfg.hospital_id)
                       << std::endl;
             std::unique_ptr<argus::almacen::IRegistryStore> almacen_prot;
             if (almacen_cfg.modo == "etcd") {
@@ -387,7 +388,7 @@ int main(int argc, char** argv) {
                 almacen_prot = std::make_unique<argus::almacen::MemoriaRegistryStore>();
             }
             g_protegidos = std::make_unique<argus::protegidos::AlmacenProtegidos>(
-                std::move(almacen_prot), k, leida_protegidos.cfg.hospital_id, std::cout);
+                std::move(almacen_prot), k, protegidos_cfg.hospital_id, std::cout);
             g_server->set_protegidos(g_protegidos.get());
         }
 
@@ -448,8 +449,10 @@ int main(int argc, char** argv) {
             if (root.is_object() && root.contains("alerting")) return root;
             return nlohmann::json{{"alerting", {{"enabled", false}}}};
         }());
+        argus::config_log::Repetidor repetidor(avisos_repetir_segundos, std::chrono::steady_clock::now());  // [CONFIG-REGISTRO-D359]
         while (g_server->is_running()) {
             auto now     = std::chrono::steady_clock::now();
+            if (repetidor.toca(now)) registro.escribir_resumen();
             auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
                                now - last_vault_check).count();
 

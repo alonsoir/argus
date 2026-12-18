@@ -16,11 +16,14 @@ using argus::etcdcfg::parse_tls_config;
 using json = nlohmann::json;
 
 namespace {
-struct Salida { std::ostringstream aviso, info; };
+struct Salida {
+    std::ostringstream aviso, info;
+    argus::config_log::Registro reg{"etcd-server", aviso};
+};
 
 std::vector<Regla> tabla_defecto() {
     Salida o;
-    return parse_authz(json::object(), o.aviso, o.info).reglas;
+    return parse_authz(json::object(), o.reg, o.info).reglas;
 }
 Identidad id(const std::string& cn, const std::string& ou) {
     Identidad i;
@@ -74,21 +77,21 @@ std::string texto_tabla(const std::vector<Regla>& t) {
 
 TEST(EtcdServerTls, AusenteVaAMtlsConDefectos) {
     Salida o;
-    auto r = parse_tls_config(json::object(), o.aviso, o.info);
+    auto r = parse_tls_config(json::object(), o.reg, o.info);
     EXPECT_EQ(r.cfg.modo, "mtls");
     EXPECT_EQ(r.cfg.ca_file, "/etc/argus-pki/ca.crt");
     EXPECT_EQ(r.cfg.cert_file, "/etc/argus-pki/etcd-server.crt");
     EXPECT_EQ(r.cfg.key_file, "/etc/argus-pki/etcd-server.key");
     EXPECT_EQ(r.cfg.aviso_http_intervalo_s, 60);
     EXPECT_EQ(r.defectos, 5);
-    EXPECT_NE(o.info.str().find("tls.modo=mtls (DEFECTO: ausente)"), std::string::npos) << o.info.str();
+    EXPECT_NE(o.aviso.str().find("campo=tls.modo valor=mtls origen=defecto motivo=ausente "), std::string::npos) << o.aviso.str();
 }
 
 TEST(EtcdServerTls, ErrataNuncaRebajaAHttp) {
     for (const char* malo : {R"("HTTP")", R"("htp")", R"("")", R"(true)", R"(1)", R"(null)"}) {
         Salida o;
         json root = json::parse(std::string(R"({"tls": {"modo": )") + malo + "}}");
-        auto r = parse_tls_config(root, o.aviso, o.info);
+        auto r = parse_tls_config(root, o.reg, o.info);
         EXPECT_EQ(r.cfg.modo, "mtls") << malo;
         EXPECT_NE(o.aviso.str().find("una errata nunca rebaja a HTTP"), std::string::npos) << malo;
     }
@@ -98,7 +101,7 @@ TEST(EtcdServerTls, HttpExplicitoSeRespeta) {
     Salida o;
     json root = json::parse(R"({"tls": {"modo": "http", "ca_file": "/a/ca.crt", "cert_file": "/a/s.crt",
                                         "key_file": "/a/s.key", "aviso_http_intervalo_s": 10}})");
-    auto r = parse_tls_config(root, o.aviso, o.info);
+    auto r = parse_tls_config(root, o.reg, o.info);
     EXPECT_EQ(r.defectos, 0) << o.aviso.str();
     EXPECT_EQ(r.cfg.modo, "http");
     EXPECT_EQ(r.cfg.ca_file, "/a/ca.crt");
@@ -109,7 +112,7 @@ TEST(EtcdServerTls, RutasYAvisoMalFormados) {
     Salida o;
     json root = json::parse(R"({"tls": {"modo": "mtls", "ca_file": "relativa.crt", "cert_file": 3,
                                         "key_file": "/con\nsalto", "aviso_http_intervalo_s": 9}})");
-    auto r = parse_tls_config(root, o.aviso, o.info);
+    auto r = parse_tls_config(root, o.reg, o.info);
     EXPECT_EQ(r.defectos, 4);
     EXPECT_EQ(r.cfg.ca_file, "/etc/argus-pki/ca.crt");
     EXPECT_EQ(r.cfg.cert_file, "/etc/argus-pki/etcd-server.crt");
@@ -119,21 +122,20 @@ TEST(EtcdServerTls, RutasYAvisoMalFormados) {
 
 TEST(EtcdServerTls, TlsNoObjeto) {
     Salida o;
-    auto r = parse_tls_config(json::parse(R"({"tls": "mtls"})"), o.aviso, o.info);
+    auto r = parse_tls_config(json::parse(R"({"tls": "mtls"})"), o.reg, o.info);
     EXPECT_EQ(r.cfg.modo, "mtls");
     EXPECT_EQ(r.defectos, 5);
-    EXPECT_NE(o.aviso.str().find("tls no es un objeto"), std::string::npos);
 }
 
 // ── tabla authz ──────────────────────────────────────────────────────────────
 
 TEST(EtcdServerAuthz, TablaPorDefectoValidaYAvisada) {
     Salida o;
-    auto r = parse_authz(json::object(), o.aviso, o.info);
+    auto r = parse_authz(json::object(), o.reg, o.info);
     EXPECT_EQ(r.defectos, 1);
     EXPECT_EQ(r.reglas.size(), 16u);  // [ADR045-FUERA-D316] 15 menos las dos de /v1/epoch; [D318] + las dos de /v1/protegidos; [D319] + /v1/protegidos/v/{c}
-    EXPECT_NE(o.aviso.str().find("authz ausente"), std::string::npos);
-    EXPECT_NE(o.info.str().find("[ETCD-AUTHZ] regla 1/16: GET /health permitir=cualquiera (DEFECTO: ausente)"),
+    EXPECT_NE(o.aviso.str().find("campo=authz.reglas valor=\"16 reglas\" origen=defecto motivo=ausente "), std::string::npos);
+    EXPECT_NE(o.info.str().find("[ETCD-AUTHZ] regla 1/16: GET /health permitir=cualquiera\n"),
               std::string::npos) << o.info.str();
 }
 
@@ -153,7 +155,7 @@ TEST(EtcdServerAuthz, ReglaMalFormadaInvalidaLaTablaEntera) {
         Salida o;
         json root = json::parse(std::string(R"({"authz": {"reglas": [
             {"metodo": "GET", "ruta": "/health", "permitir": ["ou:admin"]}, )") + mala + "]}}");
-        auto r = parse_authz(root, o.aviso, o.info);
+        auto r = parse_authz(root, o.reg, o.info);
         EXPECT_EQ(r.defectos, 1) << mala;
         EXPECT_EQ(r.reglas.size(), 16u) << mala;  // la tabla por defecto ENTERA, no la buena a medias
         EXPECT_NE(o.aviso.str().find("authz.reglas[1]"), std::string::npos) << mala << "\n" << o.aviso.str();
@@ -296,7 +298,7 @@ TEST(EtcdServerJsonRepo, TablaDeLosDosJsonIgualAlDefecto) {
     const std::string esperado = texto_tabla(tabla_defecto());
     for (const char* f : {"etcd-server.json", "etcd-server.smoke-enterprise.json"}) {
         Salida o;
-        auto r = parse_authz(leer(f), o.aviso, o.info);
+        auto r = parse_authz(leer(f), o.reg, o.info);
         EXPECT_EQ(r.defectos, 0) << f << "\n" << o.aviso.str();
         EXPECT_EQ(texto_tabla(r.reglas), esperado) << f;
     }
@@ -304,10 +306,10 @@ TEST(EtcdServerJsonRepo, TablaDeLosDosJsonIgualAlDefecto) {
 
 TEST(EtcdServerJsonRepo, TlsSmokeHttpYEtcdServerIgualAlDefecto) {
     Salida o1, o2;
-    auto def = parse_tls_config(leer("etcd-server.smoke-enterprise.json"), o1.aviso, o1.info);
+    auto def = parse_tls_config(leer("etcd-server.smoke-enterprise.json"), o1.reg, o1.info);
     EXPECT_EQ(def.defectos, 0) << o1.aviso.str();
     EXPECT_EQ(def.cfg.modo, "http");  // smoke enterprise de emecas++ (DEBT-VAULT-ENTERPRISE-SMOKE-VM-001)
-    auto vm = parse_tls_config(leer("etcd-server.json"), o2.aviso, o2.info);
+    auto vm = parse_tls_config(leer("etcd-server.json"), o2.reg, o2.info);
     EXPECT_EQ(vm.defectos, 0) << o2.aviso.str();
     const argus::etcdcfg::TlsConfig d{};
     EXPECT_EQ(vm.cfg.modo, d.modo);

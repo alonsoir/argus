@@ -16,6 +16,7 @@
 #include "etcd_server/etcd_server_almacen.hpp"
 #include "protegidos/manifiesto.hpp"
 
+#include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
@@ -30,12 +31,8 @@ struct ProtegidosServidorConfig {
     std::string hospital_id;  // vacío = sin configurar (503)
 };
 
-struct ResultadoProtegidosConfig {
-    ProtegidosServidorConfig cfg;
-    int defectos = 0;
-};
-
-ResultadoProtegidosConfig parse_protegidos_config(const nlohmann::json& root, std::ostream& aviso, std::ostream& info);
+// hospital_id no tiene defecto sano: ausente o mal formado, [CONFIG-AVISO] y vacío (503) [CONFIG-REGISTRO-D359]
+ProtegidosServidorConfig parse_protegidos_config(const nlohmann::json& root, ::argus::config_log::Registro& reg, std::ostream& info);
 
 class AlmacenProtegidos {
 public:

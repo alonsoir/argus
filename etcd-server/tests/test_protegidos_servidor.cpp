@@ -172,19 +172,27 @@ TEST(ProtegidosServidor, ClaveVersionOrdenaBien) {
 
 // ── bloque protegidos de etcd-server.json ───────────────────────────────────
 
-TEST(ProtegidosServidorConfig, LecturaYDefectos) {
+TEST(ProtegidosServidorConfig, LecturaYAviso) {
+    using argus::config_log::Registro;
     std::ostringstream a1, i1;
-    auto r = parse_protegidos_config(json::parse(R"({"protegidos": {"hospital_id": "hospital-lab"}})"), a1, i1);
-    EXPECT_EQ(r.defectos, 0);
-    EXPECT_EQ(r.cfg.hospital_id, "hospital-lab");
-    EXPECT_NE(i1.str().find("[ETCD-PROTEGIDOS] protegidos.hospital_id=hospital-lab (JSON)"), std::string::npos);
-    for (const char* mal : {R"({})", R"({"protegidos": 3})", R"({"protegidos": {}})", R"({"protegidos": {"hospital_id": "Hosp_Lab"}})",
-                            R"({"protegidos": {"hospital_id": ""}})"}) {
+    Registro r1("etcd-server", a1);
+    EXPECT_EQ(parse_protegidos_config(json::parse(R"({"protegidos": {"hospital_id": "hospital-lab"}})"), r1, i1).hospital_id,
+              "hospital-lab");
+    EXPECT_EQ(r1.resumen(), "");
+    EXPECT_NE(a1.str().find("[CONFIG] comp=etcd-server campo=protegidos.hospital_id valor=hospital-lab origen=json "), std::string::npos);
+    EXPECT_NE(i1.str().find("[ETCD-PROTEGIDOS] protegidos.hospital_id=hospital-lab"), std::string::npos);
+    for (const auto& [mal, motivo] : {std::pair{R"({})", "ausente"}, std::pair{R"({"protegidos": 3})", "ausente"},
+                                      std::pair{R"({"protegidos": {}})", "ausente"},
+                                      std::pair{R"({"protegidos": {"hospital_id": 3}})", "tipo"},
+                                      std::pair{R"({"protegidos": {"hospital_id": "Hosp_Lab"}})", "formato"},
+                                      std::pair{R"({"protegidos": {"hospital_id": ""}})", "formato"}}) {
         std::ostringstream a, i;
-        auto m = parse_protegidos_config(json::parse(mal), a, i);
-        EXPECT_EQ(m.defectos, 1) << mal;
-        EXPECT_TRUE(m.cfg.hospital_id.empty()) << mal;
-        EXPECT_NE(a.str().find("[CONFIG-DEFAULT]"), std::string::npos) << mal;
+        Registro reg("etcd-server", a);
+        EXPECT_TRUE(parse_protegidos_config(json::parse(mal), reg, i).hospital_id.empty()) << mal;
+        EXPECT_EQ(reg.avisos(), 1u) << mal;  // sin defecto posible: aviso, no defecto [CONFIG-REGISTRO-D359]
+        EXPECT_EQ(reg.defectos(), 0u) << mal;
+        EXPECT_NE(a.str().find(std::string("[CONFIG-AVISO] comp=etcd-server campo=protegidos.hospital_id valor=\"\" "
+                                           "origen=ninguno motivo=") + motivo + " "), std::string::npos) << mal << "\n" << a.str();
     }
 }
 
@@ -193,8 +201,8 @@ TEST(ProtegidosServidorConfig, LosDosJsonDelRepoLoTraen) {
         std::ifstream in(std::string(ETCD_SERVER_CONFIG_DIR) + "/" + f);
         ASSERT_TRUE(in.good()) << f;
         std::ostringstream a, i;
-        auto r = parse_protegidos_config(json::parse(in), a, i);
-        EXPECT_EQ(r.defectos, 0) << f << a.str();
-        EXPECT_EQ(r.cfg.hospital_id, "hospital-lab") << f;
+        argus::config_log::Registro reg("etcd-server", a);
+        EXPECT_EQ(parse_protegidos_config(json::parse(in), reg, i).hospital_id, "hospital-lab") << f;
+        EXPECT_EQ(reg.resumen(), "") << f << a.str();
     }
 }
