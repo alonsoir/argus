@@ -13,28 +13,16 @@ namespace ml_detector {
  * Estructura 1:1 con ml_detector_config.json - JSON ES LA LEY
  */
 struct DetectorConfig {
-    // Component
-    struct {
-        std::string name;
-        std::string version;
-        std::string mode;
-    } component;
-    
-    std::string node_id;
-    std::string cluster_name;
-    
     // Network
     struct {
         struct {
             std::string endpoint;
             std::string mode;
-            std::string socket_type;
             int high_water_mark;
         } input_socket;
         struct {
             std::string endpoint;
             std::string mode;
-            std::string socket_type;
             int high_water_mark;
         } output_socket;
     } network;
@@ -46,31 +34,11 @@ struct DetectorConfig {
         } connection_settings;
     } zmq;
     
-    // Transport
-    struct {
-        struct {
-            bool enabled;
-        } compression;
-        struct {
-            bool enabled;
-        } encryption;
-    } transport;
-    
     // ETCD [ETCD-CLIENTE-D316] F1: el bloque tal cual; lo lee y valida etcd_client::leer_bloque_etcd() al arrancar
     // (antes: 12 campos obligatorios con get_required, 7 de ellos sin ningún uso)
     struct {
         nlohmann::json bloque;
     } etcd;
-    
-    // Threading
-    struct {
-        int worker_threads;
-        int feature_extractor_threads;
-        int ml_inference_threads;
-        struct {
-            bool enabled;
-        } cpu_affinity;
-    } threading;
     
     // ML
     struct {
@@ -92,10 +60,8 @@ struct DetectorConfig {
         // level1: el único modelo que se carga de fichero (ONNX)
         struct {
             bool enabled;
-            std::string name;
             std::string model_file;
             int features_count;
-            std::string model_type;
         } level1;
 
         // [CONFIG-RETIRADOS-D360] ransomware, traffic (web) e internal van compilados dentro del binario y sin
