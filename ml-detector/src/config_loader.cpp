@@ -82,6 +82,16 @@ constexpr const char* kRetiradosD360[] = {
     "ml.inference.enable_profiling",
     "ml.feature_extraction",
     "ml.degraded_mode",
+    "processing",
+    "backpressure",
+    "monitoring.performance_tracking",
+    "monitoring.ml_metrics",
+    "monitoring.system_metrics",
+    "monitoring.alerts.max_inference_latency_ms",
+    "monitoring.alerts.max_queue_usage_percent",
+    "monitoring.alerts.max_cpu_usage_percent",
+    "monitoring.alerts.min_compression_ratio",
+    "monitoring.alerts.max_model_failures_per_minute",
 };
 
 constexpr const char* kMsgRetirado =
@@ -341,41 +351,6 @@ DetectorConfig ConfigLoader::load() {
     }
     
     // ========================================
-    // Processing
-    // ========================================
-    {
-        auto& proc = json_["processing"];
-        config.processing.input_queue_size = get_required<int>(proc, "input_queue_size", "processing");
-        config.processing.output_queue_size = get_required<int>(proc, "output_queue_size", "processing");
-        config.processing.queue_timeout_ms = get_required<int>(proc, "queue_timeout_ms", "processing");
-        
-        auto& batch = proc["batch_processing"];
-        config.processing.batch_processing.enabled = get_required<bool>(batch, "enabled", "processing.batch_processing");
-        config.processing.batch_processing.batch_size = get_required<int>(batch, "batch_size", "processing.batch_processing");
-        config.processing.batch_processing.batch_timeout_ms = get_required<int>(batch, "batch_timeout_ms", "processing.batch_processing");
-        
-        config.processing.lockfree_queues = get_required<bool>(proc, "lockfree_queues", "processing");
-        config.processing.numa_aware_allocation = get_required<bool>(proc, "numa_aware_allocation", "processing");
-        config.processing.memory_prefaulting = get_required<bool>(proc, "memory_prefaulting", "processing");
-    }
-    
-    // ========================================
-    // Backpressure
-    // ========================================
-    {
-        auto& back = json_["backpressure"];
-        config.backpressure.enabled = get_required<bool>(back, "enabled", "backpressure");
-        config.backpressure.activation_threshold = get_required<float>(back, "activation_threshold", "backpressure");
-        config.backpressure.max_drops_per_second = get_required<int>(back, "max_drops_per_second", "backpressure");
-        config.backpressure.adaptive_rate_limiting = get_required<bool>(back, "adaptive_rate_limiting", "backpressure");
-        
-        auto& breaker = back["circuit_breaker"];
-        config.backpressure.circuit_breaker.enabled = get_required<bool>(breaker, "enabled", "backpressure.circuit_breaker");
-        config.backpressure.circuit_breaker.failure_threshold = get_required<int>(breaker, "failure_threshold", "backpressure.circuit_breaker");
-        config.backpressure.circuit_breaker.recovery_timeout_seconds = get_required<int>(breaker, "recovery_timeout_seconds", "backpressure.circuit_breaker");
-    }
-    
-    // ========================================
     // Monitoring
     // ========================================
     {
@@ -385,29 +360,9 @@ DetectorConfig ConfigLoader::load() {
         config.monitoring.heads_log_interval_seconds = static_cast<int>(
             registro_.entero("monitoring.heads_log_interval_seconds",
                              argus::config_nlohmann::entero(mon, "heads_log_interval_seconds"), 60, 10, 3600));
-        config.monitoring.performance_tracking = get_required<bool>(mon, "performance_tracking", "monitoring");
-        
-        auto& ml_met = mon["ml_metrics"];
-        config.monitoring.ml_metrics.inference_time = get_required<bool>(ml_met, "inference_time", "monitoring.ml_metrics");
-        config.monitoring.ml_metrics.model_accuracy = get_required<bool>(ml_met, "model_accuracy", "monitoring.ml_metrics");
-        config.monitoring.ml_metrics.feature_importance = get_required<bool>(ml_met, "feature_importance", "monitoring.ml_metrics");
-        config.monitoring.ml_metrics.predictions_per_second = get_required<bool>(ml_met, "predictions_per_second", "monitoring.ml_metrics");
-        config.monitoring.ml_metrics.model_load_time = get_required<bool>(ml_met, "model_load_time", "monitoring.ml_metrics");
-        
-        auto& sys_met = mon["system_metrics"];
-        config.monitoring.system_metrics.queue_depth = get_required<bool>(sys_met, "queue_depth", "monitoring.system_metrics");
-        config.monitoring.system_metrics.memory_usage = get_required<bool>(sys_met, "memory_usage", "monitoring.system_metrics");
-        config.monitoring.system_metrics.thread_utilization = get_required<bool>(sys_met, "thread_utilization", "monitoring.system_metrics");
-        config.monitoring.system_metrics.compression_ratio = get_required<bool>(sys_met, "compression_ratio", "monitoring.system_metrics");
-        config.monitoring.system_metrics.zmq_throughput = get_required<bool>(sys_met, "zmq_throughput", "monitoring.system_metrics");
-        
+
         auto& alerts = mon["alerts"];
-        config.monitoring.alerts.max_inference_latency_ms = get_required<int>(alerts, "max_inference_latency_ms", "monitoring.alerts");
-        config.monitoring.alerts.max_queue_usage_percent = get_required<int>(alerts, "max_queue_usage_percent", "monitoring.alerts");
         config.monitoring.alerts.max_memory_usage_mb = get_required<int>(alerts, "max_memory_usage_mb", "monitoring.alerts");
-        config.monitoring.alerts.max_cpu_usage_percent = get_required<int>(alerts, "max_cpu_usage_percent", "monitoring.alerts");
-        config.monitoring.alerts.min_compression_ratio = get_required<float>(alerts, "min_compression_ratio", "monitoring.alerts");
-        config.monitoring.alerts.max_model_failures_per_minute = get_required<int>(alerts, "max_model_failures_per_minute", "monitoring.alerts");
     }
     
     // ========================================

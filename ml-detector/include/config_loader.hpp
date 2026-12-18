@@ -135,60 +135,12 @@ struct DetectorConfig {
 
     } ml;
     
-    // Processing
-    struct {
-        int input_queue_size;
-        int output_queue_size;
-        int queue_timeout_ms;
-        struct {
-            bool enabled;
-            int batch_size;
-            int batch_timeout_ms;
-        } batch_processing;
-        bool lockfree_queues;
-        bool numa_aware_allocation;
-        bool memory_prefaulting;
-    } processing;
-    
-    // Backpressure
-    struct {
-        bool enabled;
-        float activation_threshold;
-        int max_drops_per_second;
-        bool adaptive_rate_limiting;
-        struct {
-            bool enabled;
-            int failure_threshold;
-            int recovery_timeout_seconds;
-        } circuit_breaker;
-    } backpressure;
-    
     // Monitoring
     struct {
         int stats_interval_seconds;
         int heads_log_interval_seconds = 60;  // [HEADS-INTERVALO-D305] resumen [HEADS]; [10, 3600] s, defecto 60
-        bool performance_tracking;
         struct {
-            bool inference_time;
-            bool model_accuracy;
-            bool feature_importance;
-            bool predictions_per_second;
-            bool model_load_time;
-        } ml_metrics;
-        struct {
-            bool queue_depth;
-            bool memory_usage;
-            bool thread_utilization;
-            bool compression_ratio;
-            bool zmq_throughput;
-        } system_metrics;
-        struct {
-            int max_inference_latency_ms;
-            int max_queue_usage_percent;
             int max_memory_usage_mb;
-            int max_cpu_usage_percent;
-            float min_compression_ratio;
-            int max_model_failures_per_minute;
         } alerts;
     } monitoring;
     
