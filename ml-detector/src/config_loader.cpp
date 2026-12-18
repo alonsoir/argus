@@ -92,6 +92,28 @@ constexpr const char* kRetiradosD360[] = {
     "monitoring.alerts.max_cpu_usage_percent",
     "monitoring.alerts.min_compression_ratio",
     "monitoring.alerts.max_model_failures_per_minute",
+    "component.onnx_runtime_version",
+    "profile",
+    "profiles",
+    "logging.max_file_size_mb",
+    "logging.backup_count",
+    "logging.include_performance_logs",
+    "logging.include_compression_stats",
+    "logging.include_thread_stats",
+    "logging.include_ml_predictions",
+    "logging.log_inference_scores",
+    "logging.log_feature_extraction",
+    "protobuf",
+    "security",
+    "performance",
+    // copias en la raíz de ml.inference, ml.feature_extraction y ml.degraded_mode, con otros valores: nunca se leyeron
+    "inference",
+    "feature_extraction",
+    "degraded_mode",
+    // la semilla sale de identity.keys_dir + "seed.bin" (libs/seed-client): estas tres rutas no las lee nadie
+    "identity.public_key",
+    "identity.private_key",
+    "identity.seed_bin",
 };
 
 constexpr const char* kMsgRetirado =
@@ -195,37 +217,10 @@ DetectorConfig ConfigLoader::load() {
         config.component.name = get_required<std::string>(comp, "name", "component");
         config.component.version = get_required<std::string>(comp, "version", "component");
         config.component.mode = get_required<std::string>(comp, "mode", "component");
-        config.component.onnx_runtime_version = get_required<std::string>(comp, "onnx_runtime_version", "component");
     }
     
     config.node_id = get_required<std::string>(json_, "node_id", "root");
     config.cluster_name = get_required<std::string>(json_, "cluster_name", "root");
-    
-    // ========================================
-    // Profiles
-    // ========================================
-    {
-        auto& profiles = json_["profiles"];
-        for (auto& [profile_name, profile_json] : profiles.items()) {
-            DetectorConfig::Profile p;
-            p.worker_threads = get_required<int>(profile_json, "worker_threads", "profiles." + profile_name);
-            p.input_queue_size = get_required<int>(profile_json, "input_queue_size", "profiles." + profile_name);
-            p.output_queue_size = get_required<int>(profile_json, "output_queue_size", "profiles." + profile_name);
-            p.compression_level = get_required<int>(profile_json, "compression_level", "profiles." + profile_name);
-            p.enable_all_models = get_required<bool>(profile_json, "enable_all_models", "profiles." + profile_name);
-            p.cpu_affinity_enabled = get_optional<bool>(profile_json, "cpu_affinity_enabled", false);
-            config.profiles[profile_name] = p;
-        }
-        
-        config.active_profile = get_required<std::string>(json_, "profile", "root");
-        
-        if (config.profiles.find(config.active_profile) == config.profiles.end()) {
-            throw std::invalid_argument(
-                "❌ INVALID PROFILE: '" + config.active_profile + "' not found in profiles section\n"
-                "   Available profiles: lab, cloud, bare_metal"
-            );
-        }
-    }
     
     // ========================================
     // Network
@@ -372,59 +367,8 @@ DetectorConfig ConfigLoader::load() {
         auto& log = json_["logging"];
         config.logging.level = get_required<std::string>(log, "level", "logging");
         config.logging.file = get_required<std::string>(log, "file", "logging");
-        config.logging.max_file_size_mb = get_required<int>(log, "max_file_size_mb", "logging");
-        config.logging.backup_count = get_required<int>(log, "backup_count", "logging");
-        config.logging.include_performance_logs = get_required<bool>(log, "include_performance_logs", "logging");
-        config.logging.include_compression_stats = get_required<bool>(log, "include_compression_stats", "logging");
-        config.logging.include_thread_stats = get_required<bool>(log, "include_thread_stats", "logging");
-        config.logging.include_ml_predictions = get_required<bool>(log, "include_ml_predictions", "logging");
-        config.logging.log_inference_scores = get_required<bool>(log, "log_inference_scores", "logging");
-        config.logging.log_feature_extraction = get_required<bool>(log, "log_feature_extraction", "logging");
     }
     
-    // ========================================
-    // Protobuf
-    // ========================================
-    {
-        auto& pb = json_["protobuf"];
-        config.protobuf.schema_version = get_required<std::string>(pb, "schema_version", "protobuf");
-        config.protobuf.validate_before_processing = get_required<bool>(pb, "validate_before_processing", "protobuf");
-        config.protobuf.validate_after_enrichment = get_required<bool>(pb, "validate_after_enrichment", "protobuf");
-        config.protobuf.max_event_size_bytes = get_required<int>(pb, "max_event_size_bytes", "protobuf");
-        config.protobuf.deserialization_timeout_ms = get_required<int>(pb, "deserialization_timeout_ms", "protobuf");
-        config.protobuf.serialization_timeout_ms = get_required<int>(pb, "serialization_timeout_ms", "protobuf");
-        config.protobuf.pool_size = get_required<int>(pb, "pool_size", "protobuf");
-        config.protobuf.reuse_objects = get_required<bool>(pb, "reuse_objects", "protobuf");
-    }
-    
-    // ========================================
-    // Security
-    // ========================================
-    {
-        auto& sec = json_["security"];
-        auto& val = sec["input_validation"];
-        config.security.input_validation.enabled = get_required<bool>(val, "enabled", "security.input_validation");
-        config.security.input_validation.validate_protobuf_schema = get_required<bool>(val, "validate_protobuf_schema", "security.input_validation");
-        config.security.input_validation.sanitize_features = get_required<bool>(val, "sanitize_features", "security.input_validation");
-        config.security.input_validation.reject_malformed_events = get_required<bool>(val, "reject_malformed_events", "security.input_validation");
-        config.security.input_validation.max_feature_value = get_required<double>(val, "max_feature_value", "security.input_validation");
-        config.security.input_validation.min_features_required = get_required<int>(val, "min_features_required", "security.input_validation");
-    }
-    
-    // ========================================
-    // Performance
-    // ========================================
-    {
-        auto& perf = json_["performance"];
-        config.performance.enable_zero_copy = get_required<bool>(perf, "enable_zero_copy", "performance");
-        config.performance.enable_memory_pools = get_required<bool>(perf, "enable_memory_pools", "performance");
-        config.performance.preallocate_buffers = get_required<bool>(perf, "preallocate_buffers", "performance");
-        config.performance.buffer_pool_size = get_required<int>(perf, "buffer_pool_size", "performance");
-        config.performance.enable_simd = get_required<bool>(perf, "enable_simd", "performance");
-        config.performance.enable_avx2 = get_required<bool>(perf, "enable_avx2", "performance");
-        config.performance.cache_line_size = get_required<int>(perf, "cache_line_size", "performance");
-    }
-
     // [CSV-WRITER-RETIRE-D310] el CsvEventWriter se retiro: si el JSON aun trae su bloque, se avisa y se ignora
     if (json_.contains("csv_writer")) {
         registro_.obsoleto("csv_writer", "el CsvEventWriter se retiró (DAY310); el bloque se ignora: quítalo del JSON. Los "

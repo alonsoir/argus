@@ -2,7 +2,6 @@
 // ml_detector/include/config_loader.hpp
 #include <string>
 #include <vector>
-#include <map>
 #include <nlohmann/json.hpp>
 
 #include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
@@ -19,23 +18,10 @@ struct DetectorConfig {
         std::string name;
         std::string version;
         std::string mode;
-        std::string onnx_runtime_version;
     } component;
     
     std::string node_id;
     std::string cluster_name;
-    
-    // Profiles (lab, cloud, bare_metal)
-    struct Profile {
-        int worker_threads;
-        int input_queue_size;
-        int output_queue_size;
-        int compression_level;
-        bool enable_all_models;
-        bool cpu_affinity_enabled = false;
-    };
-    std::map<std::string, Profile> profiles;
-    std::string active_profile;
     
     // Network
     struct {
@@ -148,51 +134,8 @@ struct DetectorConfig {
     struct {
         std::string level;
         std::string file;
-        int max_file_size_mb;
-        int backup_count;
-        bool include_performance_logs;
-        bool include_compression_stats;
-        bool include_thread_stats;
-        bool include_ml_predictions;
-        bool log_inference_scores;
-        bool log_feature_extraction;
     } logging;
     
-    // Protobuf
-    struct {
-        std::string schema_version;
-        bool validate_before_processing;
-        bool validate_after_enrichment;
-        int max_event_size_bytes;
-        int deserialization_timeout_ms;
-        int serialization_timeout_ms;
-        int pool_size;
-        bool reuse_objects;
-    } protobuf;
-    
-    // Security
-    struct {
-        struct {
-            bool enabled;
-            bool validate_protobuf_schema;
-            bool sanitize_features;
-            bool reject_malformed_events;
-            double max_feature_value;
-            int min_features_required;
-        } input_validation;
-    } security;
-    
-    // Performance
-    struct {
-        bool enable_zero_copy;
-        bool enable_memory_pools;
-        bool preallocate_buffers;
-        int buffer_pool_size;
-        bool enable_simd;
-        bool enable_avx2;
-        int cache_line_size;
-    } performance;
-
     // Correlation Writer (bronce correlation_v1) — DAY 201/203
     // DEBT-CONFIG-BRONZE-HARDCODE-001 + DEBT-CIRCUIT-BRONZE-ROTATION-FOLLOW-001
     struct {

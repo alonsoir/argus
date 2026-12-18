@@ -185,7 +185,7 @@ int main(int argc, char* argv[]) {
         std::cout << "📦 Component: " << config.component.name << " v" << config.component.version << "\n";
         std::cout << "   Mode: " << config.component.mode << "\n";
         std::cout << "   Node: " << config.node_id << " @ " << config.cluster_name << "\n";
-        std::cout << "   Profile: " << config.active_profile << "\n\n";
+        std::cout << "\n";
 
         std::cout << "🔌 Network:\n";
         std::cout << "   Input:  " << config.network.input_socket.socket_type
@@ -234,7 +234,6 @@ int main(int argc, char* argv[]) {
         log->info("🚀 ML Detector Tricapa starting...");
         log->info("   Component: {} v{}", config.component.name, config.component.version);
         log->info("   Node: {} @ {}", config.node_id, config.cluster_name);
-        log->info("   Profile: {}", config.active_profile);
         log->info("   Input: {} {}", config.network.input_socket.socket_type,
                     config.network.input_socket.endpoint);
         log->info("   Output: {} {}", config.network.output_socket.socket_type,
