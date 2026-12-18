@@ -328,8 +328,24 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_heads_config.cpp")
     )
     target_include_directories(test_heads_config PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/../include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include  # argus/config_registro.hpp [CONFIG-REGISTRO-D359]
     )
     target_compile_features(test_heads_config PRIVATE cxx_std_20)
     ml_link_nlohmann(test_heads_config)
     add_test(NAME test_heads_config COMMAND test_heads_config)
+endif()
+# ── test_config_registro — DAY359 [CONFIG-REGISTRO-D359] la regla del JSON comun (argus/config_registro.hpp y
+# argus/config_nlohmann.hpp); aqui porque los de common/ no se lanzan (DEBT-COMMON-CTEST-SIN-LANZAR-001). Con los mismos
+# avisos que el ejecutable: cabeceras que incluyen todos los componentes ──
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_registro.cpp")
+    add_executable(test_config_registro
+            unit/test_config_registro.cpp
+    )
+    target_include_directories(test_config_registro PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include
+    )
+    target_compile_features(test_config_registro PRIVATE cxx_std_20)
+    target_compile_options(test_config_registro PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+    ml_link_nlohmann(test_config_registro)
+    add_test(NAME test_config_registro COMMAND test_config_registro)
 endif()

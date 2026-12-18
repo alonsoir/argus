@@ -140,6 +140,9 @@ int main(int argc, char* argv[]) {
 
         ConfigLoader loader(config_path);
         DetectorConfig config = loader.load();
+        // [CONFIG-REGISTRO-D359] lo que no sale del JSON, en una línea; el bucle principal la repite
+        if (!arg_config) loader.registro().contar_defecto("fichero");
+        loader.registro().escribir_resumen();
 
 #ifdef PLUGIN_LOADER_ENABLED
         // ADR-012 PHASE 1b — load plugins from ml_detector_config.json
@@ -448,8 +451,10 @@ int main(int argc, char* argv[]) {
         // ═══════════════════════════════════════════════════════════════════════
         // 8. Main loop - wait for shutdown signal
         // ═══════════════════════════════════════════════════════════════════════
+        argus::config_log::Repetidor repetidor(config.config_avisos.repetir_segundos, std::chrono::steady_clock::now());
         while (!shutdown_requested.load()) {
             std::this_thread::sleep_for(std::chrono::seconds(1));
+            if (repetidor.toca(std::chrono::steady_clock::now())) loader.registro().escribir_resumen();
         }
 
         // ═══════════════════════════════════════════════════════════════════════

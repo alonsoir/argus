@@ -1056,6 +1056,12 @@ test-firewall-ruta-config:
 test-ruta-config:
 	@python3 scripts/testing/test_ruta_config.py
 
+# [CONFIG-REGISTRO-D359] test-config-resumen (defender, con el pipeline parado; unos 100 s por componente): arranca el proceso
+# de verdad con su JSON y con uno roto a propósito; con el roto arranca igual, dice cada defecto y repite [CONFIG-RESUMEN].
+.PHONY: test-config-resumen
+test-config-resumen:
+	@vagrant ssh defender -c "sudo bash /vagrant/scripts/testing/config_resumen_vm.sh ml-detector $(ML_DETECTOR_BUILD_DIR)"
+
 # [RUNTIME-STANDARD-D356] test-argus-network-isolate-perfil (Mac, sin VMs ni red): con make -n, la receta de
 # argus-network-isolate-build lleva los flags de CMAKE_FLAGS_<PERFIL> (production por defecto, debug, tsan, asan) y deja
 # el CMakeCache en el log; también contra Makefiles rotos (entre ellos, la receta anterior, Debug -O0 fijo).
