@@ -369,3 +369,43 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_retirados.cpp")
     ml_link_nlohmann(test_config_retirados)
     add_test(NAME test_config_retirados COMMAND test_config_retirados)
 endif()
+
+# ── test_config_cabezas — DAY360 [CONFIG-RETIRADOS-D360] cada cabeza está en el JSON con todo lo suyo (enabled, umbral y,
+# en level1, rutas e inferencia) o no está: sin bloque no se configura ni se le aplica ningún defecto; una ruta de modelo
+# no tiene defecto. Con el cargador de verdad (src/config_loader.cpp) ──
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_cabezas.cpp")
+    add_executable(test_config_cabezas
+            unit/test_config_cabezas.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../src/config_loader.cpp
+    )
+    target_include_directories(test_config_cabezas PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include
+    )
+    target_compile_features(test_config_cabezas PRIVATE cxx_std_20)
+    target_compile_options(test_config_cabezas PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+    target_compile_definitions(test_config_cabezas PRIVATE
+            ARGUS_ML_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../config/ml_detector_config.json")
+    ml_link_nlohmann(test_config_cabezas)
+    add_test(NAME test_config_cabezas COMMAND test_config_cabezas)
+endif()
+
+# ── test_config_campos — DAY360 [CONFIG-RETIRADOS-D360] los campos que eran obligatorios (get_required) siguen la regla
+# común: el valor del JSON si vale; si falta o no vale, el defecto del código con [CONFIG-DEFAULT], y el ml-detector
+# arranca igual. Con el cargador de verdad (src/config_loader.cpp) ──
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_campos.cpp")
+    add_executable(test_config_campos
+            unit/test_config_campos.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../src/config_loader.cpp
+    )
+    target_include_directories(test_config_campos PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include
+    )
+    target_compile_features(test_config_campos PRIVATE cxx_std_20)
+    target_compile_options(test_config_campos PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+    target_compile_definitions(test_config_campos PRIVATE
+            ARGUS_ML_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../config/ml_detector_config.json")
+    ml_link_nlohmann(test_config_campos)
+    add_test(NAME test_config_campos COMMAND test_config_campos)
+endif()
