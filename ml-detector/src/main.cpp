@@ -182,29 +182,17 @@ int main(int argc, char* argv[]) {
         std::cout << "║  ML DETECTOR TRICAPA - CONFIGURATION                          ║\n";
         std::cout << "╚═══════════════════════════════════════════════════════════════╝\n\n";
 
-        std::cout << "📦 Component: " << config.component.name << " v" << config.component.version << "\n";
-        std::cout << "   Mode: " << config.component.mode << "\n";
-        std::cout << "   Node: " << config.node_id << " @ " << config.cluster_name << "\n";
-        std::cout << "\n";
-
+        // [CONFIG-RETIRADOS-D360] solo lo que el programa usa de verdad (decisión de Alonso DAY360)
         std::cout << "🔌 Network:\n";
-        std::cout << "   Input:  " << config.network.input_socket.socket_type
-                  << " " << config.network.input_socket.mode
+        std::cout << "   Input:  PULL " << config.network.input_socket.mode
                   << " " << config.network.input_socket.endpoint << "\n";
-        std::cout << "   Output: " << config.network.output_socket.socket_type
-                  << " " << config.network.output_socket.mode
+        std::cout << "   Output: PUB " << config.network.output_socket.mode
                   << " " << config.network.output_socket.endpoint << "\n\n";
-
-        std::cout << "🧵 Threading:\n";
-        std::cout << "   Workers: " << config.threading.worker_threads << "\n";
-        std::cout << "   ML Inference: " << config.threading.ml_inference_threads << " threads\n";
-        std::cout << "   Feature Extraction: " << config.threading.feature_extractor_threads << " threads\n";
-        std::cout << "   CPU Affinity: " << (config.threading.cpu_affinity.enabled ? "✅ enabled" : "❌ disabled") << "\n\n";
 
         std::cout << "🤖 ML Models:\n";
         std::cout << "   Base Dir: " << config.ml.models_base_dir << "\n";
         std::cout << "   Level 1: " << (config.ml.level1.enabled ? "✅" : "❌")
-                  << " " << config.ml.level1.name
+                  << " " << config.ml.level1.model_file
                   << " (" << config.ml.level1.features_count << " features)\n";
         std::cout << "   DDoS v2: " << (config.ml.ddos_v2.enabled ? "✅" : "❌")  // [DDOS-V1-RETIRE-D306]
                   << " (k_ratio=" << config.ml.ddos_v2.k_ratio << ")\n";
@@ -219,8 +207,7 @@ int main(int argc, char* argv[]) {
         std::cout << "📝 Logging: " << config.logging.level
                   << " → " << config.logging.file << "\n";
         std::cout << "📊 Monitoring: Stats every " << config.monitoring.stats_interval_seconds << "s\n";
-        std::cout << "🔒 Transport: Compression=" << (config.transport.compression.enabled ? "✅" : "❌")
-                  << ", Encryption=" << (config.transport.encryption.enabled ? "✅" : "❌") << "\n\n";
+        std::cout << "🔒 Transport: ChaCha20-Poly1305 + LZ4, siempre (CryptoTransport, ADR-013)\n\n";
         std::cout << "═══════════════════════════════════════════════════════════════\n\n";
 
         // 2. Initialize logger
@@ -232,15 +219,8 @@ int main(int argc, char* argv[]) {
         }
 
         log->info("🚀 ML Detector Tricapa starting...");
-        log->info("   Component: {} v{}", config.component.name, config.component.version);
-        log->info("   Node: {} @ {}", config.node_id, config.cluster_name);
-        log->info("   Input: {} {}", config.network.input_socket.socket_type,
-                    config.network.input_socket.endpoint);
-        log->info("   Output: {} {}", config.network.output_socket.socket_type,
-                    config.network.output_socket.endpoint);
-        log->info("   Threads: {} workers, {} ML inference",
-                    config.threading.worker_threads,
-                    config.threading.ml_inference_threads);
+        log->info("   Input: PULL {}", config.network.input_socket.endpoint);
+        log->info("   Output: PUB {}", config.network.output_socket.endpoint);
         log->info("   Crypto: ChaCha20-Poly1305 + LZ4 enabled");
 
         // 3. Load ML Model (Level 1)
@@ -248,8 +228,6 @@ int main(int argc, char* argv[]) {
 
         if (config.ml.level1.enabled) {
             log->info("📦 Loading Level 1 model: {}", config.ml.level1.model_file);
-            log->info("   Name: {}", config.ml.level1.name);
-            log->info("   Type: {}", config.ml.level1.model_type);
             log->info("   Features: {}", config.ml.level1.features_count);
             log->info("   Threshold: {}", config.ml.thresholds.level1_attack);
 

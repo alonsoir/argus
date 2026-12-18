@@ -8,12 +8,24 @@ namespace ml_detector {
 
 namespace {
 
-// [CONFIG-RETIRADOS-D360] Campos que ningún código leía (medido DAY360: marcados [[deprecated]] y compilado todo el
+// [CONFIG-RETIRADOS-D360] Campos que ningún código leía, o que solo salían en el banner (decisión de Alonso DAY360: en el
+// log solo aparece lo que el código usa de verdad) (medido DAY360: marcados [[deprecated]] y compilado todo el
 // pipeline, 0 usos; DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001), más los que solo leía el cargador o solo salían en el banner de
 // las tres cabezas embebidas (decisión de Alonso DAY360: sus metadatos vuelven con su v2). Se quitaron del código y del
 // JSON de referencia. Si un JSON aún los trae, cada uno se dice una vez con [CONFIG-OBSOLETO] y el proceso arranca
 // igual (decisión de Alonso DAY360). Un bloque retirado entero es una sola entrada.
 constexpr const char* kRetiradosD360[] = {
+    // bloques enteros que ya no lee nadie: el cifrado y la compresión van siempre (CryptoTransport, ADR-013); los
+    // hilos y la identidad del banner solo se imprimían
+    "component",
+    "node_id",
+    "cluster_name",
+    "transport",
+    "threading",
+    "network.input_socket.socket_type",
+    "network.output_socket.socket_type",
+    "ml.level1.name",
+    "ml.level1.model_type",
     "zmq.worker_threads",
     "zmq.io_thread_pools",
     "zmq.connection_settings.sndhwm",
@@ -24,24 +36,6 @@ constexpr const char* kRetiradosD360[] = {
     "zmq.connection_settings.rcvbuf",
     "zmq.connection_settings.immediate",
     "zmq.queue_management",
-    "transport.compression.algorithm",
-    "transport.compression.level",
-    "transport.compression.min_compress_size",
-    "transport.compression.compression_ratio_threshold",
-    "transport.compression.adaptive_compression",
-    "transport.encryption.etcd_token_required",
-    "transport.encryption.algorithm",
-    "transport.encryption.key_size",
-    "transport.encryption.key_rotation_hours",
-    "transport.encryption.fallback_mode",
-    "threading.protobuf_deserializer_threads",
-    "threading.zmq_sender_threads",
-    "threading.total_worker_threads",
-    "threading.cpu_affinity.deserializers",
-    "threading.cpu_affinity.feature_extractors",
-    "threading.cpu_affinity.ml_inference",
-    "threading.cpu_affinity.zmq_senders",
-    "threading.thread_priorities",
     "ml.thresholds.level3_anomaly",
     "ml.level1.description",
     "ml.level1.requires_scaling",
@@ -92,7 +86,6 @@ constexpr const char* kRetiradosD360[] = {
     "monitoring.alerts.max_cpu_usage_percent",
     "monitoring.alerts.min_compression_ratio",
     "monitoring.alerts.max_model_failures_per_minute",
-    "component.onnx_runtime_version",
     "profile",
     "profiles",
     "logging.max_file_size_mb",
@@ -210,19 +203,6 @@ DetectorConfig ConfigLoader::load() {
     }
     
     // ========================================
-    // Component
-    // ========================================
-    {
-        auto& comp = json_["component"];
-        config.component.name = get_required<std::string>(comp, "name", "component");
-        config.component.version = get_required<std::string>(comp, "version", "component");
-        config.component.mode = get_required<std::string>(comp, "mode", "component");
-    }
-    
-    config.node_id = get_required<std::string>(json_, "node_id", "root");
-    config.cluster_name = get_required<std::string>(json_, "cluster_name", "root");
-    
-    // ========================================
     // Network
     // ========================================
     {
@@ -230,13 +210,11 @@ DetectorConfig ConfigLoader::load() {
         auto& in_sock = net["input_socket"];
         config.network.input_socket.endpoint = get_required<std::string>(in_sock, "endpoint", "network.input_socket");
         config.network.input_socket.mode = get_required<std::string>(in_sock, "mode", "network.input_socket");
-        config.network.input_socket.socket_type = get_required<std::string>(in_sock, "socket_type", "network.input_socket");
         config.network.input_socket.high_water_mark = get_required<int>(in_sock, "high_water_mark", "network.input_socket");
         
         auto& out_sock = net["output_socket"];
         config.network.output_socket.endpoint = get_required<std::string>(out_sock, "endpoint", "network.output_socket");
         config.network.output_socket.mode = get_required<std::string>(out_sock, "mode", "network.output_socket");
-        config.network.output_socket.socket_type = get_required<std::string>(out_sock, "socket_type", "network.output_socket");
         config.network.output_socket.high_water_mark = get_required<int>(out_sock, "high_water_mark", "network.output_socket");
     }
     
@@ -250,36 +228,10 @@ DetectorConfig ConfigLoader::load() {
     }
     
     // ========================================
-    // Transport
-    // ========================================
-    {
-        auto& transport = json_["transport"];
-        
-        auto& comp = transport["compression"];
-        config.transport.compression.enabled = get_required<bool>(comp, "enabled", "transport.compression");
-        
-        auto& enc = transport["encryption"];
-        config.transport.encryption.enabled = get_required<bool>(enc, "enabled", "transport.encryption");
-    }
-    
-    // ========================================
     // ETCD
     // ========================================
     // [ETCD-CLIENTE-D316] F1: el bloque viaja entero a la librería (un solo lector para los tres componentes)
     config.etcd.bloque = json_.contains("etcd") ? json_["etcd"] : nlohmann::json();
-    
-    // ========================================
-    // Threading
-    // ========================================
-    {
-        auto& thread = json_["threading"];
-        config.threading.worker_threads = get_required<int>(thread, "worker_threads", "threading");
-        config.threading.feature_extractor_threads = get_required<int>(thread, "feature_extractor_threads", "threading");
-        config.threading.ml_inference_threads = get_required<int>(thread, "ml_inference_threads", "threading");
-        
-        auto& affinity = thread["cpu_affinity"];
-        config.threading.cpu_affinity.enabled = get_required<bool>(affinity, "enabled", "threading.cpu_affinity");
-    }
     
     // ========================================
     // ML
@@ -312,10 +264,8 @@ DetectorConfig ConfigLoader::load() {
         // Level 1
         auto& l1 = ml["level1"];
         config.ml.level1.enabled = heads::read_enabled(l1, "ml.level1", registro_);  // [HEADS-SWITCH-D305]
-        config.ml.level1.name = get_required<std::string>(l1, "name", "ml.level1");
         config.ml.level1.model_file = get_required<std::string>(l1, "model_file", "ml.level1");
         config.ml.level1.features_count = get_required<int>(l1, "features_count", "ml.level1");
-        config.ml.level1.model_type = get_required<std::string>(l1, "model_type", "ml.level1");
         
         // Level 2
         auto& l2 = ml["level2"];
