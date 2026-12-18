@@ -129,7 +129,10 @@ struct DetectorConfig {
 
 /**
  * @brief ConfigLoader - Lee ml_detector_config.json COMPLETO
- * REGLA: JSON es LA LEY, fail fast si algo falta
+ * REGLA: JSON es LA LEY. [CONFIG-RETIRADOS-D360] Si un campo falta o no vale (tipo, rango, formato), se aplica el
+ * defecto del código (el mismo valor que trae el JSON de referencia), se dice con [CONFIG-DEFAULT] y el proceso arranca
+ * igual. Excepción: una cabeza sin bloque no se configura, y una ruta de modelo no tiene defecto. Un fichero que no es
+ * JSON sí impide arrancar: validarlo es cosa del despliegue.
  */
 class ConfigLoader {
 public:
@@ -143,13 +146,7 @@ private:
     std::string config_path_;
     nlohmann::json json_;
     argus::config_log::Registro registro_;
-    
-    // Helpers
-    template<typename T>
-    T get_required(const nlohmann::json& j, const std::string& key, const std::string& context);
-    
-    template<typename T>
-    T get_optional(const nlohmann::json& j, const std::string& key, const T& default_value);
+
 };
 
 } // namespace ml_detector

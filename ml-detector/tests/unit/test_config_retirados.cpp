@@ -4,7 +4,7 @@
 //   2 con los campos antiguos devueltos al JSON: carga igual, una línea [CONFIG-OBSOLETO] por entrada de la lista (87:
 //     los bloques retirados enteros son una), con el mensaje que pide borrarlo y abrir una PR; nada más cambia;
 //   3 un bloque retirado con otro tipo (una cadena) también se dice; un JSON sin ninguno de los bloques retirados no
-//     echa nada en falta.
+//     echa nada en falta; sin linger_ms carga con su defecto (DAY360: ya no hay campos obligatorios).
 #include "config_loader.hpp"
 
 #include <cstdio>
@@ -219,8 +219,11 @@ int main() {
     json sin = repo;
     sin["zmq"].erase("connection_settings");
     const auto d = cargar(sin, "sin");
-    comprueba(!d.ok && tiene(d.error, "linger_ms"), "3 lo que se lee sigue siendo obligatorio: sin linger_ms no carga",
-              d.error);
+    // [CONFIG-RETIRADOS-D360] ya nada es obligatorio: sin linger_ms carga con su defecto, y lo dice
+    comprueba(d.ok && d.c.zmq.connection_settings.linger_ms == 100 &&
+                  tiene(d.log, "[CONFIG-DEFAULT] comp=ml-detector campo=zmq.connection_settings.linger_ms valor=100 "
+                               "origen=defecto motivo=ausente"),
+              "3 sin linger_ms carga con el defecto 100 y lo dice", d.error + d.log);
 
     std::printf("[CONFIG-RETIRADOS] %d casos, %d fallos\n", g_casos, g_fallos);
     return g_fallos == 0 ? 0 : 1;
