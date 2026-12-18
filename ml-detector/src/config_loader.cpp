@@ -8,9 +8,10 @@ namespace ml_detector {
 
 namespace {
 
-// [CONFIG-RETIRADOS-D360] Campos que eran obligatorios y que ningún código leía (medido DAY360: marcados
-// [[deprecated]] y compilado todo el pipeline, 0 usos; DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001). Se quitaron del código y
-// del JSON de referencia. Si un JSON aún los trae, cada uno se dice una vez con [CONFIG-OBSOLETO] y el proceso arranca
+// [CONFIG-RETIRADOS-D360] Campos que ningún código leía (medido DAY360: marcados [[deprecated]] y compilado todo el
+// pipeline, 0 usos; DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001), más los que solo leía el cargador o solo salían en el banner de
+// las tres cabezas embebidas (decisión de Alonso DAY360: sus metadatos vuelven con su v2). Se quitaron del código y del
+// JSON de referencia. Si un JSON aún los trae, cada uno se dice una vez con [CONFIG-OBSOLETO] y el proceso arranca
 // igual (decisión de Alonso DAY360). Un bloque retirado entero es una sola entrada.
 constexpr const char* kRetiradosD360[] = {
     "zmq.worker_threads",
@@ -41,6 +42,46 @@ constexpr const char* kRetiradosD360[] = {
     "threading.cpu_affinity.ml_inference",
     "threading.cpu_affinity.zmq_senders",
     "threading.thread_priorities",
+    "ml.thresholds.level3_anomaly",
+    "ml.level1.description",
+    "ml.level1.requires_scaling",
+    "ml.level1.timeout_ms",
+    "ml.level1.scaler_file",
+    "ml.level2.ransomware.name",
+    "ml.level2.ransomware.model_file",
+    "ml.level2.ransomware.features_count",
+    "ml.level2.ransomware.model_type",
+    "ml.level2.ransomware.description",
+    "ml.level2.ransomware.requires_scaling",
+    "ml.level2.ransomware.timeout_ms",
+    "ml.level2.ransomware.threshold",
+    "ml.level2.ransomware.implementation",
+    "ml.level2.ransomware.features",
+    "ml.level3.internal.name",
+    "ml.level3.internal.model_file",
+    "ml.level3.internal.features_count",
+    "ml.level3.internal.model_type",
+    "ml.level3.internal.description",
+    "ml.level3.internal.requires_scaling",
+    "ml.level3.internal.timeout_ms",
+    "ml.level3.internal.implementation",
+    "ml.level3.internal.features",
+    "ml.level3.web.name",
+    "ml.level3.web.model_file",
+    "ml.level3.web.features_count",
+    "ml.level3.web.model_type",
+    "ml.level3.web.description",
+    "ml.level3.web.requires_scaling",
+    "ml.level3.web.timeout_ms",
+    "ml.level3.web.implementation",
+    "ml.level3.web.features",
+    "ml.inference.batch_size",
+    "ml.inference.onnx_optimization_level",
+    "ml.inference.inter_op_threads",
+    "ml.inference.enable_cpu_mem_arena",
+    "ml.inference.enable_profiling",
+    "ml.feature_extraction",
+    "ml.degraded_mode",
 };
 
 constexpr const char* kMsgRetirado =
@@ -251,7 +292,6 @@ DetectorConfig ConfigLoader::load() {
                                "quítalo del JSON. La cabeza DDoS vigente es ml.ddos_v2");
         }
         config.ml.thresholds.level2_ransomware = get_required<float>(thresh, "level2_ransomware", "ml.thresholds");
-        config.ml.thresholds.level3_anomaly = get_required<float>(thresh, "level3_anomaly", "ml.thresholds");
         config.ml.thresholds.level3_web = get_required<float>(thresh, "level3_web", "ml.thresholds");
         config.ml.thresholds.level3_internal = get_required<float>(thresh, "level3_internal", "ml.thresholds");
 
@@ -269,12 +309,8 @@ DetectorConfig ConfigLoader::load() {
         config.ml.level1.enabled = heads::read_enabled(l1, "ml.level1", registro_);  // [HEADS-SWITCH-D305]
         config.ml.level1.name = get_required<std::string>(l1, "name", "ml.level1");
         config.ml.level1.model_file = get_required<std::string>(l1, "model_file", "ml.level1");
-        config.ml.level1.scaler_file = get_optional<std::string>(l1, "scaler_file", "");
         config.ml.level1.features_count = get_required<int>(l1, "features_count", "ml.level1");
         config.ml.level1.model_type = get_required<std::string>(l1, "model_type", "ml.level1");
-        config.ml.level1.description = get_required<std::string>(l1, "description", "ml.level1");
-        config.ml.level1.requires_scaling = get_required<bool>(l1, "requires_scaling", "ml.level1");
-        config.ml.level1.timeout_ms = get_required<int>(l1, "timeout_ms", "ml.level1");
         
         // Level 2
         auto& l2 = ml["level2"];
@@ -287,66 +323,21 @@ DetectorConfig ConfigLoader::load() {
         
         auto& l2ransom = l2["ransomware"];
         config.ml.level2.ransomware.enabled = heads::read_enabled(l2ransom, "ml.level2.ransomware", registro_);  // [HEADS-SWITCH-D305]
-        config.ml.level2.ransomware.name = get_required<std::string>(l2ransom, "name", "ml.level2.ransomware");
-        config.ml.level2.ransomware.model_file = get_required<std::string>(l2ransom, "model_file", "ml.level2.ransomware");
-        config.ml.level2.ransomware.features_count = get_required<int>(l2ransom, "features_count", "ml.level2.ransomware");
-        config.ml.level2.ransomware.model_type = get_required<std::string>(l2ransom, "model_type", "ml.level2.ransomware");
-        config.ml.level2.ransomware.description = get_required<std::string>(l2ransom, "description", "ml.level2.ransomware");
-        config.ml.level2.ransomware.requires_scaling = get_required<bool>(l2ransom, "requires_scaling", "ml.level2.ransomware");
-        config.ml.level2.ransomware.timeout_ms = get_required<int>(l2ransom, "timeout_ms", "ml.level2.ransomware");
-        config.ml.level2.ransomware.scaler_file = "";
         
         // Level 3
         auto& l3 = ml["level3"];
         
         auto& l3int = l3["internal"];
         config.ml.level3.internal.enabled = heads::read_enabled(l3int, "ml.level3.internal", registro_);  // [HEADS-SWITCH-D305]
-        config.ml.level3.internal.name = get_required<std::string>(l3int, "name", "ml.level3.internal");
-        config.ml.level3.internal.model_file = get_required<std::string>(l3int, "model_file", "ml.level3.internal");
-        config.ml.level3.internal.features_count = get_required<int>(l3int, "features_count", "ml.level3.internal");
-        config.ml.level3.internal.model_type = get_required<std::string>(l3int, "model_type", "ml.level3.internal");
-        config.ml.level3.internal.description = get_required<std::string>(l3int, "description", "ml.level3.internal");
-        config.ml.level3.internal.requires_scaling = get_required<bool>(l3int, "requires_scaling", "ml.level3.internal");
-        config.ml.level3.internal.timeout_ms = get_required<int>(l3int, "timeout_ms", "ml.level3.internal");
-        config.ml.level3.internal.scaler_file = "";
         
         auto& l3web = l3["web"];
         config.ml.level3.web.enabled = heads::read_enabled(l3web, "ml.level3.web", registro_);  // [HEADS-SWITCH-D305]
-        config.ml.level3.web.name = get_required<std::string>(l3web, "name", "ml.level3.web");
-        config.ml.level3.web.model_file = get_required<std::string>(l3web, "model_file", "ml.level3.web");
-        config.ml.level3.web.features_count = get_required<int>(l3web, "features_count", "ml.level3.web");
-        config.ml.level3.web.model_type = get_required<std::string>(l3web, "model_type", "ml.level3.web");
-        config.ml.level3.web.description = get_required<std::string>(l3web, "description", "ml.level3.web");
-        config.ml.level3.web.requires_scaling = get_required<bool>(l3web, "requires_scaling", "ml.level3.web");
-        config.ml.level3.web.timeout_ms = get_required<int>(l3web, "timeout_ms", "ml.level3.web");
-        config.ml.level3.web.scaler_file = "";
         
         // Inference
         auto& inf = ml["inference"];
-        config.ml.inference.batch_size = get_required<int>(inf, "batch_size", "ml.inference");
         config.ml.inference.enable_model_warmup = get_required<bool>(inf, "enable_model_warmup", "ml.inference");
         config.ml.inference.warmup_iterations = get_required<int>(inf, "warmup_iterations", "ml.inference");
-        config.ml.inference.onnx_optimization_level = get_required<std::string>(inf, "onnx_optimization_level", "ml.inference");
-        config.ml.inference.inter_op_threads = get_required<int>(inf, "inter_op_threads", "ml.inference");
         config.ml.inference.intra_op_threads = get_required<int>(inf, "intra_op_threads", "ml.inference");
-        config.ml.inference.enable_cpu_mem_arena = get_required<bool>(inf, "enable_cpu_mem_arena", "ml.inference");
-        config.ml.inference.enable_profiling = get_required<bool>(inf, "enable_profiling", "ml.inference");
-        
-        // Feature extraction
-        auto& feat = ml["feature_extraction"];
-        config.ml.feature_extraction.validate_features = get_required<bool>(feat, "validate_features", "ml.feature_extraction");
-        config.ml.feature_extraction.pad_missing = get_required<bool>(feat, "pad_missing", "ml.feature_extraction");
-        config.ml.feature_extraction.log_extraction_errors = get_required<bool>(feat, "log_extraction_errors", "ml.feature_extraction");
-        config.ml.feature_extraction.cache_extractions = get_required<bool>(feat, "cache_extractions", "ml.feature_extraction");
-        config.ml.feature_extraction.cache_size = get_required<int>(feat, "cache_size", "ml.feature_extraction");
-        config.ml.feature_extraction.simd_optimization = get_required<bool>(feat, "simd_optimization", "ml.feature_extraction");
-        
-        // Degraded mode
-        auto& degraded = ml["degraded_mode"];
-        config.ml.degraded_mode.min_models_required = get_required<int>(degraded, "min_models_required", "ml.degraded_mode");
-        config.ml.degraded_mode.continue_with_partial_models = get_required<bool>(degraded, "continue_with_partial_models", "ml.degraded_mode");
-        config.ml.degraded_mode.fallback_to_heuristics = get_required<bool>(degraded, "fallback_to_heuristics", "ml.degraded_mode");
-        config.ml.degraded_mode.log_degraded_operations = get_required<bool>(degraded, "log_degraded_operations", "ml.degraded_mode");
     }
     
     // ========================================

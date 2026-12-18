@@ -208,15 +208,13 @@ int main(int argc, char* argv[]) {
                   << " (" << config.ml.level1.features_count << " features)\n";
         std::cout << "   DDoS v2: " << (config.ml.ddos_v2.enabled ? "✅" : "❌")  // [DDOS-V1-RETIRE-D306]
                   << " (k_ratio=" << config.ml.ddos_v2.k_ratio << ")\n";
+        // [CONFIG-RETIRADOS-D360] las tres cabezas embebidas: del JSON solo se lee si están encendidas
         std::cout << "   Level 2 Ransomware: " << (config.ml.level2.ransomware.enabled ? "✅" : "❌")
-                  << " " << config.ml.level2.ransomware.name
-                  << " (" << config.ml.level2.ransomware.features_count << " features)\n";
+                  << " (embebida en el binario)\n";
         std::cout << "   Level 3 Internal: " << (config.ml.level3.internal.enabled ? "✅" : "❌")
-                  << " " << config.ml.level3.internal.name
-                  << " (" << config.ml.level3.internal.features_count << " features)\n";
+                  << " (embebida en el binario)\n";
         std::cout << "   Level 3 Web: " << (config.ml.level3.web.enabled ? "✅" : "❌")
-                  << " " << config.ml.level3.web.name
-                  << " (" << config.ml.level3.web.features_count << " features)\n\n";
+                  << " (embebida en el binario)\n\n";
 
         std::cout << "📝 Logging: " << config.logging.level
                   << " → " << config.logging.file << "\n";
@@ -289,9 +287,7 @@ int main(int argc, char* argv[]) {
 
         if (config.ml.level2.ransomware.enabled) {
             log->info("📦 Loading Level 2 Ransomware Detector (Embedded C++20)");
-            log->info("   Name: {}", config.ml.level2.ransomware.name);
             log->info("   Type: RandomForest-Embedded (100 trees, 3764 nodes)");
-            log->info("   Features: {}", config.ml.level2.ransomware.features_count);
             log->info("   Threshold: {}", config.ml.thresholds.level2_ransomware);
             log->info("   Implementation: Native C++20 (no ONNX)");
 
@@ -330,9 +326,8 @@ int main(int argc, char* argv[]) {
 
         if (config.ml.level3.web.enabled) {  // Nota: config usa "web" para traffic
             log->info("📦 Loading Level 3 Traffic Detector (Embedded C++20)");
-            log->info("   Name: {} (Internet vs Internal)", config.ml.level3.web.name);
+            log->info("   Clases: Internet vs Internal");
             log->info("   Type: RandomForest-Embedded (100 trees, 1,014 nodes)");
-            log->info("   Features: {} (normalized 0.0-1.0)", config.ml.level3.web.features_count);
             log->info("   Threshold: {}", config.ml.thresholds.level3_web);
             log->info("   Implementation: Native C++20 (no ONNX)");
 
@@ -367,9 +362,8 @@ int main(int argc, char* argv[]) {
 
         if (config.ml.level3.internal.enabled) {
             log->info("📦 Loading Level 3 Internal Detector (Embedded C++20)");
-            log->info("   Name: {} (Benign vs Suspicious)", config.ml.level3.internal.name);
+            log->info("   Clases: Benign vs Suspicious");
             log->info("   Type: RandomForest-Embedded (100 trees, 940 nodes)");
-            log->info("   Features: {} (normalized 0.0-1.0)", config.ml.level3.internal.features_count);
             log->info("   Threshold: {}", config.ml.thresholds.level3_internal);
             log->info("   Implementation: Native C++20 (no ONNX)");
             log->info("   Detection: Lateral Movement, Data Exfiltration");
