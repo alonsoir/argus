@@ -95,7 +95,6 @@
     "thresholds": {
       "level1_attack": 0.65,
       "level2_ransomware": 0.75,
-      "level3_anomaly": 0.8,
       "level3_web": 0.6,
       "level3_internal": 0.65
     },
@@ -109,113 +108,29 @@
       "enabled": false,
       "name": "attack_detector",
       "model_file": "level1/level1_attack_detector.onnx",
-      "scaler_file": "level1/scaler.json",
       "features_count": 23,
-      "model_type": "RandomForest",
-      "description": "General attack detection - Random Forest (23 features)",
-      "requires_scaling": true,
-      "timeout_ms": 10
+      "model_type": "RandomForest"
     },
     "level2": {
       "ransomware": {
         "_doc": "[HEADS-SWITCH-D305] ransomware (detras de level1). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado).",
-        "enabled": false,
-        "name": "ransomware_detector_embedded",
-        "model_file": "",
-        "features_count": 10,
-        "model_type": "RandomForest-Embedded",
-        "description": "✨ Ransomware Detection - Embedded C++20 RandomForest (100 trees, 3764 nodes, <55μs latency)",
-        "requires_scaling": false,
-        "timeout_ms": 1,
-        "threshold": 0.75,
-        "implementation": "native_cpp",
-        "features": [
-          "io_intensity",
-          "entropy",
-          "resource_usage",
-          "network_activity",
-          "file_operations",
-          "process_anomaly",
-          "temporal_pattern",
-          "access_frequency",
-          "data_volume",
-          "behavior_consistency"
-        ]
+        "enabled": false
       }
     },
     "level3": {
       "web": {
         "_doc": "[HEADS-SWITCH-D305] traffic, Internet vs interno (detras de level1; nombre historico 'web'). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado).",
-        "enabled": false,
-        "name": "traffic_detector_embedded",
-        "model_file": "",
-        "features_count": 10,
-        "model_type": "RandomForest-Embedded",
-        "description": "✨ Traffic Classification (Internet vs Internal) - Embedded C++20 RandomForest (100 trees, 1014 nodes, <50μs latency)",
-        "requires_scaling": false,
-        "timeout_ms": 1,
-        "implementation": "native_cpp",
-        "features": [
-          "packet_rate",
-          "connection_rate",
-          "tcp_udp_ratio",
-          "avg_packet_size",
-          "port_entropy",
-          "flow_duration_std",
-          "src_ip_entropy",
-          "dst_ip_concentration",
-          "protocol_variety",
-          "temporal_consistency"
-        ]
+        "enabled": false
       },
       "internal": {
         "_doc": "[HEADS-SWITCH-D305] internal, movimiento lateral y exfiltracion (detras de traffic). Sin certificar. enabled: true|false; [HEADS-DEFAULT-OFF-D305] acepta true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor se usa false (cabeza APAGADA) con [CONFIG-DEFAULT] y el ml-detector arranca igual. El estado EFECTIVO sale en el log con [HEADS] al arrancar y en cada informe de estadisticas. Valor de LABORATORIO (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado).",
-        "enabled": false,
-        "name": "internal_detector_embedded",
-        "model_file": "",
-        "features_count": 10,
-        "model_type": "RandomForest-Embedded",
-        "description": "✨ Internal Traffic Analysis - Embedded C++20 RandomForest (100 trees, 940 nodes, <48μs latency) - Lateral Movement & Data Exfiltration",
-        "requires_scaling": false,
-        "timeout_ms": 1,
-        "implementation": "native_cpp",
-        "features": [
-          "internal_connection_rate",
-          "service_port_consistency",
-          "protocol_regularity",
-          "packet_size_consistency",
-          "connection_duration_std",
-          "lateral_movement_score",
-          "service_discovery_patterns",
-          "data_exfiltration_indicators",
-          "temporal_anomaly_score",
-          "access_pattern_entropy"
-        ]
+        "enabled": false
       }
     },
     "inference": {
-      "batch_size": 32,
       "enable_model_warmup": true,
       "warmup_iterations": 10,
-      "onnx_optimization_level": "all",
-      "inter_op_threads": 4,
-      "intra_op_threads": 4,
-      "enable_cpu_mem_arena": true,
-      "enable_profiling": false
-    },
-    "feature_extraction": {
-      "validate_features": true,
-      "pad_missing": true,
-      "log_extraction_errors": true,
-      "cache_extractions": false,
-      "cache_size": 1000,
-      "simd_optimization": true
-    },
-    "degraded_mode": {
-      "min_models_required": 1,
-      "continue_with_partial_models": true,
-      "fallback_to_heuristics": true,
-      "log_degraded_operations": true
+      "intra_op_threads": 4
     }
   },
   "inference": {

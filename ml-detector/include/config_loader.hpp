@@ -93,7 +93,6 @@ struct DetectorConfig {
         struct {
             float level1_attack{};
             float level2_ransomware{};
-            float level3_anomaly{};
             float level3_web{};
             float level3_internal{};
         } thresholds;
@@ -104,55 +103,36 @@ struct DetectorConfig {
             double k_ratio = 3.0;
         } ddos_v2;
         
-        struct ModelConfig {
+        // level1: el único modelo que se carga de fichero (ONNX)
+        struct {
             bool enabled;
             std::string name;
             std::string model_file;
             int features_count;
             std::string model_type;
-            std::string description;
-            bool requires_scaling;
-            int timeout_ms;
-            std::string scaler_file;  // Optional for level1
+        } level1;
+
+        // [CONFIG-RETIRADOS-D360] ransomware, traffic (web) e internal van compilados dentro del binario y sin
+        // certificar: del JSON solo se lee si están encendidas. Sus metadatos volverán cuando se rehagan (v2).
+        struct CabezaEmbebida {
+            bool enabled;
         };
-        
-        ModelConfig level1;
-        
+
         struct {
-            ModelConfig ransomware;
+            CabezaEmbebida ransomware;
         } level2;
-        
+
         struct {
-            ModelConfig internal;
-            ModelConfig web;
+            CabezaEmbebida internal;
+            CabezaEmbebida web;
         } level3;
         
         struct {
-            int batch_size;
             bool enable_model_warmup;
             int warmup_iterations;
-            std::string onnx_optimization_level;
-            int inter_op_threads;
             int intra_op_threads;
-            bool enable_cpu_mem_arena;
-            bool enable_profiling;
         } inference;
-        
-        struct {
-            bool validate_features;
-            bool pad_missing;
-            bool log_extraction_errors;
-            bool cache_extractions;
-            int cache_size;
-            bool simd_optimization;
-        } feature_extraction;
-        
-        struct {
-            int min_models_required;
-            bool continue_with_partial_models;
-            bool fallback_to_heuristics;
-            bool log_degraded_operations;
-        } degraded_mode;
+
     } ml;
     
     // Processing
