@@ -9,6 +9,10 @@
 #include <nlohmann/json.hpp>  // ← Include completo, no forward declaration
 #include <ostream>
 
+namespace argus::config_log {
+class Registro;  // argus/config_registro.hpp (common/include): solo lo necesita quien llama a leer_bloque_etcd
+}
+
 namespace etcd_client {
 
 // Component information structure
@@ -65,10 +69,11 @@ struct Config {
     int heartbeat_interval_seconds = 30;  // [5, 300]
 };
 
-// [ETCD-CLIENTE-D316] F1: lector único del bloque "etcd" del JSON de un componente. El JSON es la ley: cada campo se
-// registra en `log` con su valor y su origen ([CONFIG] ... (JSON) o [CONFIG-DEFAULT] ... con campo, formato y límites).
+// [ETCD-CLIENTE-D316] F1: lector único del bloque "etcd" del JSON de un componente. El JSON es la ley: cada campo va al
+// registro del componente con su valor y su origen (argus/config_registro.hpp), y así entra en su [CONFIG-RESUMEN]
+// [CONFIG-REGISTRO-D359].
 // endpoints, ca_file, cert_file y key_file no tienen defecto (los rellena el aprovisionamiento, D1): si faltan o están
-// mal formados van a `fatales` con [ETCD-CLIENTE-FATAL] y el componente se queda sin etcd (qué hace entonces el proceso
+// mal formados van a `fatales` con [CONFIG-AVISO] y el componente se queda sin etcd (qué hace entonces el proceso
 // lo decide cada componente). Los campos que ya no se usan dan [CONFIG-OBSOLETO].
 struct LecturaBloque {
     Config config;
@@ -76,9 +81,9 @@ struct LecturaBloque {
     int defectos = 0;
     int obsoletos = 0;
 };
-LecturaBloque leer_bloque_etcd(const nlohmann::json& bloque, std::ostream& log);
+LecturaBloque leer_bloque_etcd(const nlohmann::json& bloque, argus::config_log::Registro& reg, std::ostream& log);
 // Igual, desde el texto JSON del bloque (para los componentes que leen su JSON con jsoncpp)
-LecturaBloque leer_bloque_etcd(const std::string& bloque_json, std::ostream& log);
+LecturaBloque leer_bloque_etcd(const std::string& bloque_json, argus::config_log::Registro& reg, std::ostream& log);
 
 // [ETCD-CLIENTE-B1-D316] G2: un bloque etcd con campos fatales no para el proceso. Mientras viva este objeto se repite
 // cada intervalo_s «[ETCD-CLIENTE-FATAL] <CN>: bloque etcd con <n> campos fatales ...; el componente sigue sin etcd».

@@ -327,7 +327,6 @@ int main(int argc, char* argv[]) {
 
         // [CONFIG-REGISTRO-D359] lo que no sale del JSON, en una linea; el hilo principal la repite mientras espera
         if (!arg_config) g_config.registro.contar_defecto("fichero");
-        g_config.registro.escribir_resumen();
 
         // ============================================================================
         // ETCD INTEGRATION - DAY 20 (Encrypted Config Upload)
@@ -341,7 +340,8 @@ int main(int argc, char* argv[]) {
         // se registra (y se vuelve a registrar) en segundo plano y sube este JSON (G3); con fatales, sigue sin etcd y lo
         // repite en el log cada 30 s.
         std::cout << "\n[etcd] Leyendo el bloque etcd del JSON..." << std::endl;
-        auto lectura_etcd = etcd_client::leer_bloque_etcd(g_config.etcd.bloque_json, std::cout);
+        auto lectura_etcd = etcd_client::leer_bloque_etcd(g_config.etcd.bloque_json, g_config.registro, std::cout);
+        g_config.registro.escribir_resumen();  // con el bloque etcd ya leido [CONFIG-REGISTRO-D359]
         if (lectura_etcd.fatales.empty()) {
             etcd_client = std::make_unique<sniffer::EtcdClient>(lectura_etcd.config, "sniffer", config_path);
             etcd_client->arrancar(config_path);

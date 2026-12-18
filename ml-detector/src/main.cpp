@@ -142,7 +142,6 @@ int main(int argc, char* argv[]) {
         DetectorConfig config = loader.load();
         // [CONFIG-REGISTRO-D359] lo que no sale del JSON, en una línea; el bucle principal la repite
         if (!arg_config) loader.registro().contar_defecto("fichero");
-        loader.registro().escribir_resumen();
 
 #ifdef PLUGIN_LOADER_ENABLED
         // ADR-012 PHASE 1b — load plugins from ml_detector_config.json
@@ -165,7 +164,8 @@ int main(int argc, char* argv[]) {
         // JSON (G3); la clave del bronce la recoge el sondeo de ZMQHandler cuando haya etcd-server ([BRONCE-SIN-CLAVE]
         // mientras tanto). Con fatales, sigue sin etcd y lo repite en el log cada 30 s.
         std::cout << "🔗 [etcd] Leyendo el bloque etcd del JSON..." << std::endl;
-        auto lectura_etcd = etcd_client::leer_bloque_etcd(config.etcd.bloque, std::cout);
+        auto lectura_etcd = etcd_client::leer_bloque_etcd(config.etcd.bloque, loader.registro(), std::cout);
+        loader.registro().escribir_resumen();  // con el bloque etcd ya leído [CONFIG-REGISTRO-D359]
         if (lectura_etcd.fatales.empty()) {
             etcd_client = std::make_unique<ml_detector::EtcdClient>(lectura_etcd.config, "ml-detector", config_path);
             etcd_client->arrancar(config_path);

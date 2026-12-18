@@ -5,7 +5,7 @@
 //   [CONFIG-DEFAULT] comp=… campo=… valor=… origen=defecto motivo=ausente id=CFG_DEFECTO_AUSENTE msg="…"
 //
 // Decisiones de Alonso (DAY356): claves y códigos fijos y en español (comp, campo, valor, origen, motivo, id; origen
-// json|defecto|-c|ninguno; motivo ausente|tipo|vacio|prefijo|rango|formato|regla|sin_uso), iguales en todos los idiomas para poder buscar en
+// json|defecto|-c|ninguno; motivo ausente|tipo|vacio|prefijo|rango|formato|regla|ilegible|sin_uso), iguales en todos los idiomas para poder buscar en
 // los logs de todas las instalaciones a la vez; solo msg es texto para la persona y se traducirá algún día con un
 // catálogo por id (DEBT-LOG-I18N-001). Hoy msg va en español y escrito aquí.
 //

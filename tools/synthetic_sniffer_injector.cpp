@@ -4,6 +4,7 @@
 // AUTHORS: Alonso Isidoro Roman + Claude (Anthropic)
 // DATE: 2 February 2026 - Day 49 | Updated Day 66: --attack mode | Day 67: --ransomware mode | Migrated DAY 159: ADR-013 PHASE 2 CryptoTransport
 
+#include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
 #include <zmq.hpp>
 #include <iostream>
 #include <chrono>
@@ -555,7 +556,8 @@ public:
             auto j = nlohmann::json::parse(f, nullptr, false);
             if (!j.is_discarded() && j.is_object() && j.contains("etcd")) bloque = j["etcd"];
         }
-        auto lectura = etcd_client::leer_bloque_etcd(bloque, std::cout);
+        argus::config_log::Registro registro("synthetic-sniffer-injector", std::cout);  // [CONFIG-REGISTRO-D359]
+        auto lectura = etcd_client::leer_bloque_etcd(bloque, registro, std::cout);
         if (!lectura.fatales.empty()) {
             throw std::runtime_error("bloque etcd de " + ruta_json + " con " +
                                      std::to_string(lectura.fatales.size()) + " campos fatales");

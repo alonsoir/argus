@@ -45,12 +45,13 @@ class Bloque(unittest.TestCase):
     def test_lee_lo_del_json_y_lo_dice(self):
         h, p, ca, t, log = cb.leer_bloque(json_tmp({"etcd": bloque(connection_timeout_ms=2500)}))
         self.assertEqual((h, p, ca, t), ("192.168.100.20", 2379, "/etc/argus-pki/ca.crt", 2500))
-        self.assertIn("[CONFIG] etcd.connection_timeout_ms=2500 (JSON)", log)
-        self.assertIn("[CONFIG] etcd.endpoints[0]=https://192.168.100.20:2379 (JSON)", log)
+        self.assertIn('[CONFIG] comp=clave-bronce campo=etcd.connection_timeout_ms valor=2500 origen=json id=CFG_JSON '
+                      'msg="valor del JSON"', log)
+        self.assertIn('[CONFIG] comp=clave-bronce campo=etcd.endpoints[0] valor=https://192.168.100.20:2379 origen=json '
+                      'id=CFG_JSON msg="valor del JSON"', log)
 
     def test_timeout_ausente_o_fuera_de_rango_va_al_defecto_con_aviso(self):
-        for v, porque in ((None, "ausente"), (99, "mal formado"), (60001, "mal formado"), ("5000", "mal formado"),
-                          (True, "mal formado")):
+        for v, porque in ((None, "ausente"), (99, "rango"), (60001, "rango"), ("5000", "tipo"), (True, "tipo")):
             e = bloque()
             if v is None:
                 del e["connection_timeout_ms"]
@@ -58,8 +59,14 @@ class Bloque(unittest.TestCase):
                 e["connection_timeout_ms"] = v
             *_, t, log = cb.leer_bloque(json_tmp({"etcd": e}))
             self.assertEqual(t, 5000, v)
-            self.assertIn(f"[CONFIG-DEFAULT] etcd.connection_timeout_ms=5000 (DEFECTO: {porque}; entero en "
-                          "[100, 60000] ms)", log, v)
+            self.assertTrue(log[-1].startswith("[CONFIG-DEFAULT] comp=clave-bronce campo=etcd.connection_timeout_ms "
+                                               f"valor=5000 origen=defecto motivo={porque} "), (v, log[-1]))
+            self.assertIn("; formato: entero en [100, 60000]; ", log[-1], v)
+
+    def test_formato_comun_con_comillas_y_escapes(self):
+        self.assertEqual(cb.linea("c", "/a b"), '[CONFIG] comp=clave-bronce campo=c valor="/a b" origen=json id=CFG_JSON '
+                                                'msg="valor del JSON"')
+        self.assertIn(r'valor="a\"\\\n\x01" ', cb.linea("c", 'a"\\\n\x01'))
 
     def test_endpoint_y_ca_sin_defecto(self):
         malos = [{"etcd": bloque(endpoints=[])}, {"etcd": bloque(endpoints="https://x:1")},
@@ -107,7 +114,7 @@ class Orden(unittest.TestCase):
         self.assertEqual(self.pedidos, [("192.168.100.20", 2379, "/etc/argus-pki/ca.crt",
                                          "/pki/bronze-to-gold-converter.crt", "/pki/bronze-to-gold-converter.key",
                                          5.0, "/secrets/valid/firewall-acl-agent")])
-        self.assertIn("[CLAVE-BRONCE] [CONFIG] etcd.connection_timeout_ms=5000 (JSON)", err)
+        self.assertIn("[CLAVE-BRONCE] [CONFIG] comp=clave-bronce campo=etcd.connection_timeout_ms valor=5000 origen=json ", err)
 
     def test_errores_sin_clave_por_stdout(self):
         j = json_tmp({"etcd": bloque()})
