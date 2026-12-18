@@ -12545,3 +12545,77 @@ Seis PR apilados (#273-#278) con un EMECAS+++ **VERDE en 5h44m38s** sobre `bedc7
   muestra solo lo suyo. Al final, el árbol de main es el del commit del EMECAS.
 - **Comparar siempre el `--stat` del commit con el esperado**: el commit del sniffer faltaba y lo delató el del firewall.
 - **Tener un test no es pasarlo**: los de `etcd-client` existían y el EMECAS no los lanzaba.
+
+## DAY360 — DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 en ml-detector: fuera lo que no se usa y ningún campo impide arrancar [CONFIG-RETIRADOS-D360]
+
+Seis PR apilados (ramas `fix/d360-retirados-1` a `-6`) con un EMECAS+++ **VERDE en 5h30m53s** sobre `c27240046` (18-dic, de
+15:57 a 21:28, 74 pasos, carpeta `logs/lab/emecas/20261218T155710_emecas+++`): 13m45s menos que el de DAY359.
+
+### La regla (decisiones de Alonso DAY360)
+- Lo que usa el código y está en el JSON, se queda. Lo que está en el JSON y no usa el código, sale del JSON; si un JSON
+  antiguo lo trae, `[CONFIG-OBSOLETO]` dice que es candidato inmediato a borrarse y ruega abrir una PR contra la plantilla de
+  la que sale. Salir solo en el log o en el banner no cuenta como uso.
+- Si el valor del JSON falta o no vale (tipo, rango, formato), se aplica el defecto del código (el mismo valor que trae el
+  JSON de referencia) con `[CONFIG-DEFAULT]`, y el proceso arranca igual. En el log, cada campo con el valor que se aplica.
+- **La única excepción, las cabezas**: o están en el JSON con todo lo suyo (enabled, threshold y, en level1, rutas e
+  inferencia) o no están. Sin bloque no se configura, no se le aplica ningún defecto y no participa en la inferencia: una
+  instalación puede llevar DDoS y ransomware, y otra internal y web. Una ruta de modelo no tiene defecto: `enabled: true` sin
+  ruta válida es como `enabled: false`, y se avisa.
+- Los rangos del código son límites de cordura, provisionales («valores naive»). El valor de cada instalación, y que la
+  combinación funcione, lo eligen y comprueban la provisión (Jenkins/Jinja/Ansible) y, antes, la experimentación.
+- ZeroMQ se queda como funciona en el lab, y esos son los defectos: entrada PULL `connect` a `tcp://127.0.0.1:5571`,
+  salida PUB `bind` en `tcp://0.0.0.0:5572`, HWM 1000, linger 100 ms. El tipo de socket lo fija el código.
+- Booleanos y `logging.level`: lo que acepten la librería de configuración y la de log (mayúsculas o minúsculas).
+
+### Hecho
+- **Medido con el compilador**: los miembros de la configuración, marcados `[[deprecated]]`: 0 usos de 116 fuera del
+  cargador (control: 892 avisos; `main.cpp.o`, `zmq_handler.cpp.o` y `config_loader.cpp.o` recompilados).
+- **Retirados del JSON** (ramas 1-5): `print_config`; 34 campos de `zmq`, `transport` y `threading`; los metadatos de las
+  cabezas embebidas (volverán con su v2); `processing`, `backpressure` y la mayor parte de `monitoring`; `profiles`,
+  `logging` sobrante, `protobuf`, `security`, `performance`, `onnx_runtime_version`, las copias de la raíz (`inference`,
+  `feature_extraction`, `degraded_mode`, con valores distintos de los de `ml`) y tres rutas de `identity`;
+  `scripts/apply_detector_config_corrected.sh`. El banner ya no imprime valores del JSON que nadie usa: dice PULL/PUB,
+  ChaCha20-Poly1305 + LZ4 siempre (CryptoTransport, ADR-013) y las cabezas embebidas como tales. `kRetiradosD360`: 87
+  entradas, cada una con su `[CONFIG-OBSOLETO]`.
+- **Cada cabeza en su bloque** (rama 6): el umbral entra en el bloque de su cabeza; `models_base_dir` e `inference`, en
+  `ml.level1`. Los campos en el sitio antiguo (8, en `campos_movidos()`) salen con `[CONFIG-OBSOLETO]` y de ahí no se leen.
+  `ml.level1.features_count` sale del JSON: el número de rasgos lo dice el modelo ONNX (`get_num_features()`).
+  `[CONFIG] … id=CFG_NO_CONFIGURADO` para una cabeza sin bloque; `[CONFIG-AVISO] motivo=sin_cabezas` si no queda ninguna.
+  `Registro::no_configurado()` es nuevo en `config_registro.hpp` (solo añade).
+- **Fuera `get_required` y `get_optional`** (rama 6): los 17 campos que, si faltaban, no dejaban arrancar siguen la regla
+  común, con su formato, rango y defecto documentados en el `_doc` de su bloque. `ddos_dataset_writer` ya no se lee en
+  silencio. Con el JSON del lab, ml-detector dice 35 campos con `[CONFIG] origen=json` (DAY359: 18) y 0 defectos.
+- **Dos fallos escondidos, arreglados**: un `mode` distinto de `connect` hacía `bind` sin avisar («Connect», «conect»); y
+  `logging.level: "INFO"` caía en silencio al defecto, así que un `"DEBUG"` no habría hecho nada.
+- **Tests**: `test_config_retirados` (186 casos), `test_config_cabezas` (58) y `test_config_campos` (96), con GCC y clang;
+  cuatro mutaciones a propósito, las cuatro detectadas. La suite de ml-detector pasa de 15 a 17.
+
+### Abierto
+- **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 — ABIERTA, GRAVE**: ml-detector, HECHO. Quedan el firewall y el sniffer, con el mismo
+  método. En el firewall no hay `get_required`: sus paradas son `autonomy`/`whitelist_cidrs` y las 5 comprobaciones de
+  `validate_config`. `autonomy.whitelist_cidrs`, por defecto las tres redes privadas, con esas máquinas bien vigiladas.
+  Por mirar: `identity.public_key`, `private_key` y `seed_bin`, probablemente también en los JSON de los otros componentes.
+- **DEBT-ZMQ-TOPOLOGIA-DISTRIBUIDA-001 — NUEVA DAY360 (decisión de Alonso), cuando haya un lab con máquinas reales**: solo
+  se ha probado el modo pseudodistribuido (VMs en el mismo hardware). Para el distribuido de verdad (1:N, N:M): construir el
+  endpoint con tres campos (transporte, IP y puerto), con el endpoint completo como prioridad si viene; tipos de socket
+  configurables (SUB o PULL de entrada, PUB o PUSH de salida); `ipc://`, que dio problemas en su día, sin saber bien por qué;
+  y los valores dulces de cada combinación. Se averigua experimentando; la combinación la elige y comprueba la provisión.
+- **Rangos provisionales**: los de los JSON son de cordura. Los buenos saldrán de experimentar en un lab mayor; van con el
+  ADR de los valores optimizados por hardware, que sigue sin existir y va después de esta deuda.
+- **Un fichero que no es JSON impide arrancar** (decisión de Alonso DAY360: se queda así). Validarlo, con reglas, es cosa
+  del despliegue: va con DEBT-CONFIG-CHECK-001 (`--check-config`) y DEBT-CONFIG-JINJA2-PIPELINE-001.
+- **DEBT-ML-SIN-CONTRAPRESION-001 — NUEVA DAY360**: el JSON prometía `backpressure` (cortacircuitos, reintentos) y
+  `security.input_validation`, pero el código no tiene nada de eso; se quitaron del JSON. ml-detector no tiene hoy
+  contrapresión, cortacircuitos ni validación de entrada configurable. Hermana de DEBT-SNIFFER-UNBOUNDED-QUEUES-001.
+- **Cabezas embebidas sin certificar**: ransomware, traffic (web) e internal van compiladas en el binario; del JSON solo
+  leen `enabled` y `threshold`. Sus metadatos estaban mal y se quitaron; los necesarios se decidirán con su v2.
+- **DEBT-SNIFFER-VALIDACION-MUERTA-001 — NUEVA DAY360**: `validate_config`, `validate()` e `is_valid()` del sniffer no los
+  llama nadie. Se mira con el recuento del sniffer.
+
+### Lecciones DAY360
+- **El compilador mide el uso mejor que un grep**: `[[deprecated]]` en cada miembro y contar los avisos, con un control
+  que demuestre que el aviso salta. Un grep por nombre se equivoca con nombres repetidos y con lo que solo sale en el log.
+- **Un nombre retirado puede volver con otro significado**: `ml.level2.ransomware.threshold` era un umbral falso (rama 2) y
+  ahora es el de verdad; si se hubiera quedado en la lista de retirados, habría avisado de un campo bueno.
+- **Un test se prueba rompiendo el código**: cada test nuevo, con una mutación que debe detectar.
+- **«Si no es A, es B» es un defecto silencioso**: el modo de ZeroMQ y el nivel de log lo tenían.
