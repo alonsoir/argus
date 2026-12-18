@@ -1,6 +1,7 @@
 // sniffer/tests/test_heads_config.cpp — [HEADS-TESTS-D305]
 // Reglas de Alonso (DAY305) para fast_detector.enabled y los intervalos del sniffer: casos validos sin aviso;
 // ausentes e invalidos con el defecto y un [CONFIG-DEFAULT] que nombra el campo. Sin GTest, con main propio.
+// [CONFIG-REGISTRO-D359] en clave=valor: siempre una linea por campo, y el defecto cuenta para el resumen.
 #include "heads_config.hpp"
 #include <iostream>
 #include <sstream>
@@ -26,21 +27,26 @@ Json::Value con(const char* k, const Json::Value& v) {
 }
 void caso_enabled(const Json::Value& blk, bool esperado, bool aviso_esperado, const std::string& que) {
     std::ostringstream av;
-    const bool r = leer_enabled(blk, "fast_detector", av);
+    argus::config_log::Registro reg("sniffer", av);
+    const bool r = leer_enabled(blk, "fast_detector", reg);
     comprueba(r == esperado, "enabled " + que + ": valor");
-    const bool avisa = av.str().find("[CONFIG-DEFAULT] fast_detector.enabled") != std::string::npos;
-    comprueba(avisa == aviso_esperado, "enabled " + que + ": aviso");
+    comprueba(av.str().rfind(aviso_esperado ? "[CONFIG-DEFAULT] comp=sniffer campo=fast_detector.enabled valor=false origen=defecto motivo="
+                                            : "[CONFIG] comp=sniffer campo=fast_detector.enabled valor=", 0) == 0,
+              "enabled " + que + ": linea");
+    comprueba(reg.defectos() == (aviso_esperado ? 1u : 0u), "enabled " + que + ": cuenta del resumen");
     if (aviso_esperado) {
         comprueba(av.str().find("APAGADO") != std::string::npos, "enabled " + que + ": el aviso dice APAGADO");
     }
 }
 void caso_entero(const Json::Value& blk, int esperado, bool aviso_esperado, const std::string& que) {
     std::ostringstream av;
-    const int r = leer_entero(blk, "window_interval_seconds", "fast_detector.ransomware", 30, 5, 3600, av);
+    argus::config_log::Registro reg("sniffer", av);
+    const int r = leer_entero(blk, "window_interval_seconds", "fast_detector.ransomware", 30, 5, 3600, reg);
     comprueba(r == esperado, "entero " + que + ": valor (" + std::to_string(r) + ")");
-    const bool avisa =
-        av.str().find("[CONFIG-DEFAULT] fast_detector.ransomware.window_interval_seconds") != std::string::npos;
-    comprueba(avisa == aviso_esperado, "entero " + que + ": aviso");
+    comprueba(av.str().rfind(std::string(aviso_esperado ? "[CONFIG-DEFAULT]" : "[CONFIG]") +
+                                 " comp=sniffer campo=fast_detector.ransomware.window_interval_seconds valor=" +
+                                 std::to_string(esperado) + (aviso_esperado ? " origen=defecto" : " origen=json"), 0) == 0,
+              "entero " + que + ": linea");
     if (aviso_esperado) {
         comprueba(av.str().find("[5, 3600]") != std::string::npos, "entero " + que + ": el aviso da los limites");
     }

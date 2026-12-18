@@ -313,6 +313,10 @@
     "reconcile_interval_sec": 90,
     "zmq_endpoint": "ipc:///run/argus/autonomy.sock"
   },
+  "config_avisos": {
+    "_doc": "[CONFIG-REGISTRO-D359] repetir_segundos: entero en [60, 86400], defecto 3600. Si algún campo no sale de este JSON (falta, es de otro tipo o está fuera de rango), el firewall aplica su valor por defecto, lo dice al arrancar con [CONFIG-DEFAULT] (o con [CONFIG-AVISO], si no hay defecto posible) y repite cada repetir_segundos una línea [CONFIG-RESUMEN] con los campos que hay que revisar. Con todo bien, no repite nada. Ausente o fuera de rango: 3600 con [CONFIG-DEFAULT] y el firewall arranca igual.",
+    "repetir_segundos": 3600
+  },
   "irp": {
     "_comment_isolate_json": "[RUTA-CONFIG-D356] Ruta absoluta del isolate.json del IRP (la misma que lee argus-network-isolate con --config). Formato: cadena no vacía bajo /etc/ml-defender/. Si falta, no es cadena, está vacía o sale de /etc/ml-defender/, se aplica el defecto /etc/ml-defender/firewall-acl-agent/isolate.json con un aviso [CONFIG-DEFAULT] y su motivo, y el firewall arranca igual (regla DAY291). Cada arranque deja una línea [CONFIG] o [CONFIG-DEFAULT] con el valor aplicado.",
     "isolate_json": "/etc/ml-defender/firewall-acl-agent/isolate.json"

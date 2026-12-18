@@ -3,14 +3,15 @@
 //
 //  - Un campo del JSON válido se aplica y se dice: [CONFIG] … origen=json.
 //  - Ausente, de otro tipo o fuera de rango: se aplica el defecto del código, se dice con [CONFIG-DEFAULT] … origen=defecto
-//    motivo=ausente|tipo|rango, con el formato y los límites en msg, y el proceso arranca igual.
+//    motivo=ausente|tipo|rango|formato|regla (vacio y prefijo, en las rutas), con el formato y los límites en msg, y el proceso arranca igual.
+//    regla: el campo vale por sí solo pero no con otro (idle_timeout_s y cleanup_interval_ms, en el sniffer).
 //  - Si falta algo que no tiene defecto posible: [CONFIG-AVISO] … origen=ninguno (decisión de Alonso DAY359).
 //  - Mientras quede algo de lo anterior, una línea por proceso al arrancar y cada config_avisos.repetir_segundos:
 //        [CONFIG-RESUMEN] comp=ml-detector defectos=1 avisos=0 campos=ml.ddos_v2.k_ratio id=CFG_RESUMEN msg="…"
 //    Sin nada que arreglar, ninguna. Los campos obsoletos se dicen una vez y no se repiten: no cambian nada.
 //
 // No conoce ninguna biblioteca de JSON: cada componente lee su campo y lo pasa en un Leido (con nlohmann,
-// argus/config_nlohmann.hpp). Coste lineal en el número de campos, solo al arrancar; repetir el resumen no recorre nada.
+// argus/config_nlohmann.hpp; con jsoncpp, argus/config_jsoncpp.hpp). Coste lineal en el número de campos, solo al arrancar; repetir el resumen no recorre nada.
 // Header-only; su test, en ml-detector/tests/unit/test_config_registro.cpp.
 #pragma once
 
@@ -61,32 +62,47 @@ class Registro {
 public:
     Registro(std::string comp, std::ostream& log) : comp_(std::move(comp)), log_(&log) {}
 
+    // ¿El JSON trae un valor del tipo pedido y en [mn, mx]? No escribe nada: sirve para mirar una regla entre campos antes
+    // de registrarlos, y así cada campo se dice una sola vez.
+    template <typename T>
+    static bool vale(const Leido<T>& l, T mn, T mx) { return l.valor && *l.valor >= mn && *l.valor <= mx; }
+
     // detalle: lo que significa el defecto para quien lo lee ("cabeza APAGADA"); puede ir vacío.
+    // regla: si no va vacía, el valor del JSON incumple esa regla con otro campo y se aplica el defecto.
     long long entero(const std::string& campo, const Leido<long long>& l, long long def, long long mn, long long mx,
-                     const std::string& detalle = "") {
+                     const std::string& detalle = "", const std::string& regla = "") {
         std::string f = "entero en [";
         f += std::to_string(mn);
         f += ", ";
         f += std::to_string(mx);
         f += ']';
-        if (l.valor && *l.valor >= mn && *l.valor <= mx) return json(campo, std::to_string(*l.valor)), *l.valor;
-        return defecto(campo, std::to_string(def), motivo(l), f, l.crudo, detalle), def;
+        const bool bien = vale(l, mn, mx);
+        if (bien && regla.empty()) return json(campo, std::to_string(*l.valor)), *l.valor;
+        return defecto(campo, std::to_string(def), bien ? "regla" : motivo(l), bien ? regla : f, l.crudo, detalle), def;
     }
 
     double real(const std::string& campo, const Leido<double>& l, double def, double mn, double mx,
-                const std::string& detalle = "") {
+                const std::string& detalle = "", const std::string& regla = "") {
         std::string f = "número en [";
         f += numero(mn);
         f += ", ";
         f += numero(mx);
         f += ']';
-        if (l.valor && *l.valor >= mn && *l.valor <= mx) return json(campo, numero(*l.valor)), *l.valor;
-        return defecto(campo, numero(def), motivo(l), f, l.crudo, detalle), def;
+        const bool bien = vale(l, mn, mx);
+        if (bien && regla.empty()) return json(campo, numero(*l.valor)), *l.valor;
+        return defecto(campo, numero(def), bien ? "regla" : motivo(l), bien ? regla : f, l.crudo, detalle), def;
     }
 
     bool booleano(const std::string& campo, const Leido<bool>& l, bool def, const std::string& detalle = "") {
         if (l.valor) return json(campo, *l.valor ? "true" : "false"), *l.valor;
         return defecto(campo, def ? "true" : "false", motivo(l), "true|false", l.crudo, detalle), def;
+    }
+
+    // Texto: 'sirve' lo decide quien llama (una ruta, una lista de valores); 'formato' se lo explica a la persona.
+    std::string texto(const std::string& campo, const Leido<std::string>& l, const std::string& def, bool sirve,
+                      const std::string& formato, const std::string& detalle = "") {
+        if (l.valor && sirve) return json(campo, *l.valor), *l.valor;
+        return defecto(campo, def, l.valor ? "formato" : motivo(l), formato, l.crudo, detalle), def;
     }
 
     void json(const std::string& campo, const std::string& valor) {
@@ -97,9 +113,8 @@ public:
 
     void defecto(const std::string& campo, const std::string& valor, const std::string& motivo, const std::string& formato,
                  const std::string& crudo = "", const std::string& detalle = "") {
-        const char* id = motivo == "ausente" ? "CFG_DEFECTO_AUSENTE"
-                         : motivo == "tipo"  ? "CFG_DEFECTO_TIPO"
-                                             : "CFG_DEFECTO_RANGO";
+        std::string id = "CFG_DEFECTO_";  // CFG_DEFECTO_AUSENTE, _TIPO, _RANGO, _FORMATO, _REGLA, _VACIO, _PREFIJO
+        for (const char ch : motivo) id += ch >= 'a' && ch <= 'z' ? static_cast<char>(ch - 'a' + 'A') : ch;
         Campo c = base(Nivel::defecto, campo, valor, "defecto", motivo, id);
         if (motivo == "ausente") {
             c.msg = "falta en el JSON";
@@ -107,7 +122,7 @@ public:
             c.msg = "valor no válido en el JSON: ";
             c.msg += acotado(crudo);
         }
-        c.msg += "; formato: ";
+        c.msg += motivo == "regla" ? "; no cumple la regla: " : "; formato: ";
         c.msg += formato;
         c.msg += "; se aplica el valor por defecto";
         if (!detalle.empty()) {
@@ -175,7 +190,7 @@ private:
     }
 
     Campo base(Nivel n, const std::string& campo, const std::string& valor, const char* origen, const std::string& motivo,
-               const char* id) const {
+               const std::string& id) const {
         Campo c;
         c.nivel = n;
         c.comp = comp_;

@@ -1,4 +1,5 @@
 #include "config_manager.hpp"
+#include "argus/config_jsoncpp.hpp"  // [CONFIG-REGISTRO-D359]
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -8,63 +9,33 @@
 
 namespace sniffer {
 
-// [TIMEBASE-D295] Seccion "timebase" del JSON (contrato temporal v1). Mismo criterio que la EWMA
-// (DAY291): el JSON manda; si un campo falta, no es numerico o esta fuera de rango, se usa el
-// DEFECTO validado (timebase.hpp) y se avisa con [CONFIG-DEFAULT]. El sniffer arranca siempre.
-namespace {
-int timebase_num(const Json::Value& j, const char* field, double def, double lo, double hi, double& out) {
-    out = def;
-    if (!j.isMember(field)) {
-        std::cerr << "[CONFIG-DEFAULT] timebase." << field << " ausente -> defecto=" << def
-                  << " rango=[" << lo << ", " << hi << "]" << std::endl;
-        return 1;
-    }
-    const Json::Value& v = j[field];
-    if (!v.isNumeric()) {
-        std::cerr << "[CONFIG-DEFAULT] timebase." << field << " no es numerico -> defecto=" << def
-                  << " rango=[" << lo << ", " << hi << "]" << std::endl;
-        return 1;
-    }
-    const double x = v.asDouble();
-    if (!(x >= lo && x <= hi)) {
-        std::cerr << "[CONFIG-DEFAULT] timebase." << field << "=" << x << " fuera de rango -> defecto=" << def
-                  << " rango=[" << lo << ", " << hi << "]" << std::endl;
-        return 1;
-    }
-    out = x;
-    return 0;
-}
+// [CONFIG-REGISTRO-D359] la regla del JSON (DAY291, DAY308) vive en argus/config_registro.hpp: cada campo se dice con su
+// valor y su origen, y lo que no vale toma el DEFECTO validado. El sniffer arranca siempre.
+namespace cj = ::argus::config_jsoncpp;
+using ::argus::config_log::Registro;
 
-::argus::timebase::TimebaseParams parse_timebase(const Json::Value& tin) {
+// [TIMEBASE-D295] Seccion "timebase" del JSON (contrato temporal v1); defectos y rangos, en timebase.hpp.
+namespace {
+::argus::timebase::TimebaseParams parse_timebase(const Json::Value& root, Registro& reg) {
     namespace tb = ::argus::timebase;
-    static const Json::Value kVacio(Json::objectValue);
-    const Json::Value& t = tin.isObject() ? tin : kVacio;
+    const Json::Value t = cj::bloque(root, "timebase");
     const tb::TimebaseParams d{};
+    const auto periodo = cj::real(t, "anchor_period_s");
+    const auto ventana = cj::real(t, "slew_window_s");
+    const double vp = Registro::vale(periodo, tb::kAnchorPeriodMin, tb::kAnchorPeriodMax) ? *periodo.valor : d.anchor_period_s;
+    const double vv = Registro::vale(ventana, tb::kSlewWindowMin, tb::kSlewWindowMax) ? *ventana.valor : d.slew_window_s;
+    const std::string regla = vv >= vp ? "" : "slew_window_s >= anchor_period_s";
     tb::TimebaseParams p{};
-    int n = 0;
-    double x = 0.0;
-    n += timebase_num(t, "anchor_period_s", d.anchor_period_s, tb::kAnchorPeriodMin, tb::kAnchorPeriodMax, x);
-    p.anchor_period_s = x;
-    n += timebase_num(t, "step_threshold_s", d.step_threshold_s, tb::kStepThresholdMin, tb::kStepThresholdMax, x);
-    p.step_threshold_s = x;
-    n += timebase_num(t, "slew_window_s", d.slew_window_s, tb::kSlewWindowMin, tb::kSlewWindowMax, x);
-    p.slew_window_s = x;
-    n += timebase_num(t, "slew_ppm_threshold", d.slew_ppm_threshold, tb::kSlewPpmMin, tb::kSlewPpmMax, x);
-    p.slew_ppm_threshold = x;
-    n += timebase_num(t, "stepped_recent_s", d.stepped_recent_s, tb::kSteppedRecentMin, tb::kSteppedRecentMax, x);
-    p.stepped_recent_s = x;
-    if (!tb::params_ok(p)) {
-        std::cerr << "[CONFIG-DEFAULT] regla slew_window_s >= anchor_period_s rota (anchor_period_s="
-                  << p.anchor_period_s << ", slew_window_s=" << p.slew_window_s << ") -> defectos "
-                  << d.anchor_period_s << " y " << d.slew_window_s << std::endl;
-        p.anchor_period_s = d.anchor_period_s;
-        p.slew_window_s = d.slew_window_s;
-        ++n;
-    }
-    if (n > 0) {
-        std::cerr << "[CONFIG-DEFAULT] " << n << " ajustes con valor por defecto en timebase: revisar sniffer.json"
-                  << std::endl;
-    }
+    p.anchor_period_s = reg.real("timebase.anchor_period_s", periodo, d.anchor_period_s, tb::kAnchorPeriodMin,
+                                 tb::kAnchorPeriodMax, "", regla);
+    p.step_threshold_s = reg.real("timebase.step_threshold_s", cj::real(t, "step_threshold_s"), d.step_threshold_s,
+                                  tb::kStepThresholdMin, tb::kStepThresholdMax);
+    p.slew_window_s = reg.real("timebase.slew_window_s", ventana, d.slew_window_s, tb::kSlewWindowMin, tb::kSlewWindowMax,
+                               "", regla);
+    p.slew_ppm_threshold = reg.real("timebase.slew_ppm_threshold", cj::real(t, "slew_ppm_threshold"), d.slew_ppm_threshold,
+                                    tb::kSlewPpmMin, tb::kSlewPpmMax);
+    p.stepped_recent_s = reg.real("timebase.stepped_recent_s", cj::real(t, "stepped_recent_s"), d.stepped_recent_s,
+                                  tb::kSteppedRecentMin, tb::kSteppedRecentMax);
     return p;
 }
 }  // namespace
@@ -114,9 +85,9 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     config->buffers = parse_buffers(root.get("buffers", Json::Value{}));
     config->threading = parse_threading(root.get("threading", Json::Value{}));
     config->capture = parse_capture(root.get("capture", Json::Value{}));
-    config->kernel_space = parse_kernel_space(root.get("kernel_space", Json::Value{}));
-    config->timebase = parse_timebase(root.get("timebase", Json::Value{}));  // [TIMEBASE-D295]
-    config->flow_table = ::argus::flowtable::parse_flow_table(root);  // [FLOW-TABLE-D308] un solo sitio, en el log
+    config->kernel_space = parse_kernel_space(cj::bloque(root, "kernel_space"), config->registro);
+    config->timebase = parse_timebase(root, config->registro);  // [TIMEBASE-D295]
+    config->flow_table = ::argus::flowtable::parse_flow_table(root, config->registro);  // [FLOW-TABLE-D308] un solo sitio, en el log
 
     config->sniffer_time_windows = parse_time_windows(root.get("sniffer_time_windows", Json::Value{}));
     config->network = parse_network(root.get("network", Json::Value{}));
@@ -125,11 +96,12 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     config->etcd = parse_etcd(root.get("etcd", Json::Value{}));
     config->processing = parse_processing(root.get("processing", Json::Value{}));
     config->auto_tuner = parse_auto_tuner(root.get("auto_tuner", Json::Value{}));
-    config->monitoring = parse_monitoring(root.get("monitoring", Json::Value{}));
+    config->monitoring = parse_monitoring(cj::bloque(root, "monitoring"), config->registro);
     config->logging = parse_logging(root.get("logging", Json::Value{}));
     config->protobuf = parse_protobuf(root.get("protobuf", Json::Value{}));
     config->security = parse_security(root.get("security", Json::Value{}));
     config->backpressure = parse_backpressure(root.get("backpressure", Json::Value{}));
+    config->avisos_repetir_segundos = cj::repetir_segundos(root, config->registro);  // [CONFIG-REGISTRO-D359]
 
     // Apply profile overrides
     config->apply_profile_overrides();
@@ -216,104 +188,49 @@ CaptureConfig ConfigManager::parse_capture(const Json::Value& capture_json) {
     return capture;
 }
 
-// [DDOS-HYST-D291] Parametros de la EWMA por victima. Politica DAY291 (Alonso): el JSON
-// manda; si un campo falta, no es numerico o esta fuera de rango, se usa el DEFECTO validado
-// (ddos_contract_v2.hpp) y se avisa con [CONFIG-DEFAULT]. El sniffer arranca siempre.
+// [DDOS-HYST-D291] Parametros de la EWMA por victima; defectos y rangos, en ddos_contract_v2.hpp.
 namespace {
-int ddos_ewma_num(const Json::Value& j, const char* field, double def, double lo, double hi,
-                  bool integral, double& out) {
-    out = def;
-    if (!j.isMember(field)) {
-        std::cerr << "[CONFIG-DEFAULT] kernel_space." << field << " ausente -> defecto=" << def
-                  << " rango=[" << lo << ", " << hi << "]" << std::endl;
-        return 1;
-    }
-    const Json::Value& v = j[field];
-    if (!v.isNumeric()) {
-        std::cerr << "[CONFIG-DEFAULT] kernel_space." << field << " no es numerico -> defecto=" << def
-                  << " rango=[" << lo << ", " << hi << "]" << std::endl;
-        return 1;
-    }
-    const double x = v.asDouble();
-    if (!(x >= lo && x <= hi) || (integral && x != static_cast<double>(static_cast<uint64_t>(x)))) {
-        std::cerr << "[CONFIG-DEFAULT] kernel_space." << field << "=" << x
-                  << " fuera de rango o no entero -> defecto=" << def
-                  << " rango=[" << lo << ", " << hi << "]" << std::endl;
-        return 1;
-    }
-    out = x;
-    return 0;
-}
-
-::argus::ddos::VictimEwmaParams parse_victim_ewma(const Json::Value& k, int interval_ms) {
+::argus::ddos::VictimEwmaParams parse_victim_ewma(const Json::Value& k, int interval_ms, Registro& reg) {
     namespace dd = ::argus::ddos;
     const dd::VictimEwmaParams d{};
     dd::VictimEwmaParams p{};
-    int n = 0;
-    double x = 0.0;
-    n += ddos_ewma_num(k, "ddos_victim_ewma_alpha", d.alpha, dd::kVictimEwmaAlphaMin, dd::kVictimEwmaAlphaMax, false, x);
-    p.alpha = x;
-    n += ddos_ewma_num(k, "ddos_victim_ewma_abs_pps", d.abs_pps, dd::kVictimEwmaAbsPpsMin, dd::kVictimEwmaAbsPpsMax, false, x);
-    p.abs_pps = x;  // [DDOS-ETAPA1-D298]
+    const auto real = [&](const char* clave, double def, double mn, double mx, const std::string& regla = "") {
+        return reg.real(std::string("kernel_space.") + clave, cj::real(k, clave), def, mn, mx, "", regla);
+    };
+    const auto entero = [&](const char* clave, uint64_t def, double mn, double mx) {
+        return static_cast<uint64_t>(reg.entero(std::string("kernel_space.") + clave, cj::entero(k, clave),
+                                                static_cast<long long>(def), static_cast<long long>(mn),
+                                                static_cast<long long>(mx)));
+    };
+    const auto in = cj::real(k, "ddos_victim_ewma_k_in");
+    const auto out = cj::real(k, "ddos_victim_ewma_k_out");
+    const double vin = Registro::vale(in, dd::kVictimEwmaKInMin, dd::kVictimEwmaKInMax) ? *in.valor : d.k_in;
+    const double vout = Registro::vale(out, dd::kVictimEwmaKOutMin, dd::kVictimEwmaKOutMax) ? *out.valor : d.k_out;
+    const std::string regla = vout < vin ? "" : "ddos_victim_ewma_k_out < ddos_victim_ewma_k_in";
+
+    p.alpha = real("ddos_victim_ewma_alpha", d.alpha, dd::kVictimEwmaAlphaMin, dd::kVictimEwmaAlphaMax);
+    p.abs_pps = real("ddos_victim_ewma_abs_pps", d.abs_pps, dd::kVictimEwmaAbsPpsMin, dd::kVictimEwmaAbsPpsMax);  // [DDOS-ETAPA1-D298]
     if (k.isMember("ddos_victim_ewma_tau_s")) {
-        std::cerr << "[CONFIG-OBSOLETO] sniffer.json: ddos_victim_ewma_tau_s ya no se usa desde DAY298 (bajo_presion "
-                     "congela la EWMA; antes aprendia con alfa lento y absorbia los ataques sostenidos). Se ignora."
-                  << std::endl;
+        reg.obsoleto("kernel_space.ddos_victim_ewma_tau_s",
+                     "el campo no se usa desde DAY298 (bajo_presion congela la EWMA; antes aprendía con alfa lento y absorbía "
+                     "los ataques sostenidos); quítalo del JSON");
     }
-    n += ddos_ewma_num(k, "ddos_victim_ewma_k_in", d.k_in, dd::kVictimEwmaKInMin, dd::kVictimEwmaKInMax, false, x);
-    p.k_in = x;
-    n += ddos_ewma_num(k, "ddos_victim_ewma_k_out", d.k_out, dd::kVictimEwmaKOutMin, dd::kVictimEwmaKOutMax, false, x);
-    p.k_out = x;
-    n += ddos_ewma_num(k, "ddos_victim_ewma_warm_windows", static_cast<double>(d.warm_windows),
-                       dd::kVictimEwmaWarmMin, dd::kVictimEwmaWarmMax, true, x);
-    p.warm_windows = static_cast<uint64_t>(x);
-    n += ddos_ewma_num(k, "ddos_victim_ewma_floor_pps", d.floor_pps, dd::kVictimEwmaFloorMin, dd::kVictimEwmaFloorMax, false, x);
-    p.floor_pps = x;
-    n += ddos_ewma_num(k, "ddos_victim_ewma_evict_windows", static_cast<double>(d.evict_windows),
-                       dd::kVictimEwmaEvictMin, dd::kVictimEwmaEvictMax, true, x);
-    p.evict_windows = static_cast<uint64_t>(x);
-    n += ddos_ewma_num(k, "ddos_victim_arranque_ventanas", static_cast<double>(d.arranque_ventanas),
-                       dd::kVictimArranqueVentanasMin, dd::kVictimArranqueVentanasMax, true, x);
-    p.arranque_ventanas = static_cast<uint64_t>(x);  // [DDOS-ESTADO-ARRANQUE-D299]
-    n += ddos_ewma_num(k, "ddos_victim_estado_volcado_ventanas", static_cast<double>(d.estado_volcado_ventanas),
-                       dd::kVictimEstadoVolcadoMin, dd::kVictimEstadoVolcadoMax, true, x);
-    p.estado_volcado_ventanas = static_cast<uint64_t>(x);  // [DDOS-ESTADO-PERSIST-D299]
-    n += ddos_ewma_num(k, "ddos_victim_estado_max_edad_ventanas", static_cast<double>(d.estado_max_edad_ventanas),
-                       dd::kVictimEstadoEdadMin, dd::kVictimEstadoEdadMax, true, x);
-    p.estado_max_edad_ventanas = static_cast<uint64_t>(x);
-    if (k.isMember("ddos_victim_estado_ruta") && k["ddos_victim_estado_ruta"].isString() &&
-        dd::victim_estado_ruta_ok(k["ddos_victim_estado_ruta"].asString())) {
-        p.estado_ruta = k["ddos_victim_estado_ruta"].asString();
-    } else {
-        std::cerr << "[CONFIG-DEFAULT] kernel_space.ddos_victim_estado_ruta: falta, no es texto o no es una ruta "
-                     "absoluta de fichero (formato /dir/fichero) -> " << d.estado_ruta << std::endl;
-        ++n;
-    }
-    if (interval_ms > 0) {
-        p.interval_ms = static_cast<double>(interval_ms);
-    } else {
-        std::cerr << "[CONFIG-DEFAULT] kernel_space.ddos_kernel_agg_interval_ms=" << interval_ms
-                  << " no valido para la EWMA -> " << d.interval_ms << std::endl;
-        ++n;
-    }
-    if (!(p.k_out < p.k_in)) {
-        std::cerr << "[CONFIG-DEFAULT] regla k_out < k_in rota (k_in=" << p.k_in << ", k_out=" << p.k_out
-                  << ") -> defectos k_in=" << d.k_in << " k_out=" << d.k_out << std::endl;
-        p.k_in = d.k_in;
-        p.k_out = d.k_out;
-        ++n;
-    }
-    if (!dd::victim_ewma_params_ok(p)) {
-        std::cerr << "[CONFIG-DEFAULT] combinacion de parametros de la EWMA invalida -> todos los defectos" << std::endl;
-        const double iv = p.interval_ms;
-        p = d;
-        p.interval_ms = iv;
-        ++n;
-    }
-    if (n > 0) {
-        std::cerr << "[CONFIG-DEFAULT] " << n
-                  << " ajustes con valor por defecto en la EWMA por victima: revisar sniffer.json" << std::endl;
-    }
+    p.k_in = real("ddos_victim_ewma_k_in", d.k_in, dd::kVictimEwmaKInMin, dd::kVictimEwmaKInMax, regla);
+    p.k_out = real("ddos_victim_ewma_k_out", d.k_out, dd::kVictimEwmaKOutMin, dd::kVictimEwmaKOutMax, regla);
+    p.warm_windows = entero("ddos_victim_ewma_warm_windows", d.warm_windows, dd::kVictimEwmaWarmMin, dd::kVictimEwmaWarmMax);
+    p.floor_pps = real("ddos_victim_ewma_floor_pps", d.floor_pps, dd::kVictimEwmaFloorMin, dd::kVictimEwmaFloorMax);
+    p.evict_windows = entero("ddos_victim_ewma_evict_windows", d.evict_windows, dd::kVictimEwmaEvictMin,
+                             dd::kVictimEwmaEvictMax);
+    p.arranque_ventanas = entero("ddos_victim_arranque_ventanas", d.arranque_ventanas, dd::kVictimArranqueVentanasMin,
+                                 dd::kVictimArranqueVentanasMax);  // [DDOS-ESTADO-ARRANQUE-D299]
+    p.estado_volcado_ventanas = entero("ddos_victim_estado_volcado_ventanas", d.estado_volcado_ventanas,
+                                       dd::kVictimEstadoVolcadoMin, dd::kVictimEstadoVolcadoMax);  // [DDOS-ESTADO-PERSIST-D299]
+    p.estado_max_edad_ventanas = entero("ddos_victim_estado_max_edad_ventanas", d.estado_max_edad_ventanas,
+                                        dd::kVictimEstadoEdadMin, dd::kVictimEstadoEdadMax);
+    const auto ruta = cj::texto(k, "ddos_victim_estado_ruta");
+    p.estado_ruta = reg.texto("kernel_space.ddos_victim_estado_ruta", ruta, d.estado_ruta,
+                              ruta.valor && dd::victim_estado_ruta_ok(*ruta.valor), "ruta absoluta de un fichero (/dir/fichero)");
+    p.interval_ms = static_cast<double>(interval_ms);
     std::cout << "[DDOS-HYST] ewma alpha=" << p.alpha << " bajo_presion=congelada abs_pps=" << p.abs_pps
               << " k_in=" << p.k_in << " k_out=" << p.k_out << " warm=" << p.warm_windows
               << " floor_pps=" << p.floor_pps << " evict=" << p.evict_windows
@@ -325,14 +242,15 @@ int ddos_ewma_num(const Json::Value& j, const char* field, double def, double lo
 }
 }  // namespace
 
-KernelSpaceConfig ConfigManager::parse_kernel_space(const Json::Value& kernel_json) {
+KernelSpaceConfig ConfigManager::parse_kernel_space(const Json::Value& kernel_json, Registro& reg) {
     KernelSpaceConfig kernel;
     kernel.ebpf_program = kernel_json.get("ebpf_program", "sniffer.bpf.o").asString();
     // [DDOS-KREAD-D274:CFG-MGR-CPP] lector del agregador DDoS en-kernel (DAY274)
     kernel.ddos_kernel_agg_enabled = kernel_json.get("ddos_kernel_agg_enabled", false).asBool();
-    kernel.ddos_kernel_agg_interval_ms = kernel_json.get("ddos_kernel_agg_interval_ms", 1000).asInt();
+    kernel.ddos_kernel_agg_interval_ms = static_cast<int>(reg.entero(  // los limites del lector (ddos_kernel_reader.hpp)
+        "kernel_space.ddos_kernel_agg_interval_ms", cj::entero(kernel_json, "ddos_kernel_agg_interval_ms"), 1000, 100, 60000));
     kernel.ddos_kernel_agg_csv_path = kernel_json.get("ddos_kernel_agg_csv_path", "").asString();
-    kernel.ddos_victim_ewma = parse_victim_ewma(kernel_json, kernel.ddos_kernel_agg_interval_ms);  // [DDOS-HYST-D291]
+    kernel.ddos_victim_ewma = parse_victim_ewma(kernel_json, kernel.ddos_kernel_agg_interval_ms, reg);  // [DDOS-HYST-D291]
     kernel.xdp_mode = kernel_json.get("xdp_mode", "native").asString();
     kernel.ring_buffer_size = kernel_json.get("ring_buffer_size", 1048576).asUInt64();
     kernel.max_flows_in_kernel = kernel_json.get("max_flows_in_kernel", 100000).asUInt64();
@@ -490,27 +408,10 @@ ProcessingConfig ConfigManager::parse_processing(const Json::Value& processing_j
     return processing;
 }
 
-MonitoringConfig ConfigManager::parse_monitoring(const Json::Value& monitoring_json) {
+MonitoringConfig ConfigManager::parse_monitoring(const Json::Value& monitoring_json, Registro& reg) {
     MonitoringConfig monitoring;
-    {   // [PARADA-INMEDIATA-D300] el JSON manda: entero [1, 3600] s, defecto 30; si falta o es invalido, defecto
-        // con [CONFIG-DEFAULT] y el sniffer arranca igual.
-        constexpr int kDef = 30, kMin = 1, kMax = 3600;
-        const Json::Value& v = monitoring_json["stats_interval_seconds"];
-        int x = kDef;
-        if (v.isNull()) {
-            std::cerr << "[CONFIG-DEFAULT] monitoring.stats_interval_seconds ausente -> defecto=" << kDef
-                      << " (entero, rango [" << kMin << ", " << kMax << "] s)" << std::endl;
-        } else if (!v.isInt()) {
-            std::cerr << "[CONFIG-DEFAULT] monitoring.stats_interval_seconds no es entero -> defecto=" << kDef
-                      << " (entero, rango [" << kMin << ", " << kMax << "] s)" << std::endl;
-        } else if (v.asInt() < kMin || v.asInt() > kMax) {
-            std::cerr << "[CONFIG-DEFAULT] monitoring.stats_interval_seconds=" << v.asInt()
-                      << " fuera de rango [" << kMin << ", " << kMax << "] -> defecto=" << kDef << std::endl;
-        } else {
-            x = v.asInt();
-        }
-        monitoring.stats_interval_seconds = x;
-    }
+    monitoring.stats_interval_seconds = static_cast<int>(reg.entero(  // [PARADA-INMEDIATA-D300]
+        "monitoring.stats_interval_seconds", cj::entero(monitoring_json, "stats_interval_seconds"), 30, 1, 3600));
     monitoring.performance_tracking = monitoring_json.get("performance_tracking", true).asBool();
 
     // Parse kernel metrics

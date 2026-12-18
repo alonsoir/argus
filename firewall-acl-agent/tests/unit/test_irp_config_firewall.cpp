@@ -181,7 +181,8 @@ Json::Value raiz_irp(const Json::Value& isolate_json) {
 }
 std::string ruta_y_log(const Json::Value& raiz, std::string& log) {
     std::ostringstream os;
-    const std::string r = ConfigLoader::leer_ruta_isolate(raiz, os);
+    argus::config_log::Registro reg("firewall-acl-agent", os);
+    const std::string r = ConfigLoader::leer_ruta_isolate(raiz, reg);
     log = os.str();
     return r;
 }
@@ -252,14 +253,16 @@ TEST(RutaIsolate, ElDefectoEsElDelJsonDelRepo) {
 TEST(RutaIsolate, ObsoletosSeAvisan) {
     Json::Value raiz(Json::objectValue);
     std::ostringstream os;
-    ConfigLoader::avisar_obsoletos(raiz, os);
+    argus::config_log::Registro reg("firewall-acl-agent", os);
+    ConfigLoader::avisar_obsoletos(raiz, reg);
     EXPECT_EQ(os.str(), "");  // sin alerting, nada
     raiz["alerting"] = Json::Value(Json::objectValue);
     raiz["alerting"]["enabled"] = false;
-    ConfigLoader::avisar_obsoletos(raiz, os);
+    ConfigLoader::avisar_obsoletos(raiz, reg);
     const std::string l = os.str();
     EXPECT_EQ(l.rfind("[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=alerting ", 0), 0u) << l;
     EXPECT_NE(l.find(" motivo=sin_uso "), std::string::npos) << l;
     EXPECT_NE(l.find("DEBT-CONFIG-OBSOLETOS-RETIRAR-001"), std::string::npos) << l;
     EXPECT_EQ(l.find('\n'), l.size() - 1) << l;
+    EXPECT_EQ(reg.resumen(), "");  // un obsoleto no cambia nada: no se repite
 }

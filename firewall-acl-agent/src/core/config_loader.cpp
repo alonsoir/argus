@@ -7,7 +7,8 @@
 #include "firewall/set_name_validator.hpp"
 #include "argus/ip_cidr_validator.hpp"
 #include "argus/irp_config.hpp"  // [IRP-CARGADOR-D355]
-#include "argus/config_log.hpp"  // [RUTA-CONFIG-D356]
+#include "argus/config_jsoncpp.hpp"  // [CONFIG-REGISTRO-D359]
+#include "firewall_observability_logger.hpp"  // los niveles de logging.level
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -19,6 +20,25 @@
 #include <map>
 
 namespace mldefender::firewall {
+
+// [CONFIG-REGISTRO-D359] la regla del JSON (DAY291, DAY308) vive en argus/config_registro.hpp: cada campo se dice con su
+// valor y su origen; lo que no vale toma el defecto validado y el agente arranca igual.
+namespace cj = ::argus::config_jsoncpp;
+using ::argus::config_log::Registro;
+
+namespace {
+int entero(Registro& reg, const Json::Value& b, const std::string& ctx, const char* clave, int def, int mn, int mx) {
+    return static_cast<int>(reg.entero(ctx + "." + clave, cj::entero(b, clave), def, mn, mx));
+}
+
+// Texto con una regla propia: vale(texto) decide, formato se lo explica a la persona
+template <typename Vale>
+std::string texto(Registro& reg, const Json::Value& b, const std::string& ctx, const char* clave, const std::string& def,
+                  Vale vale, const std::string& formato) {
+    const auto l = cj::texto(b, clave);
+    return reg.texto(ctx + "." + clave, l, def, l.valor && vale(*l.valor), formato);
+}
+}  // namespace
 
 //===----------------------------------------------------------------------===//
 // Template Implementations
@@ -94,7 +114,7 @@ std::vector<int> ConfigLoader::parse_int_array(const Json::Value& array) {
 
 FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
                                                     const std::string& allowed_prefix) {
-    std::cout << "[CONFIG] Loading configuration from: " << config_path << std::endl;
+    std::cout << "[INFO] Loading configuration from: " << config_path << std::endl;
 
     // allowed_prefix es SIEMPRE fijo — nunca derivado del input.
     // Usamos resolve_config() que permite symlinks en el prefix confiable:
@@ -125,6 +145,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     }
     
     FirewallAgentConfig config;
+    Registro& reg = config.registro;  // [CONFIG-REGISTRO-D359]
     
     // Parse each section
     if (root.isMember("operation")) {
@@ -140,7 +161,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     }
     
     if (root.isMember("ipsets")) {
-        config.ipsets = parse_ipsets(root["ipsets"]);
+        config.ipsets = parse_ipsets(root["ipsets"], reg);
     }
     
     if (root.isMember("iptables")) {
@@ -151,229 +172,104 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
         config.batch_processor = parse_batch_processor(root["batch_processor"]);
     }
 
-    // RECIDIVISM-D276: opcional -- si falta, usa los defaults de RecidivismConfigNew
-    if (root.isMember("recidivism")) {
-        config.recidivism = parse_recidivism(root["recidivism"]);
-    }
+    // RECIDIVISM-D276: opcional -- si falta, los defectos de RecidivismConfigNew, dichos [CONFIG-REGISTRO-D359]
+    config.recidivism = parse_recidivism(cj::bloque(root, "recidivism"), reg);
     // ADR-042: cargar IRP config desde isolate.json. [RUTA-CONFIG-D356] su ruta, del campo irp.isolate_json de este
     // JSON (antes, fija en el código); y los bloques que ya no se aplican, avisados.
-    config.irp = parse_irp(leer_ruta_isolate(root, std::cout));
-    avisar_obsoletos(root, std::cout);
+    config.irp = parse_irp(leer_ruta_isolate(root, reg));
+    avisar_obsoletos(root, reg);
 
-    // [DDOS-SHADOW-D293] política por víctima en sombra. El JSON manda; campo ausente o inválido -> defecto validado,
-    // aviso [CONFIG-DEFAULT] con campo, formato y límites, y el agente arranca igual. Validación explícita (sin get_optional).
-    {
+    {   // [DDOS-SHADOW-D293] política por víctima en sombra
+        const Json::Value s = cj::bloque(root, "ddos_shadow");
+        const std::string c = "ddos_shadow";
         ::mldefender::firewall::DdosShadowParams d;
-        const Json::Value s = root.isMember("ddos_shadow") ? root["ddos_shadow"] : Json::Value(Json::nullValue);
-        if (!s.isObject()) {
-            std::cerr << "[CONFIG-DEFAULT] ddos_shadow ausente o no es un objeto: enabled=true m=5 k=3 n=5 hold_windows=30\n";
-        } else {
-            auto get_int = [&s](const char* name, int def, int lo, int hi) -> int {
-                if (s.isMember(name) && s[name].isInt() && s[name].asInt() >= lo && s[name].asInt() <= hi) {
-                    return s[name].asInt();
-                }
-                std::cerr << "[CONFIG-DEFAULT] ddos_shadow." << name << " ausente, no entero o fuera de rango (entero en ["
-                          << lo << ", " << hi << "]): se usa " << def << "\n";
-                return def;
-            };
-            if (s.isMember("enabled") && s["enabled"].isBool()) {
-                d.enabled = s["enabled"].asBool();
-            } else {
-                std::cerr << "[CONFIG-DEFAULT] ddos_shadow.enabled ausente o no booleano (formato true|false): se usa true\n";
-            }
-            d.m = get_int("m", 5, 1, 1000);
-            d.n = get_int("n", 5, 1, 60);
-            d.k = get_int("k", d.n < 3 ? d.n : 3, 1, d.n);
-            if (s.isMember("hold_s")) {  // [TIMEBASE-D295]
-                std::cerr << "[CONFIG-DEFAULT] ddos_shadow.hold_s esta obsoleto: renombrado a hold_windows "
-                             "(ventanas de 1 s de CLOCK_MONOTONIC del sniffer); se ignora hold_s\n";
-            }
-            d.hold_windows = get_int("hold_windows", 30, 1, 3600);  // [TIMEBASE-D295]
-            d.resumen_s = get_int("resumen_s", 10, 1, 3600);  // [DDOS-SHADOW-OBS-D293]
-            d.lag_max_valid_s = get_int("lag_max_valid_s", 600, 1, 86400);  // [TIMEBASE-D295]
-            d.anomalias_detalle_max = get_int("anomalias_detalle_max", 10, 0, 1000);  // [TIMEBASE-D295]
-            d.seq_ventana = get_int("seq_ventana", 4096, 64, 1048576);  // [TIMEBASE-SEQ-D297]
+        d.enabled = reg.booleano(c + ".enabled", cj::booleano(s, "enabled"), true);
+        d.m = entero(reg, s, c, "m", 5, 1, 1000);
+        d.n = entero(reg, s, c, "n", 5, 1, 60);
+        d.k = entero(reg, s, c, "k", d.n < 3 ? d.n : 3, 1, d.n);  // k de n: nunca más que n
+        if (cj::campo(s, "hold_s") != nullptr) {  // [TIMEBASE-D295]
+            reg.obsoleto(c + ".hold_s", "el campo se llama hold_windows desde DAY295 (ventanas de 1 s de CLOCK_MONOTONIC del "
+                                        "sniffer) y hold_s no se aplica; quítalo del JSON");
         }
+        d.hold_windows = entero(reg, s, c, "hold_windows", 30, 1, 3600);  // [TIMEBASE-D295]
+        d.resumen_s = entero(reg, s, c, "resumen_s", 10, 1, 3600);  // [DDOS-SHADOW-OBS-D293]
+        d.lag_max_valid_s = entero(reg, s, c, "lag_max_valid_s", 600, 1, 86400);  // [TIMEBASE-D295]
+        d.anomalias_detalle_max = entero(reg, s, c, "anomalias_detalle_max", 10, 0, 1000);  // [TIMEBASE-D295]
+        d.seq_ventana = entero(reg, s, c, "seq_ventana", 4096, 64, 1048576);  // [TIMEBASE-SEQ-D297]
         config.ddos_shadow = d;
     }
     {   // [DDOS-MITIGACION-B1-D301] mitigacion real de la cabeza ddos_v2 (paso 3b)
+        const Json::Value s = cj::bloque(root, "ddos_mitigacion");
+        const std::string c = "ddos_mitigacion";
         ::mldefender::firewall::DdosMitigacionParams dm;
-        const Json::Value s = root.isMember("ddos_mitigacion") ? root["ddos_mitigacion"] : Json::Value(Json::nullValue);
-        if (!s.isObject()) {
-            std::cerr << "[CONFIG-DEFAULT] ddos_mitigacion ausente o no es un objeto: habilitada=false (sombra pura) "
-                         "min_drops_origen=1 aviso_castigo_corto_sec=3600 max_origenes=100000" << std::endl;
-        } else {
-            auto get_int = [&s](const char* name, int def, int lo, int hi) -> int {
-                if (s.isMember(name) && s[name].isInt() && s[name].asInt() >= lo && s[name].asInt() <= hi) {
-                    std::cout << "[CONFIG] ddos_mitigacion." << name << "=" << s[name].asInt() << std::endl;
-                    return s[name].asInt();
-                }
-                std::cerr << "[CONFIG-DEFAULT] ddos_mitigacion." << name << " ausente, no entero o fuera de rango (entero en ["
-                          << lo << ", " << hi << "]): se usa " << def << std::endl;
-                return def;
-            };
-            if (s.isMember("habilitada") && s["habilitada"].isBool()) {
-                dm.habilitada = s["habilitada"].asBool();
-                std::cout << "[CONFIG] ddos_mitigacion.habilitada=" << (dm.habilitada ? "true" : "false") << std::endl;
-            } else {
-                std::cerr << "[CONFIG-DEFAULT] ddos_mitigacion.habilitada ausente o no booleano (formato true|false): "
-                             "se usa false (sombra pura)" << std::endl;
-            }
-            dm.min_drops_origen = get_int("min_drops_origen", 1, 1, 100);
-            dm.aviso_castigo_corto_sec = get_int("aviso_castigo_corto_sec", 3600, 1, 2147483);
-            dm.max_origenes = get_int("max_origenes", 100000, 1, 10000000);
-        }
+        dm.habilitada = reg.booleano(c + ".habilitada", cj::booleano(s, "habilitada"), false, "sombra pura, no mitiga");
+        dm.min_drops_origen = entero(reg, s, c, "min_drops_origen", 1, 1, 100);
+        dm.aviso_castigo_corto_sec = entero(reg, s, c, "aviso_castigo_corto_sec", 3600, 1, 2147483);
+        dm.max_origenes = entero(reg, s, c, "max_origenes", 100000, 1, 10000000);
         config.ddos_mitigacion = dm;
     }
-    {   // [FW-CSV-CLAVE-B2-D316] hmac_key.check_interval_seconds: el JSON manda y se registra siempre de dónde sale el valor
-        constexpr int kDef = 60, kMin = 10, kMax = 3600;
-        const Json::Value h = root.isMember("hmac_key") ? root["hmac_key"] : Json::Value(Json::nullValue);
-        const bool hay = h.isObject() && h.isMember("check_interval_seconds");
-        if (hay && h["check_interval_seconds"].isInt() && h["check_interval_seconds"].asInt() >= kMin &&
-            h["check_interval_seconds"].asInt() <= kMax) {
-            config.hmac_key_check_interval_seconds = h["check_interval_seconds"].asInt();
-            std::cout << "[CONFIG] hmac_key.check_interval_seconds=" << config.hmac_key_check_interval_seconds
-                      << " (JSON)" << std::endl;
-        } else {
-            config.hmac_key_check_interval_seconds = kDef;
-            std::cerr << "[CONFIG-DEFAULT] hmac_key.check_interval_seconds " << (hay ? "mal formado" : "ausente")
-                      << " (entero en [" << kMin << ", " << kMax << "]): se usa " << kDef << std::endl;
-        }
-    }
+    // [FW-CSV-CLAVE-B2-D316]
+    config.hmac_key_check_interval_seconds =
+        entero(reg, cj::bloque(root, "hmac_key"), "hmac_key", "check_interval_seconds", 60, 10, 3600);
     {   // [PROTEGIDOS-MANIFIESTO-D318] ADR-060 sección 6. Los rangos NO están aquí: salen del manifiesto firmado.
-        // Ningún campo se lee en silencio: cada uno se registra con su valor y su origen.
         auto& pc = config.protegidos;
-        const Json::Value p = root.isMember("protegidos") ? root["protegidos"] : Json::Value(Json::nullValue);
-        if (root.isMember("ddos_protegidos")) {
-            std::cerr << "[CONFIG-AVISO] ddos_protegidos ya no se lee (ADR-060): los rangos protegidos salen SOLO del "
-                         "manifiesto firmado; retire el bloque de este firewall.json" << std::endl;
+        const Json::Value p = cj::bloque(root, "protegidos");
+        const std::string c = "protegidos";
+        if (cj::campo(root, "ddos_protegidos") != nullptr) {
+            reg.obsoleto("ddos_protegidos", "el bloque ya no se lee (ADR-060): los rangos protegidos salen SOLO del manifiesto "
+                                            "firmado; quítalo del JSON");
         }
-        if (!p.isObject()) {
-            std::cerr << "[CONFIG-AVISO] protegidos ausente o no es un objeto: sin hospital_id ni despliegue_id no hay "
-                         "manifiesto verificado (candado cerrado); el resto, defectos" << std::endl;
-        }
-        auto es_id = [](const std::string& s) {
-            return !s.empty() && s.size() <= 64 && std::all_of(s.begin(), s.end(), [](char c) {
-                return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
-            });
+        // Sin defecto posible: un identificador inventado buscaría el manifiesto de otra planta
+        const auto id = [&](const char* k) {
+            const auto l = cj::texto(p, k);
+            if (l.valor && !l.valor->empty() && l.valor->size() <= 64 &&
+                std::all_of(l.valor->begin(), l.valor->end(),
+                            [](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-'; })) {
+                reg.json(c + "." + k, *l.valor);
+                return *l.valor;
+            }
+            std::string msg = l.hay ? "valor no válido en el JSON: " : "falta en el JSON";
+            if (l.hay) msg += ::argus::config_log::acotado(l.crudo);
+            msg += "; formato: [a-z0-9-], de 1 a 64; sin él no hay manifiesto verificado (candado cerrado)";
+            reg.aviso(c + "." + k, !l.hay ? "ausente" : !l.valor ? "tipo" : "formato", msg);
+            return std::string();
         };
-        auto id = [&](const char* k, std::string& out) {
-            if (p.isObject() && p.isMember(k) && p[k].isString() && es_id(p[k].asString())) {
-                out = p[k].asString();
-                std::cout << "[CONFIG] protegidos." << k << "=" << out << " (JSON)" << std::endl;
-            } else {
-                out.clear();
-                std::cerr << "[CONFIG-AVISO] protegidos." << k << " " << (p.isObject() && p.isMember(k) ? "mal formado" : "ausente")
-                          << " ([a-z0-9-], de 1 a 64): sin valor sano por defecto; no habrá manifiesto verificado "
-                             "(candado cerrado)" << std::endl;
-            }
-        };
-        id("hospital_id", pc.hospital_id);
-        id("despliegue_id", pc.despliegue_id);
-        {
-            const std::string def = pc.set_name;
-            const bool hay = p.isObject() && p.isMember("set_name");
-            if (hay && p["set_name"].isString() && p["set_name"].asString().size() <= 29 &&
-                ::mldefender::firewall::is_valid_set_name(p["set_name"].asString())) {
-                pc.set_name = p["set_name"].asString();
-                std::cout << "[CONFIG] protegidos.set_name=" << pc.set_name << " (JSON)" << std::endl;
-            } else {
-                std::cerr << "[CONFIG-DEFAULT] protegidos.set_name " << (hay ? "mal formado" : "ausente")
-                          << " ([A-Za-z0-9_-], de 1 a 29): se usa " << def << std::endl;
-            }
-        }
-        {
-            const std::string def = pc.manifiesto_cache;
-            const bool hay = p.isObject() && p.isMember("manifiesto_cache");
-            const std::string v = hay && p["manifiesto_cache"].isString() ? p["manifiesto_cache"].asString() : "";
-            if (!v.empty() && v[0] == '/' && v.size() <= 255 && v.find("..") == std::string::npos &&
-                std::none_of(v.begin(), v.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20; })) {
-                pc.manifiesto_cache = v;
-                std::cout << "[CONFIG] protegidos.manifiesto_cache=" << v << " (JSON)" << std::endl;
-            } else {
-                std::cerr << "[CONFIG-DEFAULT] protegidos.manifiesto_cache " << (hay ? "mal formado" : "ausente")
-                          << " (ruta absoluta, sin .., hasta 255): se usa " << def << std::endl;
-            }
-        }
-        {
-            constexpr int kMin = 30, kMax = 86400;
-            const int def = pc.aviso_sec;
-            const bool hay = p.isObject() && p.isMember("aviso_sec");
-            if (hay && p["aviso_sec"].isInt() && p["aviso_sec"].asInt() >= kMin && p["aviso_sec"].asInt() <= kMax) {
-                pc.aviso_sec = p["aviso_sec"].asInt();
-                std::cout << "[CONFIG] protegidos.aviso_sec=" << pc.aviso_sec << " (JSON)" << std::endl;
-            } else {
-                std::cerr << "[CONFIG-DEFAULT] protegidos.aviso_sec " << (hay ? "mal formado" : "ausente")
-                          << " (entero en [" << kMin << ", " << kMax << "]): se usa " << def << std::endl;
-            }
-        }
-        {   // [PROTEGIDOS-MANIFIESTO-D318] 8e.3c (F-E)
-            constexpr int kMin = 5, kMax = 3600;
-            const int def = pc.consulta_sec;
-            const bool hay = p.isObject() && p.isMember("consulta_sec");
-            if (hay && p["consulta_sec"].isInt() && p["consulta_sec"].asInt() >= kMin && p["consulta_sec"].asInt() <= kMax) {
-                pc.consulta_sec = p["consulta_sec"].asInt();
-                std::cout << "[CONFIG] protegidos.consulta_sec=" << pc.consulta_sec << " (JSON)" << std::endl;
-            } else {
-                std::cerr << "[CONFIG-DEFAULT] protegidos.consulta_sec " << (hay ? "mal formado" : "ausente")
-                          << " (entero en [" << kMin << ", " << kMax << "]): se usa " << def << std::endl;
-            }
-        }
-        {   // [PROTEGIDOS-VIGIA-D320] 8e.4a (ADR-060 D8): vigía kernel <-> manifiesto
-            constexpr int kMin = 5, kMax = 3600;
-            const int def = pc.comprobacion_kernel_sec;
-            const bool hay = p.isObject() && p.isMember("comprobacion_kernel_sec");
-            if (hay && p["comprobacion_kernel_sec"].isInt() && p["comprobacion_kernel_sec"].asInt() >= kMin &&
-                p["comprobacion_kernel_sec"].asInt() <= kMax) {
-                pc.comprobacion_kernel_sec = p["comprobacion_kernel_sec"].asInt();
-                std::cout << "[CONFIG] protegidos.comprobacion_kernel_sec=" << pc.comprobacion_kernel_sec << " (JSON)"
-                          << std::endl;
-            } else {
-                std::cerr << "[CONFIG-DEFAULT] protegidos.comprobacion_kernel_sec " << (hay ? "mal formado" : "ausente")
-                          << " (entero en [" << kMin << ", " << kMax << "]): se usa " << def << std::endl;
-            }
-        }
+        pc.hospital_id = id("hospital_id");
+        pc.despliegue_id = id("despliegue_id");
+        pc.set_name = texto(reg, p, c, "set_name", pc.set_name,
+                            [](const std::string& v) { return v.size() <= 29 && is_valid_set_name(v); },
+                            "[A-Za-z0-9_-], de 1 a 29");
+        pc.manifiesto_cache = texto(
+            reg, p, c, "manifiesto_cache", pc.manifiesto_cache,
+            [](const std::string& v) {
+                return !v.empty() && v[0] == '/' && v.size() <= 255 && v.find("..") == std::string::npos &&
+                       std::none_of(v.begin(), v.end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x20; });
+            },
+            "ruta absoluta, sin .., de hasta 255");
+        pc.aviso_sec = entero(reg, p, c, "aviso_sec", pc.aviso_sec, 30, 86400);
+        pc.consulta_sec = entero(reg, p, c, "consulta_sec", pc.consulta_sec, 5, 3600);  // 8e.3c (F-E)
+        pc.comprobacion_kernel_sec =  // [PROTEGIDOS-VIGIA-D320] 8e.4a (ADR-060 D8)
+            entero(reg, p, c, "comprobacion_kernel_sec", pc.comprobacion_kernel_sec, 5, 3600);
         {   // [PROTEGIDOS-ANTISPOOF-D320] 8e.4b (ADR-060 D8, H-B..H-E): protegidos.antispoof
             auto& ac = pc.antispoof;
-            const Json::Value a = (p.isObject() && p.isMember("antispoof")) ? p["antispoof"] : Json::Value();
-            if (!a.isObject()) {
-                std::cerr << "[CONFIG-DEFAULT] protegidos.antispoof " << (a.isNull() ? "ausente" : "mal formado")
-                          << " (objeto): se usan los defectos de todos sus campos" << std::endl;
-            }
-            auto nombre = [&](const char* k, std::string& dst, std::size_t max, bool es_set) {
-                const std::string def = dst;
-                const bool hay = a.isObject() && a.isMember(k);
-                const std::string v = hay && a[k].isString() ? a[k].asString() : "";
-                const bool ok = !v.empty() && v.size() <= max && v[0] != '-' &&
-                                std::all_of(v.begin(), v.end(), [](char c) {
-                                    return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-';
-                                }) &&
-                                (!es_set || ::mldefender::firewall::is_valid_set_name(v));
-                if (ok) {
-                    dst = v;
-                    std::cout << "[CONFIG] protegidos.antispoof." << k << "=" << v << " (JSON)" << std::endl;
-                } else {
-                    std::cerr << "[CONFIG-DEFAULT] protegidos.antispoof." << k << " " << (hay ? "mal formado" : "ausente")
-                              << " ([A-Za-z0-9_-], de 1 a " << max << "): se usa " << def << std::endl;
-                }
+            const Json::Value a = cj::bloque(p, "antispoof");
+            const std::string ca = c + ".antispoof";
+            const auto nombre = [&](const char* k, const std::string& def, std::size_t max, bool es_set) {
+                return texto(reg, a, ca, k, def,
+                             [max, es_set](const std::string& v) {
+                                 return !v.empty() && v.size() <= max && v[0] != '-' &&
+                                        std::all_of(v.begin(), v.end(), [](char ch) {
+                                            return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_' || ch == '-';
+                                        }) && (!es_set || is_valid_set_name(v));
+                             },
+                             max == 24 ? "[A-Za-z0-9_-], de 1 a 24" : "[A-Za-z0-9_-], de 1 a 29");
             };
-            nombre("cadena", ac.cadena, 24, false);
-            nombre("set_redes", ac.set_redes, 29, true);
-            nombre("set_ips_mac", ac.set_ips_mac, 29, true);
-            nombre("set_mac", ac.set_mac, 29, true);
-            auto entero = [&](const char* k, int& dst, int kMin, int kMax) {
-                const int def = dst;
-                const bool hay = a.isObject() && a.isMember(k);
-                if (hay && a[k].isInt() && a[k].asInt() >= kMin && a[k].asInt() <= kMax) {
-                    dst = a[k].asInt();
-                    std::cout << "[CONFIG] protegidos.antispoof." << k << "=" << dst << " (JSON)" << std::endl;
-                } else {
-                    std::cerr << "[CONFIG-DEFAULT] protegidos.antispoof." << k << " " << (hay ? "mal formado" : "ausente")
-                              << " (entero en [" << kMin << ", " << kMax << "]): se usa " << def << std::endl;
-                }
-            };
-            entero("log_por_minuto", ac.log_por_minuto, 1, 600);
-            entero("log_rafaga", ac.log_rafaga, 1, 100);
+            ac.cadena = nombre("cadena", ac.cadena, 24, false);
+            ac.set_redes = nombre("set_redes", ac.set_redes, 29, true);
+            ac.set_ips_mac = nombre("set_ips_mac", ac.set_ips_mac, 29, true);
+            ac.set_mac = nombre("set_mac", ac.set_mac, 29, true);
+            ac.log_por_minuto = entero(reg, a, ca, "log_por_minuto", ac.log_por_minuto, 1, 600);
+            ac.log_rafaga = entero(reg, a, ca, "log_rafaga", ac.log_rafaga, 1, 100);
             // Cuatro sets de tipos distintos: un nombre repetido haría chocar los tipos en el kernel.
             const std::vector<std::string> nombres{pc.set_name, ac.set_redes, ac.set_ips_mac, ac.set_mac};
             for (std::size_t i = 0; i < nombres.size(); ++i) {
@@ -386,8 +282,9 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
                 }
             }
             if (!ac.valido) {
-                std::cerr << "[CONFIG-AVISO] protegidos.antispoof NO se instala: " << ac.motivo_invalido
-                          << " (cada set necesita su propio nombre)" << std::endl;
+                std::string msg = ac.motivo_invalido;
+                msg += ": el antispoofing NO se instala; cada set necesita su propio nombre";
+                reg.aviso(ca, "regla", msg);
             }
         }
         // D-C: los endpoints del etcd-server (los valida etcd-client; aquí solo se copian para comparar)
@@ -405,6 +302,15 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     if (root.isMember("logging")) {
         config.logging = parse_logging(root["logging"]);
     }
+    // [LOG-LEVEL-D296] siempre, también sin la sección: antes, sin ella, quedaba debug en silencio [CONFIG-REGISTRO-D359]
+    config.logging.level = texto(
+        reg, cj::bloque(root, "logging"), "logging", "level", "info",
+        [](const std::string& v) {
+            using OL = observability::ObservabilityLogger;
+            OL::Level lvl = OL::Level::LOG_INFO;
+            return OL::parse_level(v, lvl);
+        },
+        "debug|info|batch|ipset|warn|error|crash");
 
     if (root.isMember("etcd")) {
         config.etcd = parse_etcd(root["etcd"]);
@@ -418,7 +324,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     // ✅ Day 61: CSV batch logger config (proper parser)
     if (root.isMember("csv_batch_logger")) {
         config.csv_batch_logger = parse_csv_batch_logger(root["csv_batch_logger"]);
-        std::cout << "[CONFIG] CSV batch logger output_dir: "
+        std::cout << "[INFO] CSV batch logger output_dir: "
                   << config.csv_batch_logger.output_dir << std::endl;
     }
     // DAY 155: autonomy — REQUERIDO. Sin esta sección el reactor
@@ -431,12 +337,13 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
         );
     }
     config.autonomy = parse_autonomy(root["autonomy"], config_path);
+    config.avisos_repetir_segundos = cj::repetir_segundos(root, reg);  // [CONFIG-REGISTRO-D359]
     // Validate configuration
     validate_config(config);
 
-    std::cout << "[CONFIG] ✓ Configuration loaded successfully" << std::endl;
+    std::cout << "[INFO] ✓ Configuration loaded successfully" << std::endl;
     if (config.operation.dry_run) {
-        std::cout << "[CONFIG] ⚠️  DRY-RUN MODE ENABLED - No actual firewall changes will be made" << std::endl;
+        std::cout << "[INFO] ⚠️  DRY-RUN MODE ENABLED - No actual firewall changes will be made" << std::endl;
     }
 
     return config;
@@ -479,7 +386,7 @@ ZMQConfigNew ConfigLoader::parse_zmq(const Json::Value& json) {
 IPSetConfigNew ConfigLoader::parse_ipset(const Json::Value& json) {
     IPSetConfigNew config;
     config.set_name = get_optional<std::string>(json, "set_name", "ml_defender_blacklist_test");
-    config.set_type = get_optional<std::string>(json, "set_type", "hash:ip");
+    config.set_type = cj::texto(json, "set_type").valor.value_or("hash:ip");  // en ipsets lo valida parse_ipsets
     config.hash_size = get_optional<int>(json, "hash_size", 1024);
     config.max_elements = get_optional<int>(json, "max_elements", 1000);
     config.timeout = get_optional<int>(json, "timeout", 3600);
@@ -490,7 +397,7 @@ IPSetConfigNew ConfigLoader::parse_ipset(const Json::Value& json) {
     return config;
 }
 
-std::map<std::string, IPSetConfigNew> ConfigLoader::parse_ipsets(const Json::Value& json) {
+std::map<std::string, IPSetConfigNew> ConfigLoader::parse_ipsets(const Json::Value& json, Registro& reg) {
     std::map<std::string, IPSetConfigNew> ipsets;
 
     if (!json.isObject()) {
@@ -499,7 +406,11 @@ std::map<std::string, IPSetConfigNew> ConfigLoader::parse_ipsets(const Json::Val
 
     // Iterar sobre cada entrada en "ipsets" (blacklist, whitelist, etc.)
     for (const auto& key : json.getMemberNames()) {
-        ipsets[key] = parse_ipset(json[key]);
+        const Json::Value b = cj::bloque(json, key);
+        ipsets[key] = parse_ipset(b);
+        ipsets[key].set_type = texto(  // [DDOS-MITIGACION-B1-D301] el tipo sale del JSON
+            reg, b, "ipsets." + key, "set_type", "hash:ip",
+            [](const std::string& v) { return v == "hash:ip" || v == "hash:net"; }, "hash:ip|hash:net");
     }
 
     return ipsets;
@@ -519,63 +430,29 @@ IPTablesConfigNew ConfigLoader::parse_iptables(const Json::Value& json) {
 }
 
 // [RUTA-CONFIG-D356] irp.isolate_json (ver config_loader.hpp)
-std::string ConfigLoader::leer_ruta_isolate(const Json::Value& root, std::ostream& log) {
-    namespace cl = argus::config_log;
-    cl::Campo c;
-    c.comp = "firewall-acl-agent";
-    c.campo = "irp.isolate_json";
-    const auto defecto = [&](const char* motivo, const std::string& msg) {
-        c.nivel = cl::Nivel::defecto;
-        c.valor = kRutaIsolateDefecto;
-        c.origen = "defecto";
-        c.motivo = motivo;
-        c.id = std::string("CFG_DEFECTO_") + motivo;
-        for (auto& ch : c.id) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        c.msg = msg;
-        cl::escribir(log, c);
-        return std::string(kRutaIsolateDefecto);
-    };
-    const std::string formato = "cadena con la ruta absoluta de isolate.json, bajo " + std::string(kPrefijoConfig);
-    if (!root.isObject() || !root.isMember("irp") || !root["irp"].isObject() || !root["irp"].isMember("isolate_json")) {
-        return defecto("ausente", "falta el campo; se aplica el defecto validado (formato: " + formato + ")");
+std::string ConfigLoader::leer_ruta_isolate(const Json::Value& root, Registro& reg) {
+    const std::string campo = "irp.isolate_json";
+    const auto l = cj::texto(cj::bloque(root, "irp"), "isolate_json");
+    std::string motivo = !l.hay ? "ausente" : !l.valor ? "tipo" : l.valor->empty() ? "vacio" : "";
+    if (motivo.empty()) {
+        const std::string normal = std::filesystem::path(*l.valor).lexically_normal().string();
+        if (normal.rfind(kPrefijoConfig, 0) == 0) {
+            reg.json(campo, normal);  // lo que se aplica es lo que se dice
+            return normal;
+        }
+        motivo = "prefijo";
     }
-    const Json::Value& v = root["irp"]["isolate_json"];
-    if (!v.isString()) {
-        return defecto("tipo", "el campo no es una cadena; se aplica el defecto validado (formato: " + formato + ")");
-    }
-    const std::string ruta = v.asString();
-    if (ruta.empty()) {
-        return defecto("vacio", "el campo está vacío; se aplica el defecto validado (formato: " + formato + ")");
-    }
-    const std::string normal = std::filesystem::path(ruta).lexically_normal().string();
-    if (normal.rfind(kPrefijoConfig, 0) != 0) {
-        return defecto("prefijo", "la ruta '" + ruta + "' está fuera de " + std::string(kPrefijoConfig) +
-                                  "; se aplica el defecto validado (formato: " + formato + ")");
-    }
-    c.nivel = cl::Nivel::config;
-    c.valor = normal;
-    c.origen = "json";
-    c.id = "CFG_JSON";
-    c.msg = "valor del JSON";
-    cl::escribir(log, c);
-    return normal;
+    std::string formato = "ruta absoluta de isolate.json, bajo ";
+    formato += kPrefijoConfig;
+    reg.defecto(campo, kRutaIsolateDefecto, motivo, formato, l.crudo);
+    return kRutaIsolateDefecto;
 }
 
 // [RUTA-CONFIG-D356] bloques que el firewall ya no aplica (ver config_loader.hpp)
-void ConfigLoader::avisar_obsoletos(const Json::Value& root, std::ostream& log) {
-    namespace cl = argus::config_log;
-    if (root.isObject() && root.isMember("alerting")) {
-        cl::Campo c;
-        c.nivel = cl::Nivel::obsoleto;
-        c.comp = "firewall-acl-agent";
-        c.campo = "alerting";
-        c.valor = "sin_uso";
-        c.origen = "json";
-        c.motivo = "sin_uso";
-        c.id = "CFG_OBSOLETO_SIN_USO";
-        c.msg = "el firewall no envía alertas (se retiró alert_client; DEBT-ALERTING-VAULT-001): el bloque no se aplica "
-                "y se retirará de las plantillas (DEBT-CONFIG-OBSOLETOS-RETIRAR-001)";
-        cl::escribir(log, c);
+void ConfigLoader::avisar_obsoletos(const Json::Value& root, Registro& reg) {
+    if (cj::campo(root, "alerting") != nullptr) {
+        reg.obsoleto("alerting", "el firewall no envía alertas (se retiró alert_client; DEBT-ALERTING-VAULT-001): el bloque no "
+                                 "se aplica y se retirará de las plantillas (DEBT-CONFIG-OBSOLETOS-RETIRAR-001)");
     }
 }
 
@@ -612,28 +489,27 @@ BatchProcessorConfigNew ConfigLoader::parse_batch_processor(const Json::Value& j
 }
 
 // RECIDIVISM-D276
-RecidivismConfigNew ConfigLoader::parse_recidivism(const Json::Value& json) {
+RecidivismConfigNew ConfigLoader::parse_recidivism(const Json::Value& json, Registro& reg) {
     RecidivismConfigNew config;
     config.enabled = get_optional<bool>(json, "enabled", true);
-    {   // [DDOS-MITIGACION-B1-D301] escalera validada: lista no vacia de enteros en [1, 2147483] s; si no, defecto de produccion
-        const Json::Value& a = json["strike_durations_sec"];
-        bool ok = json.isMember("strike_durations_sec") && a.isArray() && !a.empty();
-        std::vector<int> v;
-        if (ok) {
-            for (const auto& e : a) {
-                if (!e.isInt() || e.asInt() < 1 || e.asInt() > 2147483) {
-                    ok = false;
-                    break;
-                }
-                v.push_back(e.asInt());
-            }
-        }
-        if (ok) {
-            config.strike_durations_sec = v;
+    {   // [DDOS-MITIGACION-B1-D301] escalera validada; si no vale, la de produccion (la de RecidivismConfigNew)
+        const std::string campo = "recidivism.strike_durations_sec";
+        const auto* a = cj::campo(json, "strike_durations_sec");
+        const bool lista = a != nullptr && a->isArray();
+        const auto vale = [](const Json::Value& e) { return e.isInt() && e.asInt() >= 1 && e.asInt() <= 2147483; };
+        if (lista && !a->empty() && std::all_of(a->begin(), a->end(), vale)) {
+            config.strike_durations_sec = parse_int_array(*a);
+            reg.json(campo, cj::crudo(*a));
         } else {
-            std::cerr << "[CONFIG-DEFAULT] recidivism.strike_durations_sec ausente, vacia o con valores fuera de rango (lista "
-                         "no vacia de enteros en [1, 2147483] s): se usa la escalera de produccion [3600, 86400, 604800, 2073600]"
-                      << std::endl;
+            std::string def = "[";
+            for (const int s : config.strike_durations_sec) {
+                if (def.size() > 1) def += ',';
+                def += std::to_string(s);
+            }
+            def += ']';
+            reg.defecto(campo, def, a == nullptr ? "ausente" : lista ? "formato" : "tipo",
+                        "lista no vacía de enteros en [1, 2147483] s", a == nullptr ? "" : cj::crudo(*a),
+                        "la escalera de producción");
         }
     }
     // DAY277-NEVER-PERMANENT: clave renombrada (ya no existe bloqueo permanente).
@@ -666,10 +542,7 @@ ValidationConfig ConfigLoader::parse_validation(const Json::Value& json) {
 
 LoggingConfigNew ConfigLoader::parse_logging(const Json::Value& json) {
     LoggingConfigNew config;
-    if (!json.isMember("level")) {  // [LOG-LEVEL-D296]
-        std::cerr << "[CONFIG-DEFAULT] logging.level ausente; se usa el defecto validado 'info' (admitidos: debug|info|batch|ipset|warn|error|crash)" << std::endl;
-    }
-    config.level = get_optional<std::string>(json, "level", "info");  // [LOG-LEVEL-D296] defecto validado: info
+    // level lo lee load_from_file, también cuando falta la sección [CONFIG-REGISTRO-D359]
     config.console = get_optional<bool>(json, "console", true);
     config.syslog = get_optional<bool>(json, "syslog", false);
     config.file = get_optional<std::string>(json, "file", "/vagrant/firewall-acl-agent/build/logs/firewall-agent.log");

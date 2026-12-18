@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <json/json.h>
+#include <iostream>
+#include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
 #include "ddos_contract_v2.hpp"  // [DDOS-HYST-D291]
 #include "timebase.hpp"  // [TIMEBASE-D295]
 #include "flow_table_config.hpp"  // [FLOW-TABLE-D308]
@@ -366,6 +368,8 @@ struct SnifferConfig {
     BackpressureConfig backpressure;
     ::argus::timebase::TimebaseParams timebase{};  // [TIMEBASE-D295]
     ::argus::flowtable::FlowTableParams flow_table{};  // [FLOW-TABLE-D308]
+    ::argus::config_log::Registro registro{"sniffer", std::cout};  // [CONFIG-REGISTRO-D359] lo que no sale del JSON
+    long long avisos_repetir_segundos = ::argus::config_log::kRepetirDefecto;
 
     // Validation methods
     bool is_valid() const;
@@ -401,14 +405,14 @@ private:
     static BufferConfig parse_buffers(const Json::Value& buffers_json);
     static ThreadingConfig parse_threading(const Json::Value& threading_json);
     static CaptureConfig parse_capture(const Json::Value& capture_json);
-    static KernelSpaceConfig parse_kernel_space(const Json::Value& kernel_json);
+    static KernelSpaceConfig parse_kernel_space(const Json::Value& kernel_json, ::argus::config_log::Registro& reg);
     static TimeWindowsConfig parse_time_windows(const Json::Value& windows_json);
     static NetworkConfig parse_network(const Json::Value& network_json);
     static ZmqConfig parse_zmq(const Json::Value& zmq_json);
     static TransportConfig parse_transport(const Json::Value& transport_json);
     static EtcdConfig parse_etcd(const Json::Value& etcd_json);
     static ProcessingConfig parse_processing(const Json::Value& processing_json);
-    static MonitoringConfig parse_monitoring(const Json::Value& monitoring_json);
+    static MonitoringConfig parse_monitoring(const Json::Value& monitoring_json, ::argus::config_log::Registro& reg);
     static LoggingConfig parse_logging(const Json::Value& logging_json);
     static ProtobufConfig parse_protobuf(const Json::Value& protobuf_json);
     static SecurityConfig parse_security(const Json::Value& security_json);

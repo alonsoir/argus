@@ -508,6 +508,16 @@ if(BUILD_TESTS)
     target_compile_options(test_ruta_config PRIVATE -Wconversion -Wsign-conversion)
     add_test(NAME test_ruta_config COMMAND test_ruta_config)
 
+    # test_config_firewall - DAY359, la regla del JSON en el firewall: el cargador de verdad con el firewall.json del repo
+    # (todo sale de él) y con el roto (arranca con los defectos). Sin root, CHECK propio [CONFIG-REGISTRO-D359]
+    add_executable(test_config_firewall
+            tests/unit/test_config_firewall.cpp
+    )
+    target_compile_definitions(test_config_firewall PRIVATE
+            FIREWALL_JSON="${CMAKE_CURRENT_SOURCE_DIR}/config/firewall.json")
+    target_link_libraries(test_config_firewall PRIVATE firewall_core)
+    add_test(NAME test_config_firewall COMMAND test_config_firewall)
+
 # ── Test A: Autonomy E2E DAY 156 ─────────────────────────────────────────────
 add_executable(test_autonomy_e2e
     tests/test_autonomy_e2e.cpp

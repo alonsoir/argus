@@ -17,6 +17,7 @@
 #include "firewall_observability_logger.hpp"
 #include "crash_diagnostics.hpp"
 
+#include "firewall/avisos_config.hpp"  // [CONFIG-REGISTRO-D359]
 #include "firewall/config_loader.hpp"
 #include "firewall/ipset_wrapper.hpp"
 #include "firewall/iptables_wrapper.hpp"
@@ -717,6 +718,10 @@ int main(int argc, char** argv) {
 
         std::cout << "[INFO] Configuration loaded successfully" << std::endl;
 
+        // [CONFIG-REGISTRO-D359] lo que no sale del JSON, en una línea; el bucle principal la repite
+        if (!arg_config) config.registro.contar_defecto("fichero");
+        config.registro.escribir_resumen();
+
 #ifdef PLUGIN_LOADER_ENABLED
     plugin_loader = std::make_unique<ml_defender::PluginLoader>(config_path);
     plugin_loader->load_plugins();
@@ -791,11 +796,7 @@ int main(int argc, char** argv) {
         {  // [LOG-LEVEL-D296] logging.level del JSON (debug|info|batch|ipset|warn|error|crash); defecto validado: info
             using OL = mldefender::firewall::observability::ObservabilityLogger;
             OL::Level lvl = OL::Level::LOG_INFO;
-            if (!OL::parse_level(config.logging.level, lvl)) {
-                std::cerr << "[CONFIG-DEFAULT] logging.level='" << config.logging.level
-                          << "' no valido (admitidos: debug|info|batch|ipset|warn|error|crash); se usa el defecto validado 'info'" << std::endl;
-                lvl = OL::Level::LOG_INFO;
-            }
+            (void)OL::parse_level(config.logging.level, lvl);  // ya validado por el cargador [CONFIG-REGISTRO-D359]
             mldefender::firewall::observability::g_logger->set_min_level(lvl);
             std::cout << "[INFO] logging.level aplicado=" << OL::level_str(lvl) << " [LOG-LEVEL-D296]" << std::endl;
         }
@@ -955,19 +956,9 @@ int main(int argc, char** argv) {
 
                     IPSetConfig ipset_config;
                     ipset_config.name = ipset_cfg.set_name;
-                    // [DDOS-MITIGACION-B1-D301] el tipo sale del JSON (antes HASH_IP fijo: set_type se ignoraba)
-                    if (ipset_cfg.set_type == "hash:net") {
-                        ipset_config.type = IPSetType::HASH_NET;
-                    } else {
-                        if (ipset_cfg.set_type != "hash:ip") {
-                            std::cerr << "[CONFIG-DEFAULT] ipsets." << name << ".set_type '"
-                                      << ::argus::protegidos::detalle_protegidos::saneado(ipset_cfg.set_type)
-                                      << "' no admitido (formato: hash:ip | hash:net): se usa hash:ip" << std::endl;
-                        }
-                        ipset_config.type = IPSetType::HASH_IP;
-                    }
-                    std::cout << "[CONFIG] ipsets." << name << ".set_type="
-                              << (ipset_config.type == IPSetType::HASH_NET ? "hash:net" : "hash:ip") << std::endl;
+                    // [DDOS-MITIGACION-B1-D301] el tipo sale del JSON; el cargador ya ha dicho cuál y lo ha validado
+                    // (hash:ip|hash:net) [CONFIG-REGISTRO-D359]
+                    ipset_config.type = ipset_cfg.set_type == "hash:net" ? IPSetType::HASH_NET : IPSetType::HASH_IP;
                     ipset_config.family = IPSetFamily::INET;
                     ipset_config.hashsize = ipset_cfg.hash_size;
                     ipset_config.maxelem = ipset_cfg.max_elements;
@@ -1165,7 +1156,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < recidivism_config.strike_durations_sec.size(); ++i) {
             esc << (i ? ", " : "") << recidivism_config.strike_durations_sec[i];
         }
-        std::cout << "[CONFIG] recidivism: enabled=" << (recidivism_config.enabled ? "true" : "false")
+        std::cout << "[RECIDIVISM] escalera activa: enabled=" << (recidivism_config.enabled ? "true" : "false")
                   << " strike_durations_sec=[" << esc.str() << "] max_penalty_after_strikes="
                   << recidivism_config.max_penalty_after_strikes << " max_penalty_sec=" << recidivism_config.max_penalty_sec
                   << " quiet_period_reset_sec=" << config.recidivism.quiet_period_reset_sec
@@ -1173,15 +1164,7 @@ int main(int argc, char** argv) {
                   << " (valores pedidos; set_recidivism_config corrige con ERROR/WARN si hace falta)" << std::endl;
         const auto cortos = ::mldefender::firewall::escalones_cortos(
             recidivism_config.strike_durations_sec, static_cast<uint32_t>(config.ddos_mitigacion.aviso_castigo_corto_sec));
-        if (!cortos.empty()) {
-            std::ostringstream c;
-            for (size_t i = 0; i < cortos.size(); ++i) {
-                c << (i ? ", " : "") << cortos[i];
-            }
-            std::cerr << "[CONFIG-AVISO] recidivism.strike_durations_sec tiene escalones por debajo de "
-                         "ddos_mitigacion.aviso_castigo_corto_sec=" << config.ddos_mitigacion.aviso_castigo_corto_sec
-                      << " s: [" << c.str() << "] = castigo SOLO DE PRUEBAS, no de produccion" << std::endl;
-        }
+        ::mldefender::firewall::avisar_castigo_corto(std::cerr, cortos, config.ddos_mitigacion.aviso_castigo_corto_sec);
     }
         FIREWALL_LOG_INFO("Batch processor started successfully",
             "irp_auto_isolate", config.irp.auto_isolate,
@@ -1342,6 +1325,8 @@ int main(int argc, char** argv) {
         auto last_aviso_consulta = std::chrono::steady_clock::time_point{};
         uint64_t consultas_fallidas = 0;
         auto last_metrics_export = std::chrono::steady_clock::now();
+        argus::config_log::Repetidor repetidor(config.avisos_repetir_segundos,
+                                               std::chrono::steady_clock::now());  // [CONFIG-REGISTRO-D359]
 
         while (g_running.load() &&
                mldefender::firewall::diagnostics::g_system_state->is_running.load()) {
@@ -1349,6 +1334,8 @@ int main(int argc, char** argv) {
             auto now = std::chrono::steady_clock::now();
 
             try {
+                if (repetidor.toca(now)) config.registro.escribir_resumen();  // [CONFIG-REGISTRO-D359]
+
                 // Health checks every 30 seconds
                 auto elapsed_health = std::chrono::duration_cast<std::chrono::seconds>(
                     now - last_health_check).count();

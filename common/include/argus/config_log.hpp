@@ -5,7 +5,7 @@
 //   [CONFIG-DEFAULT] comp=… campo=… valor=… origen=defecto motivo=ausente id=CFG_DEFECTO_AUSENTE msg="…"
 //
 // Decisiones de Alonso (DAY356): claves y códigos fijos y en español (comp, campo, valor, origen, motivo, id; origen
-// json|defecto|-c|ninguno; motivo ausente|tipo|vacio|prefijo|rango|sin_uso), iguales en todos los idiomas para poder buscar en
+// json|defecto|-c|ninguno; motivo ausente|tipo|vacio|prefijo|rango|formato|regla|sin_uso), iguales en todos los idiomas para poder buscar en
 // los logs de todas las instalaciones a la vez; solo msg es texto para la persona y se traducirá algún día con un
 // catálogo por id (DEBT-LOG-I18N-001). Hoy msg va en español y escrito aquí.
 //
@@ -98,6 +98,24 @@ inline std::string linea(const Campo& c) {
     s += " id=" + valor(c.id);
     s += " msg=" + entre_comillas(c.msg);
     return s;
+}
+
+inline void escribir(std::ostream& os, const Campo& c);
+
+// [CONFIG-AVISO] … origen=json: el valor está en el JSON y es válido, pero conviene revisarlo (un castigo de pruebas, algo que
+// se pide y no se hace). No es un defecto: no cuenta para [CONFIG-RESUMEN] [CONFIG-REGISTRO-D359].
+inline void avisar_json(std::ostream& os, const std::string& comp, const std::string& campo, const std::string& valor,
+                        const std::string& motivo, const std::string& id, const std::string& msg) {
+    Campo c;
+    c.nivel = Nivel::aviso;
+    c.comp = comp;
+    c.campo = campo;
+    c.valor = valor;
+    c.origen = "json";
+    c.motivo = motivo;
+    c.id = id;
+    c.msg = msg;
+    escribir(os, c);
 }
 
 // Compone la línea entera y la escribe con una sola llamada (sputn) más el salto, y vacía.
