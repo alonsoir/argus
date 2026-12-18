@@ -1,7 +1,7 @@
 // ml-detector/tests/unit/test_config_retirados.cpp — [CONFIG-RETIRADOS-D360] los campos que eran obligatorios y que
 // ningún código leía (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001). Predicciones escritas antes de compilar:
 //   1 el JSON del repo carga y no trae ninguno: 0 líneas [CONFIG-OBSOLETO];
-//   2 con los campos antiguos devueltos al JSON: carga igual, una línea [CONFIG-OBSOLETO] por entrada de la lista (68:
+//   2 con los campos antiguos devueltos al JSON: carga igual, una línea [CONFIG-OBSOLETO] por entrada de la lista (78:
 //     los bloques retirados enteros son una), con el mensaje que pide borrarlo y abrir una PR; nada más cambia;
 //   3 un bloque retirado con otro tipo (una cadena) también se dice; un JSON sin ninguno de los bloques retirados no
 //     echa nada en falta.
@@ -75,7 +75,7 @@ int main() {
     const json repo = json::parse(f);
     const auto retirados = ml_detector::ConfigLoader::campos_retirados();
 
-    comprueba(retirados.size() == 68, "la lista tiene 68 entradas", std::to_string(retirados.size()));
+    comprueba(retirados.size() == 78, "la lista tiene 78 entradas", std::to_string(retirados.size()));
     comprueba(std::set<std::string>(retirados.begin(), retirados.end()).size() == retirados.size(), "sin repetidas");
 
     // 1
@@ -136,16 +136,32 @@ int main() {
                                        {"cache_extractions", false}, {"cache_size", 1000}, {"simd_optimization", true}}},
         {"ml.degraded_mode", json{{"min_models_required", 1}, {"continue_with_partial_models", true},
                                   {"fallback_to_heuristics", false}, {"log_degraded_operations", true}}},
+        // processing, backpressure y monitoring, con los valores que traía el JSON hasta DAY360
+        {"processing", json{{"input_queue_size", 300}, {"output_queue_size", 200}, {"queue_timeout_ms", 100},
+                            {"batch_processing", {{"enabled", false}, {"batch_size", 1}, {"batch_timeout_ms", 10}}},
+                            {"lockfree_queues", true}, {"numa_aware_allocation", false}, {"memory_prefaulting", false}}},
+        {"backpressure", json{{"enabled", true}, {"activation_threshold", 0.7}, {"max_drops_per_second", 1000},
+                              {"adaptive_rate_limiting", true},
+                              {"circuit_breaker", {{"enabled", true}, {"failure_threshold", 50},
+                                                   {"recovery_timeout_seconds", 30}}}}},
+        {"monitoring.performance_tracking", true},
+        {"monitoring.ml_metrics", json{{"inference_time", true}, {"model_accuracy", false}, {"feature_importance", false},
+                                       {"predictions_per_second", true}, {"model_load_time", true}}},
+        {"monitoring.system_metrics", json{{"queue_depth", true}, {"memory_usage", true}, {"thread_utilization", true},
+                                           {"compression_ratio", true}, {"zmq_throughput", true}}},
+        {"monitoring.alerts.max_inference_latency_ms", 10}, {"monitoring.alerts.max_queue_usage_percent", 85},
+        {"monitoring.alerts.max_cpu_usage_percent", 80}, {"monitoring.alerts.min_compression_ratio", 0.3},
+        {"monitoring.alerts.max_model_failures_per_minute", 10},
     };
     for (const auto& [r, v] : antiguos) poner(viejo, r, v);
     const auto b = cargar(viejo, "viejo");
     comprueba(b.ok, "2 el JSON antiguo carga igual", b.error);
-    comprueba(cuenta(b.log, "[CONFIG-OBSOLETO]") == 68, "2 68 líneas [CONFIG-OBSOLETO]",
+    comprueba(cuenta(b.log, "[CONFIG-OBSOLETO]") == 78, "2 78 líneas [CONFIG-OBSOLETO]",
               std::to_string(cuenta(b.log, "[CONFIG-OBSOLETO]")));
     for (const auto& r : retirados) {
         comprueba(cuenta(b.log, "[CONFIG-OBSOLETO] comp=ml-detector campo=" + r + " ") == 1, "2 una línea para " + r);
     }
-    comprueba(cuenta(b.log, "candidato inmediato a ser borrado") == 68 && cuenta(b.log, "abre una PR") == 68,
+    comprueba(cuenta(b.log, "candidato inmediato a ser borrado") == 78 && cuenta(b.log, "abre una PR") == 78,
               "2 cada una pide borrarlo y abrir una PR", b.log.substr(0, 600));
     comprueba(b.ok && a.ok && b.c.zmq.connection_settings.linger_ms == a.c.zmq.connection_settings.linger_ms &&
                   b.c.threading.worker_threads == a.c.threading.worker_threads &&
@@ -156,7 +172,10 @@ int main() {
                   b.c.ml.level2.ransomware.enabled == a.c.ml.level2.ransomware.enabled &&
                   b.c.ml.level3.web.enabled == a.c.ml.level3.web.enabled &&
                   b.c.ml.level3.internal.enabled == a.c.ml.level3.internal.enabled &&
-                  b.c.ml.inference.intra_op_threads == a.c.ml.inference.intra_op_threads,
+                  b.c.ml.inference.intra_op_threads == a.c.ml.inference.intra_op_threads &&
+                  b.c.monitoring.stats_interval_seconds == a.c.monitoring.stats_interval_seconds &&
+                  b.c.monitoring.heads_log_interval_seconds == a.c.monitoring.heads_log_interval_seconds &&
+                  b.c.monitoring.alerts.max_memory_usage_mb == a.c.monitoring.alerts.max_memory_usage_mb,
               "2 lo que sí se lee no cambia");
     comprueba(b.defectos == a.defectos && b.avisos == a.avisos, "2 los obsoletos no cuentan en el resumen");
 

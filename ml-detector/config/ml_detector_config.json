@@ -157,56 +157,12 @@
     "fallback_to_heuristics": true,
     "log_degraded_operations": true
   },
-  "processing": {
-    "input_queue_size": 300,
-    "output_queue_size": 200,
-    "queue_timeout_ms": 100,
-    "batch_processing": {
-      "enabled": false,
-      "batch_size": 1,
-      "batch_timeout_ms": 10
-    },
-    "lockfree_queues": true,
-    "numa_aware_allocation": false,
-    "memory_prefaulting": false
-  },
-  "backpressure": {
-    "enabled": true,
-    "activation_threshold": 0.7,
-    "max_drops_per_second": 1000,
-    "adaptive_rate_limiting": true,
-    "circuit_breaker": {
-      "enabled": true,
-      "failure_threshold": 50,
-      "recovery_timeout_seconds": 30
-    }
-  },
   "monitoring": {
     "_doc_heads_log_interval_seconds": "[HEADS-INTERVALO-D305] heads_log_interval_seconds: cada cuantos segundos escribe el ml-detector la linea [HEADS] con el estado EFECTIVO de cada cabeza (siempre visible, sin verbose). Entero en [10, 3600]; defecto 60. Si falta, no es entero o esta fuera de rango se usa 60 con [CONFIG-DEFAULT] y el ml-detector arranca igual. El maximo de 1 h garantiza que el estado siga viendose periodicamente.",
     "heads_log_interval_seconds": 60,
     "stats_interval_seconds": 60,
-    "performance_tracking": true,
-    "ml_metrics": {
-      "inference_time": true,
-      "model_accuracy": false,
-      "feature_importance": false,
-      "predictions_per_second": true,
-      "model_load_time": true
-    },
-    "system_metrics": {
-      "queue_depth": true,
-      "memory_usage": true,
-      "thread_utilization": true,
-      "compression_ratio": true,
-      "zmq_throughput": true
-    },
     "alerts": {
-      "max_inference_latency_ms": 10,
-      "max_queue_usage_percent": 85,
-      "max_memory_usage_mb": 1024,
-      "max_cpu_usage_percent": 80,
-      "min_compression_ratio": 0.3,
-      "max_model_failures_per_minute": 10
+      "max_memory_usage_mb": 1024
     }
   },
   "logging": {
