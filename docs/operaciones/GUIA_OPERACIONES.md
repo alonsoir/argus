@@ -197,4 +197,4 @@ además campos que fija cada despliegue (direcciones, certificados y prefijo): s
 | `[CONFIG-AVISO] ... origen=ninguno` | Falta algo que no tiene valor por defecto posible: el componente sigue sin ello | Corregirlo cuanto antes: hay algo que no está funcionando |
 | `[CONFIG-AVISO] ... origen=json` | El valor es del JSON, pero conviene revisarlo: un castigo de pruebas (`CFG_AVISO_CASTIGO_CORTO`) o algo que se pide y no se hace (`CFG_AVISO_RATE_LIMITING`). No entra en el resumen | Confirmar que es lo que se quiere |
 | `[CONFIG-RESUMEN] comp=... defectos=N avisos=M campos=...` | Al arrancar y cada `config_avisos.repetir_segundos` (defecto 3600), mientras quede algo de lo anterior | Buscar en el log, desde el último arranque, la línea de cada campo de la lista y corregirlo. Con todo bien, esta línea no sale |
-| `[CONFIG-OBSOLETO] ... motivo=sin_uso` | El JSON trae un campo que ya no se usa | Quitarlo del JSON; no corre prisa |
+| `[CONFIG-OBSOLETO] ... motivo=sin_uso` | El JSON trae un campo que ningún código usa; el proceso arranca igual | Quitarlo del JSON y abrir una PR para que desaparezca también de la plantilla de la que sale |

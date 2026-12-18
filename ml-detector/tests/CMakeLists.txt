@@ -349,3 +349,23 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_registro.cpp")
     ml_link_nlohmann(test_config_registro)
     add_test(NAME test_config_registro COMMAND test_config_registro)
 endif()
+
+# ── test_config_retirados — DAY360 [CONFIG-RETIRADOS-D360] los campos obligatorios que ningún código leía
+# (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001): el JSON del repo ya no los trae y, si un JSON antiguo los trae, cada uno sale con
+# [CONFIG-OBSOLETO] y el proceso carga igual. Con el cargador de verdad (src/config_loader.cpp) ──
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_retirados.cpp")
+    add_executable(test_config_retirados
+            unit/test_config_retirados.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../src/config_loader.cpp
+    )
+    target_include_directories(test_config_retirados PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include
+    )
+    target_compile_features(test_config_retirados PRIVATE cxx_std_20)
+    target_compile_options(test_config_retirados PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+    target_compile_definitions(test_config_retirados PRIVATE
+            ARGUS_ML_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../config/ml_detector_config.json")
+    ml_link_nlohmann(test_config_retirados)
+    add_test(NAME test_config_retirados COMMAND test_config_retirados)
+endif()
