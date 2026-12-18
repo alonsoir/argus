@@ -55,43 +55,18 @@ struct DetectorConfig {
     
     // ZMQ
     struct {
-        int worker_threads;
-        int io_thread_pools;
         struct {
-            int sndhwm;
-            int rcvhwm;
             int linger_ms;
-            int send_timeout_ms;
-            int recv_timeout_ms;
-            int sndbuf;
-            int rcvbuf;
-            int immediate;
         } connection_settings;
-        struct {
-            int input_queue_size;
-            int output_queue_size;
-            int queue_timeout_ms;
-            std::string overflow_policy;
-        } queue_management;
     } zmq;
     
     // Transport
     struct {
         struct {
             bool enabled;
-            std::string algorithm;
-            int level;
-            int min_compress_size;
-            float compression_ratio_threshold;
-            bool adaptive_compression;
         } compression;
         struct {
             bool enabled;
-            bool etcd_token_required;
-            std::string algorithm;
-            int key_size;
-            int key_rotation_hours;
-            std::string fallback_mode;
         } encryption;
     } transport;
     
@@ -104,24 +79,11 @@ struct DetectorConfig {
     // Threading
     struct {
         int worker_threads;
-        int protobuf_deserializer_threads;
         int feature_extractor_threads;
         int ml_inference_threads;
-        int zmq_sender_threads;
-        int total_worker_threads;
         struct {
             bool enabled;
-            std::vector<int> deserializers;
-            std::vector<int> feature_extractors;
-            std::vector<int> ml_inference;
-            std::vector<int> zmq_senders;
         } cpu_affinity;
-        struct {
-            std::string deserializers;
-            std::string feature_extractors;
-            std::string ml_inference;
-            std::string zmq_senders;
-        } thread_priorities;
     } threading;
     
     // ML
@@ -338,6 +300,7 @@ class ConfigLoader {
 public:
     explicit ConfigLoader(const std::string& config_path);
     DetectorConfig load();
+    static std::vector<std::string> campos_retirados();  // [CONFIG-RETIRADOS-D360] los que avisa con [CONFIG-OBSOLETO]
     argus::config_log::Registro& registro() { return registro_; }  // lo que no salió del JSON [CONFIG-REGISTRO-D359]
     
 private:

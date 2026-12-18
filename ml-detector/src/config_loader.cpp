@@ -6,6 +6,69 @@
 
 namespace ml_detector {
 
+namespace {
+
+// [CONFIG-RETIRADOS-D360] Campos que eran obligatorios y que ningún código leía (medido DAY360: marcados
+// [[deprecated]] y compilado todo el pipeline, 0 usos; DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001). Se quitaron del código y
+// del JSON de referencia. Si un JSON aún los trae, cada uno se dice una vez con [CONFIG-OBSOLETO] y el proceso arranca
+// igual (decisión de Alonso DAY360). Un bloque retirado entero es una sola entrada.
+constexpr const char* kRetiradosD360[] = {
+    "zmq.worker_threads",
+    "zmq.io_thread_pools",
+    "zmq.connection_settings.sndhwm",
+    "zmq.connection_settings.rcvhwm",
+    "zmq.connection_settings.send_timeout_ms",
+    "zmq.connection_settings.recv_timeout_ms",
+    "zmq.connection_settings.sndbuf",
+    "zmq.connection_settings.rcvbuf",
+    "zmq.connection_settings.immediate",
+    "zmq.queue_management",
+    "transport.compression.algorithm",
+    "transport.compression.level",
+    "transport.compression.min_compress_size",
+    "transport.compression.compression_ratio_threshold",
+    "transport.compression.adaptive_compression",
+    "transport.encryption.etcd_token_required",
+    "transport.encryption.algorithm",
+    "transport.encryption.key_size",
+    "transport.encryption.key_rotation_hours",
+    "transport.encryption.fallback_mode",
+    "threading.protobuf_deserializer_threads",
+    "threading.zmq_sender_threads",
+    "threading.total_worker_threads",
+    "threading.cpu_affinity.deserializers",
+    "threading.cpu_affinity.feature_extractors",
+    "threading.cpu_affinity.ml_inference",
+    "threading.cpu_affinity.zmq_senders",
+    "threading.thread_priorities",
+};
+
+constexpr const char* kMsgRetirado =
+    "ningún código lo usa (medido DAY360) y ya no está en el JSON de referencia: es candidato inmediato a ser borrado. "
+    "Quítalo de este JSON y, por favor, abre una PR para que desaparezca también de la plantilla de la que sale";
+
+// ¿Trae el JSON esta ruta "a.b.c"? Solo baja por objetos: un tipo inesperado por el camino es «no».
+bool trae(const nlohmann::json& j, const std::string& ruta) {
+    const nlohmann::json* n = &j;
+    size_t i = 0;
+    while (true) {
+        const size_t p = ruta.find('.', i);
+        const std::string clave = ruta.substr(i, p == std::string::npos ? std::string::npos : p - i);
+        if (!n->is_object()) return false;
+        const auto it = n->find(clave);
+        if (it == n->end()) return false;
+        if (p == std::string::npos) return true;
+        n = &*it;
+        i = p + 1;
+    }
+}
+
+}  // namespace
+
+std::vector<std::string> ConfigLoader::campos_retirados() {
+    return {std::begin(kRetiradosD360), std::end(kRetiradosD360)};
+}
+
 ConfigLoader::ConfigLoader(const std::string& config_path)
     : config_path_(config_path), registro_("ml-detector", std::cerr) {
 }
@@ -67,6 +130,11 @@ DetectorConfig ConfigLoader::load() {
     }
     
     DetectorConfig config;
+
+    // [CONFIG-RETIRADOS-D360] antes de leer nada: ningún operator[] ha creado aún claves vacías
+    for (const char* campo : kRetiradosD360) {
+        if (trae(json_, campo)) registro_.obsoleto(campo, kMsgRetirado);
+    }
     
     // ========================================
     // Component
@@ -131,24 +199,8 @@ DetectorConfig ConfigLoader::load() {
     // ========================================
     {
         auto& zmq = json_["zmq"];
-        config.zmq.worker_threads = get_required<int>(zmq, "worker_threads", "zmq");
-        config.zmq.io_thread_pools = get_required<int>(zmq, "io_thread_pools", "zmq");
-        
         auto& conn = zmq["connection_settings"];
-        config.zmq.connection_settings.sndhwm = get_required<int>(conn, "sndhwm", "zmq.connection_settings");
-        config.zmq.connection_settings.rcvhwm = get_required<int>(conn, "rcvhwm", "zmq.connection_settings");
         config.zmq.connection_settings.linger_ms = get_required<int>(conn, "linger_ms", "zmq.connection_settings");
-        config.zmq.connection_settings.send_timeout_ms = get_required<int>(conn, "send_timeout_ms", "zmq.connection_settings");
-        config.zmq.connection_settings.recv_timeout_ms = get_required<int>(conn, "recv_timeout_ms", "zmq.connection_settings");
-        config.zmq.connection_settings.sndbuf = get_required<int>(conn, "sndbuf", "zmq.connection_settings");
-        config.zmq.connection_settings.rcvbuf = get_required<int>(conn, "rcvbuf", "zmq.connection_settings");
-        config.zmq.connection_settings.immediate = get_required<int>(conn, "immediate", "zmq.connection_settings");
-        
-        auto& queue = zmq["queue_management"];
-        config.zmq.queue_management.input_queue_size = get_required<int>(queue, "input_queue_size", "zmq.queue_management");
-        config.zmq.queue_management.output_queue_size = get_required<int>(queue, "output_queue_size", "zmq.queue_management");
-        config.zmq.queue_management.queue_timeout_ms = get_required<int>(queue, "queue_timeout_ms", "zmq.queue_management");
-        config.zmq.queue_management.overflow_policy = get_required<std::string>(queue, "overflow_policy", "zmq.queue_management");
     }
     
     // ========================================
@@ -159,19 +211,9 @@ DetectorConfig ConfigLoader::load() {
         
         auto& comp = transport["compression"];
         config.transport.compression.enabled = get_required<bool>(comp, "enabled", "transport.compression");
-        config.transport.compression.algorithm = get_required<std::string>(comp, "algorithm", "transport.compression");
-        config.transport.compression.level = get_required<int>(comp, "level", "transport.compression");
-        config.transport.compression.min_compress_size = get_required<int>(comp, "min_compress_size", "transport.compression");
-        config.transport.compression.compression_ratio_threshold = get_required<float>(comp, "compression_ratio_threshold", "transport.compression");
-        config.transport.compression.adaptive_compression = get_required<bool>(comp, "adaptive_compression", "transport.compression");
         
         auto& enc = transport["encryption"];
         config.transport.encryption.enabled = get_required<bool>(enc, "enabled", "transport.encryption");
-        config.transport.encryption.etcd_token_required = get_required<bool>(enc, "etcd_token_required", "transport.encryption");
-        config.transport.encryption.algorithm = get_required<std::string>(enc, "algorithm", "transport.encryption");
-        config.transport.encryption.key_size = get_required<int>(enc, "key_size", "transport.encryption");
-        config.transport.encryption.key_rotation_hours = get_required<int>(enc, "key_rotation_hours", "transport.encryption");
-        config.transport.encryption.fallback_mode = get_required<std::string>(enc, "fallback_mode", "transport.encryption");
     }
     
     // ========================================
@@ -186,24 +228,11 @@ DetectorConfig ConfigLoader::load() {
     {
         auto& thread = json_["threading"];
         config.threading.worker_threads = get_required<int>(thread, "worker_threads", "threading");
-        config.threading.protobuf_deserializer_threads = get_required<int>(thread, "protobuf_deserializer_threads", "threading");
         config.threading.feature_extractor_threads = get_required<int>(thread, "feature_extractor_threads", "threading");
         config.threading.ml_inference_threads = get_required<int>(thread, "ml_inference_threads", "threading");
-        config.threading.zmq_sender_threads = get_required<int>(thread, "zmq_sender_threads", "threading");
-        config.threading.total_worker_threads = get_required<int>(thread, "total_worker_threads", "threading");
         
         auto& affinity = thread["cpu_affinity"];
         config.threading.cpu_affinity.enabled = get_required<bool>(affinity, "enabled", "threading.cpu_affinity");
-        config.threading.cpu_affinity.deserializers = get_required<std::vector<int>>(affinity, "deserializers", "threading.cpu_affinity");
-        config.threading.cpu_affinity.feature_extractors = get_required<std::vector<int>>(affinity, "feature_extractors", "threading.cpu_affinity");
-        config.threading.cpu_affinity.ml_inference = get_required<std::vector<int>>(affinity, "ml_inference", "threading.cpu_affinity");
-        config.threading.cpu_affinity.zmq_senders = get_required<std::vector<int>>(affinity, "zmq_senders", "threading.cpu_affinity");
-        
-        auto& priorities = thread["thread_priorities"];
-        config.threading.thread_priorities.deserializers = get_required<std::string>(priorities, "deserializers", "threading.thread_priorities");
-        config.threading.thread_priorities.feature_extractors = get_required<std::string>(priorities, "feature_extractors", "threading.thread_priorities");
-        config.threading.thread_priorities.ml_inference = get_required<std::string>(priorities, "ml_inference", "threading.thread_priorities");
-        config.threading.thread_priorities.zmq_senders = get_required<std::string>(priorities, "zmq_senders", "threading.thread_priorities");
     }
     
     // ========================================

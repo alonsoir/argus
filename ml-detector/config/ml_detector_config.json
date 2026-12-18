@@ -57,41 +57,16 @@
     }
   },
   "zmq": {
-    "worker_threads": 2,
-    "io_thread_pools": 1,
     "connection_settings": {
-      "sndhwm": 1000,
-      "rcvhwm": 1000,
-      "linger_ms": 100,
-      "send_timeout_ms": 250,
-      "recv_timeout_ms": 500,
-      "sndbuf": 262144,
-      "rcvbuf": 262144,
-      "immediate": 0
-    },
-    "queue_management": {
-      "input_queue_size": 300,
-      "output_queue_size": 200,
-      "queue_timeout_ms": 100,
-      "overflow_policy": "drop_oldest"
+      "linger_ms": 100
     }
   },
   "transport": {
     "compression": {
-      "enabled": true,
-      "algorithm": "lz4",
-      "level": 1,
-      "min_compress_size": 0,
-      "compression_ratio_threshold": 0.8,
-      "adaptive_compression": false
+      "enabled": true
     },
     "encryption": {
-      "enabled": true,
-      "etcd_token_required": false,
-      "algorithm": "chacha20-poly1305",
-      "key_size": 256,
-      "key_rotation_hours": 24,
-      "fallback_mode": "compression_only"
+      "enabled": true
     }
   },
   "etcd": {
@@ -109,34 +84,10 @@
   },
   "threading": {
     "worker_threads": 2,
-    "protobuf_deserializer_threads": 1,
     "feature_extractor_threads": 1,
     "ml_inference_threads": 2,
-    "zmq_sender_threads": 1,
-    "total_worker_threads": 7,
     "cpu_affinity": {
-      "enabled": false,
-      "deserializers": [
-        0
-      ],
-      "feature_extractors": [
-        1,
-        2
-      ],
-      "ml_inference": [
-        3,
-        4,
-        5
-      ],
-      "zmq_senders": [
-        6
-      ]
-    },
-    "thread_priorities": {
-      "deserializers": "high",
-      "feature_extractors": "normal",
-      "ml_inference": "high",
-      "zmq_senders": "normal"
+      "enabled": false
     }
   },
   "ml": {
