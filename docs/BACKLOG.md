@@ -12505,3 +12505,43 @@ Dos PR apilados con un EMECAS+++ **VERDE en 5h19m50s** sobre `3225ee7b0` (17-dic
 - **El cierre se resuelve con el Python de destino**: con un Python 3.13 y `--python-version 3.11` salió otra versión de
   `bracex` que con un Python 3.11.
 - **Un montaje se comprueba ejecutando algo en él**, no leyendo el `Vagrantfile`.
+
+## DAY359 — DEBT-LAB-RUNTIME-STANDARD-001, parte d: la configuración, en clave=valor y con resumen [CONFIG-REGISTRO-D359]
+
+Seis PR apilados (#273-#278) con un EMECAS+++ **VERDE en 5h44m38s** sobre `bedc7dbbe` (17-dic, de 15:59:35 a 21:44:13, 74 pasos,
+`emecas_20261217_155934.log`). El anterior, de 72 pasos, tardó 5h19m50s; los dos pasos nuevos son `test-nombre-proceso` y
+`emecas-config-resumen` (6m48s).
+
+### Hecho
+- **La regla del JSON, una sola vez**: `common/include/argus/config_registro.hpp`, con un lector para nlohmann y otro para
+  jsoncpp. Cada campo se dice una vez, con su origen: `[CONFIG] origen=json`, `[CONFIG-DEFAULT] origen=defecto motivo=...` o,
+  si no hay defecto posible, `[CONFIG-AVISO] origen=ninguno` (decisión de Alonso DAY359). Mientras quede algo por arreglar, una
+  línea `[CONFIG-RESUMEN]` al arrancar y cada `config_avisos.repetir_segundos` (defecto 3600, en [60, 86400]).
+- **Campos dichos con el JSON del lab** (`make test-config-resumen`): ml-detector 18, sniffer 36, firewall 56 y etcd-server 40.
+  En los tres primeros, 8 son del bloque `etcd`; en el firewall, 16 son de `isolate.json` (`isolate.*`).
+- **etcd-server**: los campos que fija cada despliegue siguen siendo fatales; `--check-config` rechaza también los avisos.
+- **Dos defectos de operación, arreglados**: `status-lab` buscaba `firewall-acl-agent` con un nombre de más de 15 caracteres, y
+  había patrones que se encontraban a sí mismos (`test-nombre-proceso`, en el EMECAS); la sección DDOS-PROTEGIDOS de la guía.
+- **EMECAS**: paso nuevo `emecas-config-resumen`, antes de `mitre-check`. Y `test-libs` lanza los 5 tests de `etcd-client`:
+  hasta hoy solo `test_hmac_client`; el transporte mTLS y el lector del bloque `etcd` quedaban fuera.
+
+### Abierto
+- **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 — ABIERTA, GRAVE (nueva DAY359, decisión de Alonso)**: hay campos que, si faltan, no
+  dejan arrancar, contra la regla de DAY291, y muchos no parecen usarse. ml-detector tiene 182 obligatorios; 116 no aparecen
+  por nombre en ningún otro fichero (recuento por nombre, por confirmar uno a uno). Firewall y sniffer, sin contar. En orden:
+  1. Recuento en ml-detector, firewall y sniffer: qué campos, cuáles se usan, y si tienen defecto, rango y aviso.
+  2. Los que no usa nadie desaparecen del código y de los JSON.
+  3. Los que quedan, con defecto, rango y aviso; en las plantillas conservan sus valores actuales.
+  4. `autonomy.whitelist_cidrs`: por defecto, las tres redes privadas, con esas máquinas bien vigiladas.
+- **Valores optimizados según el hardware — SIN ADR; después de la anterior (decisión de Alonso DAY359)**: los calculan
+  Jenkins/Jinja/Ansible, no el código. Ningún ADR trata ese plan. Piezas que debe juntar: ADR-041 (aceptación de hardware),
+  ADR-034 (topología declarativa), ADR-006 (umbrales al JSON), BACKLOG-BENCHMARK-CAPACITY-001, la calculadora de despliegue y
+  el barrido de `flow_table` por instalación. Por ahora solo hay un hardware medido: el laboratorio.
+- **DEBT-VAULT-ENTERPRISE-SMOKE-VM-001**: el etcd-server `build-vault` de los Actos I y III provoca CRITICAL de Falco después
+  del paso `falco-silencio`, así que el EMECAS no los ve. Se mira con esa deuda.
+
+### Lecciones DAY359 (tarde)
+- **Seis PR abiertos a la vez contra main y mergeados en orden** (#273-#278): bien; al mergear uno, el siguiente
+  muestra solo lo suyo. Al final, el árbol de main es el del commit del EMECAS.
+- **Comparar siempre el `--stat` del commit con el esperado**: el commit del sniffer faltaba y lo delató el del firewall.
+- **Tener un test no es pasarlo**: los de `etcd-client` existían y el EMECAS no los lanzaba.
