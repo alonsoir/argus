@@ -338,7 +338,6 @@ class ConfigLoader {
 public:
     explicit ConfigLoader(const std::string& config_path);
     DetectorConfig load();
-    static void print_config(const DetectorConfig& config, bool verbose = false);
     argus::config_log::Registro& registro() { return registro_; }  // lo que no salió del JSON [CONFIG-REGISTRO-D359]
     
 private:

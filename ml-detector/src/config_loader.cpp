@@ -2,7 +2,6 @@
 #include <fstream>
 #include <stdexcept>
 #include <iostream>
-#include <iomanip>
 #include "heads_config.hpp"  // [HEADS-TESTS-D305]
 
 namespace ml_detector {
@@ -509,76 +508,6 @@ DetectorConfig ConfigLoader::load() {
     config.config_avisos.repetir_segundos = argus::config_nlohmann::repetir_segundos(json_, registro_);
 
     return config;
-}
-
-void ConfigLoader::print_config(const DetectorConfig& config, bool verbose) {
-    std::cout << "\n╔═══════════════════════════════════════════════════════════════╗\n";
-    std::cout <<   "║  ML DETECTOR TRICAPA - CONFIGURATION                          ║\n";
-    std::cout <<   "╚═══════════════════════════════════════════════════════════════╝\n\n";
-    
-    std::cout << "📦 Component: " << config.component.name << " v" << config.component.version << "\n";
-    std::cout << "   Mode: " << config.component.mode << "\n";
-    std::cout << "   Node: " << config.node_id << " @ " << config.cluster_name << "\n";
-    std::cout << "   Profile: " << config.active_profile << "\n\n";
-    
-    std::cout << "🔌 Network:\n";
-    std::cout << "   Input:  " << config.network.input_socket.socket_type << " " 
-              << config.network.input_socket.mode << " " << config.network.input_socket.endpoint << "\n";
-    std::cout << "   Output: " << config.network.output_socket.socket_type << " "
-              << config.network.output_socket.mode << " " << config.network.output_socket.endpoint << "\n\n";
-    
-    std::cout << "🧵 Threading:\n";
-    std::cout << "   Workers: " << config.threading.worker_threads << "\n";
-    std::cout << "   ML Inference: " << config.threading.ml_inference_threads << " threads\n";
-    std::cout << "   Feature Extraction: " << config.threading.feature_extractor_threads << " threads\n";
-    std::cout << "   CPU Affinity: " << (config.threading.cpu_affinity.enabled ? "✅ enabled" : "❌ disabled") << "\n\n";
-    
-    std::cout << "🤖 ML Models:\n";
-    std::cout << "   Base Dir: " << config.ml.models_base_dir << "\n";
-    std::cout << "   Level 1: " << (config.ml.level1.enabled ? "✅" : "❌") 
-              << " " << config.ml.level1.name << " (" << config.ml.level1.features_count << " features)\n";
-    std::cout << "   DDoS v2: " << (config.ml.ddos_v2.enabled ? "✅" : "❌")  // [DDOS-V1-RETIRE-D306]
-              << " (k_ratio=" << config.ml.ddos_v2.k_ratio << ")\n";
-    std::cout << "   Level 2 Ransomware: " << (config.ml.level2.ransomware.enabled ? "✅" : "❌")
-              << " " << config.ml.level2.ransomware.name << " (" << config.ml.level2.ransomware.features_count << " features)\n";
-    std::cout << "   Level 3 Internal: " << (config.ml.level3.internal.enabled ? "✅" : "❌")
-              << " " << config.ml.level3.internal.name << " (" << config.ml.level3.internal.features_count << " features)\n";
-    std::cout << "   Level 3 Web: " << (config.ml.level3.web.enabled ? "✅" : "❌")
-              << " " << config.ml.level3.web.name << " (" << config.ml.level3.web.features_count << " features)\n\n";
-    
-    std::cout << "📝 Logging: " << config.logging.level << " → " << config.logging.file << "\n";
-    std::cout << "📊 Monitoring: Stats every " << config.monitoring.stats_interval_seconds << "s\n";
-    std::cout << "🔒 Transport: Compression=" << (config.transport.compression.enabled ? "✅" : "❌")
-              << ", Encryption=" << (config.transport.encryption.enabled ? "✅" : "❌") << "\n\n";
-    
-    if (verbose) {
-        std::cout << "═══════════════════════════════════════════════════════════════\n";
-        std::cout << "VERBOSE MODE - COMPLETE CONFIGURATION\n";
-        std::cout << "═══════════════════════════════════════════════════════════════\n\n";
-        
-        // Aquí añadirías más detalles si es necesario
-        std::cout << "ZMQ Connection Settings:\n";
-        std::cout << "  SNDHWM: " << config.zmq.connection_settings.sndhwm << "\n";
-        std::cout << "  RCVHWM: " << config.zmq.connection_settings.rcvhwm << "\n";
-        std::cout << "  Linger: " << config.zmq.connection_settings.linger_ms << " ms\n";
-        std::cout << "  Send Timeout: " << config.zmq.connection_settings.send_timeout_ms << " ms\n";
-        std::cout << "  Recv Timeout: " << config.zmq.connection_settings.recv_timeout_ms << " ms\n\n";
-        
-        std::cout << "ML Thresholds:\n";
-        std::cout << "  Level 1 Attack: " << std::fixed << std::setprecision(2) << config.ml.thresholds.level1_attack << "\n";
-        std::cout << "  Level 2 Ransomware: " << config.ml.thresholds.level2_ransomware << "\n";
-        std::cout << "  Level 3 Anomaly: " << config.ml.thresholds.level3_anomaly << "\n";
-        std::cout << "  Level 3 Web (traffic): " << config.ml.thresholds.level3_web << "\n";
-        std::cout << "  Level 3 Internal: " << config.ml.thresholds.level3_internal << "\n\n";
-        
-        std::cout << "Performance:\n";
-        std::cout << "  Zero Copy: " << (config.performance.enable_zero_copy ? "✅" : "❌") << "\n";
-        std::cout << "  Memory Pools: " << (config.performance.enable_memory_pools ? "✅" : "❌") << "\n";
-        std::cout << "  SIMD: " << (config.performance.enable_simd ? "✅" : "❌") << "\n";
-        std::cout << "  AVX2: " << (config.performance.enable_avx2 ? "✅" : "❌") << "\n\n";
-    }
-    
-    std::cout << "═══════════════════════════════════════════════════════════════\n\n";
 }
 
 } // namespace ml_detector
