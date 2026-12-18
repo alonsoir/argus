@@ -7,9 +7,9 @@
 #   C4 (sniffer) mientras lo repite, SIGTERM lo sigue parando de forma ordenada: es el mismo hilo el que hace las dos cosas.
 # El JSON de prueba va en un directorio propio bajo /etc/ml-defender/ y con etcd.endpoints en un puerto local cerrado: así lee
 # el bloque etcd entero, pero no se registra en el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos
-# 100 s por componente. El sniffer se engancha a sus
-# interfaces como siempre y las suelta al parar; su CSV va apagado y su estado por víctima, en el directorio de prueba. El
-# firewall va en dry_run (no toca ipset ni iptables) y escribe su log, su CSV y la caché del manifiesto en ese directorio.
+# 100 s por componente. El sniffer se engancha a sus interfaces como siempre y las suelta al parar; su CSV va apagado y su
+# estado por víctima, en el directorio de prueba. El firewall lee además el isolate.json instalado, sin tocarlo;
+# va en dry_run (no toca ipset ni iptables) y escribe su log, su CSV y la caché del manifiesto en ese directorio.
 # Uso: config_resumen_vm.sh <ml-detector|sniffer|firewall-acl-agent|etcd-server> <directorio del binario>   (el de make <componente>-start, según PROFILE)
 set -u
 COMP=${1:?uso: config_resumen_vm.sh <componente> <directorio del binario>}
@@ -51,6 +51,7 @@ case "$COMP" in
   *) echo "❌ componente desconocido: $COMP"; exit 1 ;;
 esac
 [ -x "$DIR/$COMP" ] || { echo "❌ falta $DIR/$COMP: compílalo antes"; exit 1; }
+for _ in $(seq 30); do pgrep -x "${COMP:0:15}" > /dev/null || break; sleep 0.5; done  # recién parado, puede tardar en salir
 if pgrep -x "${COMP:0:15}" > /dev/null; then echo "❌ $COMP ya está en marcha: make pipeline-stop"; exit 1; fi
 P=/etc/ml-defender/config-resumen-prueba
 PID=""
@@ -97,6 +98,9 @@ n=$(grep -cE "^\[CONFIG-(DEFAULT|AVISO)\] comp=$COMP " "$T/bien.log"); [ "$n" = 
 n=$(resumenes "$T/bien.log"); [ "$n" = 0 ]; ver $? "C1 ningún resumen ($n)"
 if [ "$COMP" != etcd-server ]; then
   n=$(grep -c "^\[CONFIG\] comp=$COMP campo=etcd\..* origen=json " "$T/bien.log"); [ "$n" = 8 ]; ver $? "C1 y entre ellos, los 8 del bloque etcd ($n)"
+fi
+if [ "$COMP" = firewall-acl-agent ]; then
+  n=$(grep -c "^\[CONFIG\] comp=$COMP campo=isolate\..* origen=json " "$T/bien.log"); [ "$n" = 16 ]; ver $? "C1 y los 16 de isolate.json ($n)"
 fi
 
 preparar "$P/mal.json" "${PREPARAR}d[\"config_avisos\"][\"repetir_segundos\"] = 60; $ROMPER" || { echo "❌ no se pudo preparar el JSON"; exit 1; }

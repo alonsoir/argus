@@ -176,7 +176,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     config.recidivism = parse_recidivism(cj::bloque(root, "recidivism"), reg);
     // ADR-042: cargar IRP config desde isolate.json. [RUTA-CONFIG-D356] su ruta, del campo irp.isolate_json de este
     // JSON (antes, fija en el código); y los bloques que ya no se aplican, avisados.
-    config.irp = parse_irp(leer_ruta_isolate(root, reg));
+    config.irp = parse_irp(leer_ruta_isolate(root, reg), reg);
     avisar_obsoletos(root, reg);
 
     {   // [DDOS-SHADOW-D293] política por víctima en sombra
@@ -456,24 +456,19 @@ void ConfigLoader::avisar_obsoletos(const Json::Value& root, Registro& reg) {
     }
 }
 
-IrpConfig ConfigLoader::parse_irp(const std::string& isolate_json_path) {
+IrpConfig ConfigLoader::parse_irp(const std::string& isolate_json_path, Registro& reg) {
     // [IRP-CARGADOR-D355] DEBT-IRP-ISOLATE-CONFIG-UN-CARGADOR-001: el cargador común (validado; no lanza nunca).
     // Antes (DEBT-IRP-AUTOISO-FALSE-001, DAY144): sin fichero, JSON roto o sin auto_isolate, el agente no arrancaba.
     // Ahora (regla de Alonso DAY291, decisión DAY355): arranca sin aislamiento automático (auto_isolate=false), lo dice
-    // con [CONFIG-DEFAULT] y avisa cada protegidos.aviso_sec ([IRP-AVISO]); el resto del firewall sigue protegiendo.
-    const auto c = argus::irp::IsolateConfig::cargar(isolate_json_path);
+    // con [CONFIG-DEFAULT] o [CONFIG-AVISO] (campos isolate.*, en el registro del firewall) y avisa cada protegidos.aviso_sec ([IRP-AVISO]); el resto del firewall sigue protegiendo.
+    const auto c = argus::irp::IsolateConfig::cargar(isolate_json_path, reg);
     IrpConfig cfg;
     cfg.auto_isolate             = c.auto_isolate;
     cfg.threat_score_threshold   = static_cast<float>(c.threat_score_threshold);
     cfg.isolate_interface        = c.isolate_interface;
     cfg.isolate_config_path      = isolate_json_path;
     cfg.auto_isolate_event_types = c.auto_isolate_event_types;
-    cfg.informe                  = c.informe;
     cfg.avisos                   = argus::irp::avisos(c);
-    for (const auto& l : cfg.informe) {
-        if (l.rfind("[CONFIG-DEFAULT]", 0) == 0) std::cerr << "[IRP] " << l << std::endl;
-        else                                     std::cout << "[IRP] " << l << std::endl;
-    }
     return cfg;
 }
 

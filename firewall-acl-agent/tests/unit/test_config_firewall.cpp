@@ -79,8 +79,9 @@ Carga cargar(const std::function<void(Json::Value&)>& romper) {
     return r;
 }
 
-// Cada campo, una sola línea ([CONFIG], [CONFIG-DEFAULT] o [CONFIG-AVISO]). Devuelve cuántos campos hay. Las líneas de
-// isolate.json llevan otro prefijo ([IRP]) y no entran aquí.
+// Cada campo, una sola línea ([CONFIG], [CONFIG-DEFAULT] o [CONFIG-AVISO]). Devuelve cuántos campos hay. Los de
+// isolate.json (isolate.*) no se cuentan: su ruta por defecto es la de la máquina, y lo que haya allí (o no) no es de este
+// test; los prueba test_irp_config_firewall.
 size_t una_linea_por_campo(const std::string& log, const std::string& que) {
     std::set<std::string> vistos;
     std::istringstream in(log);
@@ -92,15 +93,47 @@ size_t una_linea_por_campo(const std::string& log, const std::string& que) {
         const auto campo = l.substr(i, l.find(' ', i) - i);
         comprueba(vistos.insert(campo).second, que + ": " + campo + " se dice una sola vez");
     }
+    std::erase_if(vistos, [](const std::string& c) { return c.rfind("isolate.", 0) == 0; });
     return vistos.size();
+}
+
+// "defectos=N avisos=M campos=a,b,c" según las líneas del log, sin los isolate.*. Y, con ellos, lo mismo que el resumen.
+std::string por_arreglar(const Carga& c, const std::string& que) {
+    int n[2][2] = {{0, 0}, {0, 0}};  // [con isolate, sin isolate][defectos, avisos]
+    std::string campos[2];
+    std::istringstream in(c.log);
+    for (std::string l; std::getline(in, l);) {
+        const bool defecto = l.rfind("[CONFIG-DEFAULT] comp=", 0) == 0;
+        if (!defecto && l.rfind("[CONFIG-AVISO] comp=", 0) != 0) continue;
+        const auto i = l.find(" campo=") + 7;
+        const auto campo = l.substr(i, l.find(' ', i) - i);
+        for (int k = 0; k < 2; ++k) {
+            if (k == 1 && campo.rfind("isolate.", 0) == 0) continue;
+            ++n[k][defecto ? 0 : 1];
+            if (!campos[k].empty()) campos[k] += ',';
+            campos[k] += campo;
+        }
+    }
+    std::string s[2];
+    for (int k = 0; k < 2; ++k) {
+        if (campos[k].empty()) continue;
+        s[k] = "defectos=" + std::to_string(n[k][0]);
+        s[k] += " avisos=" + std::to_string(n[k][1]);
+        s[k] += " campos=";
+        s[k] += campos[k];
+    }
+    const auto r = c.c.registro.resumen();
+    comprueba(s[0].empty() ? r.empty() : r.rfind("[CONFIG-RESUMEN] comp=firewall-acl-agent " + s[0] + " id=CFG_RESUMEN ", 0) == 0,
+              que + ": el resumen dice lo mismo que las líneas", r);
+    return s[1];
 }
 }  // namespace
 
 int main() {
     const auto bien = cargar([](Json::Value&) {});
     comprueba(bien.ok, "1 el firewall.json del repo carga", bien.excepcion);
-    comprueba(bien.c.registro.resumen().empty() && !tiene(bien.log, "[CONFIG-DEFAULT] comp=") && !tiene(bien.log, "[CONFIG-AVISO]"),
-              "1 firewall.json del repo: ningún defecto ni aviso", bien.c.registro.resumen());
+    const auto p1 = por_arreglar(bien, "1");
+    comprueba(p1.empty(), "1 firewall.json del repo: ningún defecto ni aviso", p1);
     // set_type 1, escalera 1, isolate_json 1, sombra 9, mitigación 4, hmac 1, protegidos 7, antispoof 6, nivel 1, repetir 1
     const size_t n = una_linea_por_campo(bien.log, "1 firewall.json");
     comprueba(n == 32, "1 firewall.json: 32 campos dichos con [CONFIG]", std::to_string(n));
@@ -114,8 +147,8 @@ int main() {
         r["ipsets"]["blacklist"].removeMember("set_type");
     });
     const auto& b = sin.c;
-    comprueba(sin.ok && b.registro.defectos() == 30 && b.registro.avisos() == 2, "2 sin secciones: 30 defectos y 2 avisos",
-              b.registro.resumen());
+    const auto p2 = por_arreglar(sin, "2");
+    comprueba(sin.ok && p2.rfind("defectos=30 avisos=2 ", 0) == 0, "2 sin secciones: 30 defectos y 2 avisos", p2);
     comprueba(una_linea_por_campo(sin.log, "2 sin secciones") == 32, "2 sin secciones: los mismos 32 campos");
     comprueba(cuenta(sin.log, "[CONFIG-AVISO] comp=firewall-acl-agent campo=protegidos.hospital_id valor=\"\" origen=ninguno motivo=ausente ") == 1 &&
                   b.protegidos.hospital_id.empty() && b.protegidos.despliegue_id.empty(), "2 sin hospital_id: aviso, y vacío");
@@ -168,18 +201,18 @@ int main() {
                   cuenta(mal.log, "[CONFIG-AVISO] comp=firewall-acl-agent campo=protegidos.antispoof valor=\"\" origen=ninguno motivo=regla ") == 1,
               "3 motivos de los avisos (formato, tipo, regla)");
     comprueba(cuenta(mal.log, "[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=") == 3, "3 obsoletos: alerting, hold_s y ddos_protegidos");
-    comprueba(m.registro.resumen().rfind(
-                  "[CONFIG-RESUMEN] comp=firewall-acl-agent defectos=8 avisos=3 campos=ipsets.blacklist.set_type,recidivism.strike_durations_sec,"
+    const auto p3 = por_arreglar(mal, "3");
+    comprueba(p3 == "defectos=8 avisos=3 campos=ipsets.blacklist.set_type,recidivism.strike_durations_sec,"
                   "irp.isolate_json,ddos_shadow.k,ddos_mitigacion.habilitada,protegidos.hospital_id,protegidos.despliegue_id,"
-                  "protegidos.manifiesto_cache,protegidos.antispoof,logging.level,config_avisos.repetir_segundos id=CFG_RESUMEN ", 0) == 0,
-              "3 el resumen los nombra", m.registro.resumen());
+                  "protegidos.manifiesto_cache,protegidos.antispoof,logging.level,config_avisos.repetir_segundos",
+              "3 el resumen los nombra", p3);
 
     // secciones que no son objetos: como ausentes, sin lanzar
     const auto raras = cargar([](Json::Value& r) {
         r["ddos_shadow"] = 5; r["ddos_mitigacion"] = "x"; r["protegidos"] = Json::Value(Json::arrayValue); r["recidivism"] = true; r["irp"] = "y";
     });
-    comprueba(raras.ok && raras.c.registro.defectos() == 26 && raras.c.registro.avisos() == 2, "3 secciones que no son objetos: 26 y 2",
-              raras.ok ? raras.c.registro.resumen() : raras.excepcion);
+    const auto p4 = por_arreglar(raras, "3 secciones raras");
+    comprueba(raras.ok && p4.rfind("defectos=26 avisos=2 ", 0) == 0, "3 secciones que no son objetos: 26 y 2", raras.ok ? p4 : raras.excepcion);
 
     {
         std::ostringstream os;

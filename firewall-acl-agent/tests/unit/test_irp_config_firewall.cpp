@@ -30,6 +30,16 @@ bool hay(const std::vector<std::string>& v, const std::string& trozo) {
     return std::any_of(v.begin(), v.end(), [&](const std::string& l) { return l.find(trozo) != std::string::npos; });
 }
 
+// parse_irp con un registro propio; si se pide, lo que escribió y su resumen [CONFIG-REGISTRO-D359]
+IrpConfig leer_irp(const std::string& ruta, std::string* log = nullptr) {
+    std::ostringstream os;
+    argus::config_log::Registro reg("firewall-acl-agent", os);
+    auto c = ConfigLoader::parse_irp(ruta, reg);
+    reg.escribir_resumen();
+    if (log != nullptr) *log = os.str();
+    return c;
+}
+
 class IrpFirewallTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -75,7 +85,7 @@ protected:
 TEST_F(IrpFirewallTest, SinFicheroArrancaSinAislamientoYAvisa) {
     const std::string p = (dir_ / "no_existe.json").string();
     IrpConfig c;
-    ASSERT_NO_THROW(c = ConfigLoader::parse_irp(p));
+    ASSERT_NO_THROW(c = leer_irp(p));
     EXPECT_FALSE(c.auto_isolate);
     EXPECT_TRUE(c.isolate_interface.empty());
     EXPECT_TRUE(c.auto_isolate_event_types.empty());
@@ -87,7 +97,7 @@ TEST_F(IrpFirewallTest, SinFicheroArrancaSinAislamientoYAvisa) {
 TEST_F(IrpFirewallTest, JsonRotoArrancaSinAislamientoYAvisa) {
     const std::string p = escribir("roto.json", "{\"auto_isolate\": tru");
     IrpConfig c;
-    ASSERT_NO_THROW(c = ConfigLoader::parse_irp(p));
+    ASSERT_NO_THROW(c = leer_irp(p));
     EXPECT_FALSE(c.auto_isolate);
     ASSERT_EQ(c.avisos.size(), 1u);
     EXPECT_NE(c.avisos[0].find("no se pudo leer"), std::string::npos);
@@ -96,10 +106,13 @@ TEST_F(IrpFirewallTest, JsonRotoArrancaSinAislamientoYAvisa) {
 TEST_F(IrpFirewallTest, SinAutoIsolateEsFalseYSeDice) {
     const std::string p = escribir("sin_auto.json", R"({"isolate_interface": "eth1"})");
     IrpConfig c;
-    ASSERT_NO_THROW(c = ConfigLoader::parse_irp(p));
+    std::string log;
+    ASSERT_NO_THROW(c = leer_irp(p, &log));
     EXPECT_FALSE(c.auto_isolate);
     EXPECT_EQ(c.isolate_interface, "eth1");
-    EXPECT_TRUE(hay(c.informe, "[CONFIG-DEFAULT] auto_isolate"));
+    EXPECT_NE(log.find("[CONFIG-DEFAULT] comp=firewall-acl-agent campo=isolate.auto_isolate valor=false origen=defecto "
+                       "motivo=ausente "), std::string::npos) << log;
+    EXPECT_NE(log.find("[CONFIG-RESUMEN] comp=firewall-acl-agent defectos=15 avisos=0 "), std::string::npos) << log;
     EXPECT_TRUE(hay(c.avisos, "campos con su defecto"));
 }
 
@@ -108,7 +121,7 @@ TEST_F(IrpFirewallTest, InterfazMaliciosaNoLlega) {
     const std::string p = escribir("malicioso.json",
         R"({"auto_isolate": true, "isolate_interface": "eth1;reboot", "threat_score_threshold": 7,
             "auto_isolate_event_types": ["ransomware", "rm -rf /"]})");
-    const auto c = ConfigLoader::parse_irp(p);
+    const auto c = leer_irp(p);
     EXPECT_TRUE(c.isolate_interface.empty());
     EXPECT_FLOAT_EQ(c.threat_score_threshold, 0.95f);
     EXPECT_EQ(c.auto_isolate_event_types, std::vector<std::string>{"ransomware"});
@@ -117,13 +130,15 @@ TEST_F(IrpFirewallTest, InterfazMaliciosaNoLlega) {
 
 // (3) el fichero del repo
 TEST_F(IrpFirewallTest, ConfigDelRepo) {
-    const auto c = ConfigLoader::parse_irp(ARGUS_ISOLATE_JSON);
+    std::string log;
+    const auto c = leer_irp(ARGUS_ISOLATE_JSON, &log);
     EXPECT_FALSE(c.auto_isolate);  // DEBT-IRP-AUTOISO-FALSE-001
     EXPECT_EQ(c.isolate_interface, "eth1");
     EXPECT_FLOAT_EQ(c.threat_score_threshold, 0.95f);
     EXPECT_EQ(c.auto_isolate_event_types, (std::vector<std::string>{"ransomware", "lateral_movement", "c2_beacon"}));
     EXPECT_TRUE(c.avisos.empty());
-    EXPECT_FALSE(hay(c.informe, "[CONFIG-DEFAULT]"));
+    EXPECT_EQ(std::count(log.begin(), log.end(), '\n'), 16) << log;
+    EXPECT_EQ(log.find("[CONFIG-"), std::string::npos) << log;  // ni defectos, ni avisos, ni resumen
 }
 
 // (4) BatchProcessor sin interfaz: no lanza, devuelve SIN_INTERFAZ y cuenta

@@ -60,6 +60,23 @@ static bool cargar(const std::string& p, argus::irp::IsolateConfig& cfg) {
     catch (const std::exception& e) { std::cerr << "   from_file lanzo: " << e.what() << "\n"; return false; }
 }
 
+// [CONFIG-REGISTRO-D359] cargar() con un registro propio: la configuración, lo que se escribió y el resumen
+struct Carga {
+    argus::irp::IsolateConfig cfg;
+    std::vector<std::string> lineas;
+    std::string resumen;
+};
+static Carga cargar_con_log(const std::string& p) {
+    Carga c;
+    std::ostringstream os;
+    argus::config_log::Registro reg("prueba", os);
+    c.cfg = argus::irp::IsolateConfig::cargar(p, reg);
+    c.resumen = reg.resumen();
+    std::istringstream in(os.str());
+    for (std::string l; std::getline(in, l);) c.lineas.push_back(l);
+    return c;
+}
+
 int main() {
     const fs::path dir = fs::temp_directory_path() / ("argus_test_isolate_" + std::to_string(::getpid()));
     fs::create_directories(dir);
@@ -235,16 +252,21 @@ int main() {
     }
     {
         const std::string p = d + "/informe.json";
-        write_json(p, R"({"isolate_interface": "x;y", "table_name": "argus_isolate"})");
-        auto cfg = argus::irp::IsolateConfig::from_file(p);
-        bool aviso = false, aplicado = false, ausente = false;
-        for (const auto& l : cfg.informe) {
-            if (l.rfind("[CONFIG-DEFAULT] isolate_interface", 0) == 0) aviso = true;
-            if (l == "[CONFIG] table_name=argus_isolate (JSON)") aplicado = true;
-            if (l.rfind("[CONFIG-DEFAULT] nft_path ausente", 0) == 0) ausente = true;
-        }
-        check(aviso && aplicado && ausente && cfg.config_path == p,
-              "TEST-15: el informe dice valor y origen de cada campo");
+        write_json(p, R"({"isolate_interface": "x;y", "table_name": "argus_isolate", "rollback_timeout_sec": 29,
+                          "threat_score_threshold": "0.9", "whitelist_ips": ["10.0.2.2", "::1", 7]})");
+        const auto c = cargar_con_log(p);
+        check(c.lineas.size() == 16 && c.cfg.config_path == p &&
+              hay(c.lineas, "[CONFIG] comp=prueba campo=isolate.table_name valor=argus_isolate origen=json ") &&
+              hay(c.lineas, "[CONFIG-DEFAULT] comp=prueba campo=isolate.isolate_interface valor=\"\" origen=defecto motivo=formato ") &&
+              hay(c.lineas, "[CONFIG-DEFAULT] comp=prueba campo=isolate.nft_path valor=/usr/sbin/nft origen=defecto motivo=ausente ") &&
+              hay(c.lineas, "[CONFIG-DEFAULT] comp=prueba campo=isolate.rollback_timeout_sec valor=300 origen=defecto motivo=rango ") &&
+              hay(c.lineas, "[CONFIG-DEFAULT] comp=prueba campo=isolate.threat_score_threshold valor=0.95 origen=defecto motivo=tipo "),
+              "TEST-15a: una línea por campo (16), con su valor, su origen y su motivo");
+        check(hay(c.lineas, "[CONFIG-DEFAULT] comp=prueba campo=isolate.whitelist_ips valor=[10.0.2.2] origen=json motivo=formato "
+                            "id=CFG_LISTA_PARCIAL msg=\"elementos no válidos, descartados: [\\\"::1\\\",7]; "),
+              "TEST-15b: una lista con elementos que no valen: los que se aplican y los descartados, en una sola línea");
+        check(c.resumen.rfind("[CONFIG-RESUMEN] comp=prueba defectos=15 avisos=0 campos=isolate.nft_path,", 0) == 0,
+              "TEST-15c: el resumen los cuenta (15 de 16)");
     }
     // ---- API-D346 (fin) ----
 
@@ -258,27 +280,31 @@ int main() {
         write_json(lista, "[1, 2]");
         bool ok = true;
         for (const auto& p : {ausente, roto, lista}) {
-            argus::irp::IsolateConfig cfg;
-            try { cfg = argus::irp::IsolateConfig::cargar(p); }
+            Carga c;
+            try { c = cargar_con_log(p); }
             catch (...) { ok = false; std::cerr << "   cargar lanzo con " << p << "\n"; continue; }
+            const auto& cfg = c.cfg;
             const bool bien = !cfg.leido && !cfg.auto_isolate && cfg.isolate_interface.empty() &&
                               cfg.por_defecto == std::vector<std::string>{"(todos)"} &&
-                              hay(cfg.informe, "[CONFIG-DEFAULT] " + p) && cfg.config_path == p;
-            if (!bien) { ok = false; std::cerr << "   " << p << ": defectos o informe incorrectos\n"; }
+                              c.lineas.size() == 1 && c.lineas[0].find(" msg=\"" + p + ": ") != std::string::npos &&
+                              c.resumen.rfind("[CONFIG-RESUMEN] comp=prueba defectos=0 avisos=1 campos=isolate.fichero ", 0) == 0 &&
+                              cfg.config_path == p;
+            if (!bien) { ok = false; std::cerr << "   " << p << ": defectos o aviso incorrectos\n"; }
         }
         check(ok, "TEST-17: cargar() sin fichero, con JSON roto o sin objeto: no lanza, todos los defectos y su aviso");
         bool lanza = false;
         try { (void)argus::irp::IsolateConfig::from_file(ausente); } catch (const std::exception&) { lanza = true; }
         check(lanza, "TEST-18: from_file() sigue lanzando sin fichero (lo usan los tests)");
-        auto cfg = argus::irp::IsolateConfig::cargar(lista);
-        check(hay(cfg.informe, "[CONFIG-DEFAULT] " + lista + " no es un objeto JSON"),
-              "TEST-19: un JSON que no es un objeto se dice como tal");
+        const std::string a = "[CONFIG-AVISO] comp=prueba campo=isolate.fichero valor=\"\" origen=ninguno motivo=";
+        check(hay(cargar_con_log(ausente).lineas, a + "ilegible ") && hay(cargar_con_log(roto).lineas, a + "formato ") &&
+              hay(cargar_con_log(lista).lineas, a + "tipo "),
+              "TEST-19: cada caso con su motivo: ilegible, formato (JSON roto) y tipo (no es un objeto)");
     }
     // TEST-20: por_defecto nombra los campos ausentes, mal formados y las listas con elementos descartados
     {
         const std::string p = d + "/parcial.json";
         write_json(p, R"({"auto_isolate": "si", "whitelist_ports": [22, 0], "table_name": "argus_isolate"})");
-        auto cfg = argus::irp::IsolateConfig::cargar(p);
+        const auto cfg = cargar_con_log(p).cfg;
         auto tiene = [&](const char* c) {
             return std::find(cfg.por_defecto.begin(), cfg.por_defecto.end(), c) != cfg.por_defecto.end();
         };
@@ -290,15 +316,15 @@ int main() {
     // TEST-21: avisos periódicos
     {
         using argus::irp::avisos;
-        auto sin = argus::irp::IsolateConfig::cargar(d + "/no_existe.json");
+        const auto sin = cargar_con_log(d + "/no_existe.json").cfg;
         const auto a1 = avisos(sin);
         check(a1.size() == 1 && a1[0].find("no se pudo leer") != std::string::npos,
               "TEST-21a: sin fichero, un aviso: no se pudo leer");
-        auto real = argus::irp::IsolateConfig::cargar(ARGUS_ISOLATE_JSON);
+        const auto real = cargar_con_log(ARGUS_ISOLATE_JSON).cfg;
         check(avisos(real).empty(), "TEST-21b: con config/isolate.json, ningun aviso");
         const std::string p = d + "/activo.json";
         write_json(p, R"({"auto_isolate": true})");
-        const auto a3 = avisos(argus::irp::IsolateConfig::cargar(p));
+        const auto a3 = avisos(cargar_con_log(p).cfg);
         check(a3.size() == 3 && hay(a3, "[IRP-AVISO] " + p + ": campos con su defecto") &&
               hay(a3, "[IRP-AVISO] auto_isolate=true sin isolate_interface") &&
               hay(a3, "[IRP-AVISO] auto_isolate=true sin auto_isolate_event_types"),
@@ -354,8 +380,9 @@ int main() {
         check(propios.size() == 4 && cfg.isolate_interface.empty() && cfg.whitelist_ips.empty() &&
               cfg.whitelist_ports.empty() && cfg.auto_isolate_event_types.empty(),
               "TEST-23c: los 4 de defecto propio: interfaz \"\" y listas [] (decisión DAY355)");
-        auto real = argus::irp::IsolateConfig::cargar(ARGUS_ISOLATE_JSON);
-        check(real.leido && real.por_defecto.empty(), "TEST-23d: config/isolate.json se lee entero, sin defectos");
+        const auto c = cargar_con_log(ARGUS_ISOLATE_JSON);
+        check(c.cfg.leido && c.cfg.por_defecto.empty() && c.resumen.empty() && c.lineas.size() == 16,
+              "TEST-23d: config/isolate.json se lee entero, sin defectos: 16 líneas y ningún resumen");
         std::string sin_comentario;
         for (const auto& c : campos_codigo)
             if (!j.contains("_comment_" + c) || !j["_comment_" + c].is_string()) sin_comentario += " " + c;

@@ -1,12 +1,13 @@
 #pragma once
 // common/include/argus/irp_config.hpp — [IRP-CARGADOR-D355] lectura única de isolate.json (ADR-042 IRP)
 // DEBT-IRP-ISOLATE-CONFIG-UN-CARGADOR-001: antes, isolate.json tenía dos lectores con defectos distintos:
-// argus-network-isolate (validado, con [CONFIG]/[CONFIG-DEFAULT]) y el firewall (jsoncpp, sin validar, en silencio, y
+// argus-network-isolate (validado y dicho en el log) y el firewall (jsoncpp, sin validar, en silencio, y
 // sin arrancar si faltaba el fichero o auto_isolate). Ahora los dos usan esta cabecera (como safe_exec.hpp).
 //
-// El JSON es la ley: ningún campo se lee en silencio. Aplicado -> "[CONFIG] campo=valor (JSON)"; ausente, de otro tipo
-// o fuera de formato -> "[CONFIG-DEFAULT] ... se usa <defecto>". cargar() no lanza nunca (regla de Alonso DAY291): un
-// fichero ausente o ilegible da todos los defectos, avisa y el proceso arranca; el defecto de auto_isolate es false, así
+// El JSON es la ley: ningún campo se lee en silencio. Cada uno va al registro de quien llama como isolate.<campo>, en una
+// sola línea, con su valor y su origen (argus/config_registro.hpp), y así entra en su [CONFIG-RESUMEN]
+// [CONFIG-REGISTRO-D359]. cargar() no lanza nunca (regla de Alonso DAY291): un fichero ausente o ilegible da todos los
+// defectos, lo dice con [CONFIG-AVISO] campo=isolate.fichero y el proceso arranca; el defecto de auto_isolate es false, así
 // que sin configuración no hay aislamiento automático.
 //
 // Los defectos del código son los valores de config/isolate.json (DAY308), salvo los campos de
@@ -20,12 +21,14 @@
 
 #include <algorithm>
 #include <fstream>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include "argus/config_nlohmann.hpp"
 #include "argus/ip_cidr_validator.hpp"
 
 namespace argus::irp {
@@ -99,19 +102,18 @@ struct IsolateConfig {
     std::vector<std::string> auto_isolate_event_types;        // [IRP-CARGADOR-D355] defecto propio: []
     std::string              isolate_interface;               // [IRP-CARGADOR-D355] defecto propio: "" (sin interfaz)
 
-    // [IRP-SIN-SHELL-D346] fichero del que se cargó y una línea por campo con el valor aplicado y su origen.
-    std::string              config_path;
-    std::vector<std::string> informe;
+    std::string              config_path;  // [IRP-SIN-SHELL-D346] fichero del que se cargó
     // [IRP-CARGADOR-D355] false si el fichero no se pudo abrir o leer como objeto JSON (todos los defectos), y los
     // campos que tomaron su defecto (ausentes o mal formados; una lista con elementos descartados también cuenta).
     bool                     leido = false;
     std::vector<std::string> por_defecto;
 
-    // Lanza si el fichero no se abre o no es JSON (comportamiento de siempre; lo usan los tests).
+    // Lanza si el fichero no se abre o no es JSON (comportamiento de siempre; lo usan los tests). Sin registro, no dice nada.
     static IsolateConfig from_file(const std::string& path);
+    static IsolateConfig from_file(const std::string& path, argus::config_log::Registro& reg);
     // [IRP-CARGADOR-D355] No lanza nunca: si el fichero no se abre o no es JSON, todos los defectos, leido=false y
-    // una línea [CONFIG-DEFAULT] con la ruta y el motivo.
-    static IsolateConfig cargar(const std::string& path);
+    // [CONFIG-AVISO] con la ruta y el motivo.
+    static IsolateConfig cargar(const std::string& path, argus::config_log::Registro& reg);
 };
 
 // ── Lectura campo a campo ────────────────────────────────────────────────────────────────────────────────────────
@@ -135,157 +137,146 @@ inline std::string lista(const std::vector<int>& v) {
     return s + "]";
 }
 
-inline std::string mostrar(const std::string& v) { return v.empty() ? "\"\" (sin valor)" : v; }
+// Cada campo, al registro; los que toman su defecto, además, a cfg.por_defecto.
+class Lector {
+public:
+    Lector(const nlohmann::json& j, IsolateConfig& cfg, argus::config_log::Registro& reg) : j_(j), cfg_(cfg), reg_(reg) {}
 
-inline void cadena(const nlohmann::json& j, const char* campo, const char* formato,
-                   bool (*valida)(const std::string&), std::string& dst, IsolateConfig& cfg) {
-    if (!j.contains(campo)) {
-        cfg.informe.push_back(std::string("[CONFIG-DEFAULT] ") + campo + " ausente (" + formato + "): se usa " +
-                              mostrar(dst));
-        cfg.por_defecto.push_back(campo);
-        return;
+    void cadena(const char* campo, const char* formato, bool (*valida)(const std::string&), std::string& dst,
+                const char* detalle = "") {
+        const auto l = argus::config_nlohmann::texto(j_, campo);
+        const bool sirve = l.valor && valida(*l.valor);
+        dst = reg_.texto(nombre(campo), l, dst, sirve, formato, detalle);
+        anotar(campo, sirve);
     }
-    const auto& v = j[campo];
-    if (!v.is_string() || !valida(v.get<std::string>())) {
-        cfg.informe.push_back(std::string("[CONFIG-DEFAULT] ") + campo + " no es una cadena valida (" + formato +
-                              "): se usa " + mostrar(dst));
-        cfg.por_defecto.push_back(campo);
-        return;
+    void booleano(const char* campo, bool& dst, const char* detalle) {
+        const auto l = argus::config_nlohmann::booleano(j_, campo);
+        dst = reg_.booleano(nombre(campo), l, dst, detalle);
+        anotar(campo, l.valor.has_value());
     }
-    dst = v.get<std::string>();
-    cfg.informe.push_back(std::string("[CONFIG] ") + campo + "=" + dst + " (JSON)");
-}
-
-inline void booleano(const nlohmann::json& j, const char* campo, bool& dst, IsolateConfig& cfg) {
-    const char* def = dst ? "true" : "false";
-    if (!j.contains(campo) || !j[campo].is_boolean()) {
-        cfg.informe.push_back(std::string("[CONFIG-DEFAULT] ") + campo + " ausente o no booleano (true|false): se usa " +
-                              def);
-        cfg.por_defecto.push_back(campo);
-        return;
+    void entero(const char* campo, int lo, int hi, int& dst) {
+        const auto l = argus::config_nlohmann::entero(j_, campo);
+        dst = static_cast<int>(reg_.entero(nombre(campo), l, dst, lo, hi));
+        anotar(campo, argus::config_log::Registro::vale<long long>(l, lo, hi));
     }
-    dst = j[campo].get<bool>();
-    cfg.informe.push_back(std::string("[CONFIG] ") + campo + "=" + (dst ? "true" : "false") + " (JSON)");
-}
-
-inline void entero(const nlohmann::json& j, const char* campo, int lo, int hi, int& dst, IsolateConfig& cfg) {
-    if (!j.contains(campo) || !j[campo].is_number_integer() ||
-        j[campo].get<long long>() < lo || j[campo].get<long long>() > hi) {
-        cfg.informe.push_back(std::string("[CONFIG-DEFAULT] ") + campo +
-                              " ausente, no entero o fuera de rango (entero en [" + std::to_string(lo) + ", " +
-                              std::to_string(hi) + "]): se usa " + std::to_string(dst));
-        cfg.por_defecto.push_back(campo);
-        return;
+    void real(const char* campo, double lo, double hi, double& dst) {
+        const auto l = argus::config_nlohmann::real(j_, campo);
+        dst = reg_.real(nombre(campo), l, dst, lo, hi);
+        anotar(campo, argus::config_log::Registro::vale(l, lo, hi));
     }
-    dst = static_cast<int>(j[campo].get<long long>());
-    cfg.informe.push_back(std::string("[CONFIG] ") + campo + "=" + std::to_string(dst) + " (JSON)");
-}
-
-inline void real01(const nlohmann::json& j, const char* campo, double& dst, IsolateConfig& cfg) {
-    if (!j.contains(campo) || !j[campo].is_number() ||
-        !(j[campo].get<double>() >= 0.0 && j[campo].get<double>() <= 1.0)) {
-        cfg.informe.push_back(std::string("[CONFIG-DEFAULT] ") + campo +
-                              " ausente, no numerico o fuera de rango (real en [0, 1]): se usa " +
-                              std::to_string(dst));
-        cfg.por_defecto.push_back(campo);
-        return;
-    }
-    dst = j[campo].get<double>();
-    cfg.informe.push_back(std::string("[CONFIG] ") + campo + "=" + std::to_string(dst) + " (JSON)");
-}
-
-// Lista: un elemento mal formado se descarta (y se avisa); los demás se aplican.
-template <typename T, typename Valida, typename Leer>
-inline void lista_de(const nlohmann::json& j, const char* campo, const char* formato, Valida valida, Leer leer,
-                     std::vector<T>& dst, IsolateConfig& cfg) {
-    if (!j.contains(campo) || !j[campo].is_array()) {
-        cfg.informe.push_back(std::string("[CONFIG-DEFAULT] ") + campo + " ausente o no es una lista (" + formato +
-                              "): se usa " + lista(dst));
-        cfg.por_defecto.push_back(campo);
-        return;
-    }
-    std::vector<T> leidos;
-    bool descartado = false;
-    size_t i = 0;
-    for (const auto& v : j[campo]) {
-        if (valida(v)) {
-            leidos.push_back(leer(v));
-        } else {
-            cfg.informe.push_back(std::string("[CONFIG-DEFAULT] ") + campo + "[" + std::to_string(i) +
-                                  "] descartado: no es " + formato);
-            descartado = true;
+    // Lista: un elemento mal formado se descarta (y se dice cuál); los demás se aplican.
+    template <typename T, typename Valida>
+    void lista_de(const char* campo, const char* formato, Valida valida, std::vector<T>& dst, const char* detalle) {
+        const auto* v = argus::config_nlohmann::campo(j_, campo);
+        if (v == nullptr || !v->is_array()) {
+            reg_.defecto(nombre(campo), lista(dst), v == nullptr ? "ausente" : "tipo", formato, v == nullptr ? "" : v->dump(),
+                         detalle);
+            return anotar(campo, false);
         }
-        ++i;
+        std::vector<T> leidos;
+        auto malos = nlohmann::json::array();
+        for (const auto& e : *v) {
+            if (valida(e)) leidos.push_back(e.template get<T>());
+            else malos.push_back(e);
+        }
+        dst = std::move(leidos);
+        if (malos.empty()) reg_.json(nombre(campo), lista(dst));
+        else reg_.parcial(nombre(campo), lista(dst), formato, malos.dump());
+        anotar(campo, malos.empty());
     }
-    dst = std::move(leidos);
-    if (descartado) cfg.por_defecto.push_back(campo);
-    cfg.informe.push_back(std::string("[CONFIG] ") + campo + "=" + lista(dst) + " (JSON)");
+
+private:
+    const nlohmann::json& j_;
+    IsolateConfig& cfg_;
+    argus::config_log::Registro& reg_;
+
+    static std::string nombre(const char* campo) {
+        std::string n = "isolate.";
+        n += campo;
+        return n;
+    }
+    void anotar(const char* campo, bool del_json) {
+        if (!del_json) cfg_.por_defecto.push_back(campo);
+    }
+};
+
+// El fichero entero no sirve: todos los defectos, y se dice una vez.
+inline void sin_fichero(IsolateConfig& cfg, argus::config_log::Registro& reg, const char* motivo, const std::string& que) {
+    std::string msg = cfg.config_path;
+    msg += ": ";
+    msg += que;
+    msg += "; se aplican todos los valores por defecto (auto_isolate=false: sin aislamiento automático)";
+    reg.aviso("isolate.fichero", motivo, msg);
+    cfg.por_defecto.push_back("(todos)");
 }
 
-inline void aplicar(const nlohmann::json& j, IsolateConfig& cfg) {
-    if (!j.is_object()) {
-        cfg.informe.push_back("[CONFIG-DEFAULT] " + cfg.config_path + " no es un objeto JSON: se usan todos los defectos");
-        cfg.por_defecto.push_back("(todos)");
-        return;
-    }
+inline void aplicar(const nlohmann::json& j, IsolateConfig& cfg, argus::config_log::Registro& reg) {
+    if (!j.is_object()) return sin_fichero(cfg, reg, "tipo", "no es un objeto JSON");
     cfg.leido = true;
+    Lector l(j, cfg, reg);
     const char* fr = "ruta absoluta, [A-Za-z0-9_.-/], sin '..' ni '//', 2..4096";
-    cadena(j, "nft_path",          fr, ruta_absoluta_valida, cfg.nft_path, cfg);
-    cadena(j, "sudo_path",         fr, ruta_absoluta_valida, cfg.sudo_path, cfg);
-    cadena(j, "systemctl_path",    fr, ruta_absoluta_valida, cfg.systemctl_path, cfg);
-    cadena(j, "systemd_run_path",  fr, ruta_absoluta_valida, cfg.systemd_run_path, cfg);
-    cadena(j, "ip_path",           fr, ruta_absoluta_valida, cfg.ip_path, cfg);
-    cadena(j, "backup_dir",        fr, ruta_absoluta_valida, cfg.backup_dir, cfg);
-    cadena(j, "log_path",          fr, ruta_absoluta_valida, cfg.log_path, cfg);
-    cadena(j, "forensic_log_path", fr, ruta_absoluta_valida, cfg.forensic_log_path, cfg);
-    cadena(j, "table_name", "empieza por letra, [A-Za-z0-9_], 1..32", tabla_nft_valida, cfg.table_name, cfg);
-    cadena(j, "isolate_interface", "[A-Za-z0-9_.-], 1..15, ni '.' ni '..'", interfaz_valida,
-           cfg.isolate_interface, cfg);
-    entero(j, "rollback_timeout_sec", 30, 3600, cfg.rollback_timeout_sec, cfg);
-    booleano(j, "auto_isolate", cfg.auto_isolate, cfg);
-    real01(j, "threat_score_threshold", cfg.threat_score_threshold, cfg);
-
-    lista_de<std::string>(j, "whitelist_ips", "IPv4 o IPv4/prefijo",
-        [](const nlohmann::json& v) { return v.is_string() && ipv4_o_cidr_valida(v.get<std::string>()); },
-        [](const nlohmann::json& v) { return v.get<std::string>(); }, cfg.whitelist_ips, cfg);
-    lista_de<int>(j, "whitelist_ports", "un entero en [1, 65535]",
-        [](const nlohmann::json& v) {
-            return v.is_number_integer() && v.get<long long>() >= 1 && v.get<long long>() <= 65535;
-        },
-        [](const nlohmann::json& v) { return static_cast<int>(v.get<long long>()); }, cfg.whitelist_ports, cfg);
-    lista_de<std::string>(j, "auto_isolate_event_types", "ransomware|lateral_movement|c2_beacon",
-        [](const nlohmann::json& v) {
-            if (!v.is_string()) return false;
-            const auto& t = tipos_evento_conocidos();
-            return std::find(t.begin(), t.end(), v.get<std::string>()) != t.end();
-        },
-        [](const nlohmann::json& v) { return v.get<std::string>(); }, cfg.auto_isolate_event_types, cfg);
+    l.cadena("nft_path",          fr, ruta_absoluta_valida, cfg.nft_path);
+    l.cadena("sudo_path",         fr, ruta_absoluta_valida, cfg.sudo_path);
+    l.cadena("systemctl_path",    fr, ruta_absoluta_valida, cfg.systemctl_path);
+    l.cadena("systemd_run_path",  fr, ruta_absoluta_valida, cfg.systemd_run_path);
+    l.cadena("ip_path",           fr, ruta_absoluta_valida, cfg.ip_path);
+    l.cadena("backup_dir",        fr, ruta_absoluta_valida, cfg.backup_dir);
+    l.cadena("log_path",          fr, ruta_absoluta_valida, cfg.log_path);
+    l.cadena("forensic_log_path", fr, ruta_absoluta_valida, cfg.forensic_log_path);
+    l.cadena("table_name", "empieza por letra, [A-Za-z0-9_], 1..32", tabla_nft_valida, cfg.table_name);
+    l.cadena("isolate_interface", "[A-Za-z0-9_.-], 1..15, ni '.' ni '..'", interfaz_valida, cfg.isolate_interface,
+             "sin interfaz, el firewall no lanza el aislamiento");
+    l.entero("rollback_timeout_sec", 30, 3600, cfg.rollback_timeout_sec);
+    l.booleano("auto_isolate", cfg.auto_isolate, "sin aislamiento automático");
+    l.real("threat_score_threshold", 0.0, 1.0, cfg.threat_score_threshold);
+    const char* corta = "un aislamiento lo corta todo, también SSH, hasta el rollback";
+    l.lista_de("whitelist_ips", "lista de IPv4 o IPv4/prefijo",
+               [](const nlohmann::json& v) { return v.is_string() && ipv4_o_cidr_valida(v.get<std::string>()); },
+               cfg.whitelist_ips, corta);
+    l.lista_de("whitelist_ports", "lista de enteros en [1, 65535]",
+               [](const nlohmann::json& v) {
+                   return v.is_number_integer() && v.get<long long>() >= 1 && v.get<long long>() <= 65535;
+               },
+               cfg.whitelist_ports, corta);
+    l.lista_de("auto_isolate_event_types", "lista de ransomware|lateral_movement|c2_beacon",
+               [](const nlohmann::json& v) {
+                   if (!v.is_string()) return false;
+                   const auto& t = tipos_evento_conocidos();
+                   return std::find(t.begin(), t.end(), v.get<std::string>()) != t.end();
+               },
+               cfg.auto_isolate_event_types, "el aislamiento automático no salta nunca");
 }
 
 }  // namespace detalle
 
-inline IsolateConfig IsolateConfig::from_file(const std::string& path) {
+inline IsolateConfig IsolateConfig::from_file(const std::string& path, argus::config_log::Registro& reg) {
     std::ifstream f(path);
     if (!f.is_open())
-        throw std::runtime_error("Cannot open config: " + path);
+        throw std::runtime_error("no se puede abrir " + path);
     nlohmann::json j = nlohmann::json::parse(f);
     IsolateConfig cfg;
     cfg.config_path = path;
-    detalle::aplicar(j, cfg);
+    detalle::aplicar(j, cfg, reg);
     return cfg;
 }
 
-inline IsolateConfig IsolateConfig::cargar(const std::string& path) {
+inline IsolateConfig IsolateConfig::from_file(const std::string& path) {
+    std::ostream nada(nullptr);
+    argus::config_log::Registro reg("isolate", nada);
+    return from_file(path, reg);
+}
+
+inline IsolateConfig IsolateConfig::cargar(const std::string& path, argus::config_log::Registro& reg) {
+    IsolateConfig cfg;
+    cfg.config_path = path;
     try {
-        return from_file(path);
+        return from_file(path, reg);
+    } catch (const nlohmann::json::exception& e) {
+        detalle::sin_fichero(cfg, reg, "formato", std::string("no es un JSON válido: ") + e.what());
     } catch (const std::exception& e) {
-        IsolateConfig cfg;
-        cfg.config_path = path;
-        cfg.informe.push_back("[CONFIG-DEFAULT] " + path + " no se pudo leer (" + e.what() +
-                              "): se usan todos los defectos (auto_isolate=false: sin aislamiento automatico)");
-        cfg.por_defecto.push_back("(todos)");
-        return cfg;
+        detalle::sin_fichero(cfg, reg, "ilegible", e.what());
     }
+    return cfg;
 }
 
 // ── Avisos periódicos [IRP-CARGADOR-D355] ────────────────────────────────────────────────────────────────────────
