@@ -16,12 +16,13 @@ using mldefender::firewall::FirewallAgentConfig;
 
 namespace {
 
-// Config minima valida salvo el set_name, que fija cada test.
+// Config minima valida salvo el set_name, que fija cada test. [CONFIG-RETIRADOS-D361] en ipsets.blacklist, el de verdad
+// (antes, en el bloque "ipset" en singular, que el JSON no trae).
 FirewallAgentConfig make_config(const std::string& set_name) {
     FirewallAgentConfig c;
     c.zmq.endpoint        = "tcp://127.0.0.1:5555";
     c.iptables.chain_name = "ARGUS_BLACKLIST";
-    c.ipset.set_name      = set_name;
+    c.ipsets["blacklist"].set_name = set_name;
     return c;
 }
 

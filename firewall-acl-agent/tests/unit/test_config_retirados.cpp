@@ -1,13 +1,15 @@
 // firewall-acl-agent/tests/unit/test_config_retirados.cpp — [CONFIG-RETIRADOS-D361] los campos del firewall.json que ningún
 // código leía (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001). El cargador de verdad (ConfigLoader::load_from_file). Predicciones
 // escritas antes de compilar:
-//   1 la lista tiene 52 entradas, sin repetidas; el firewall.json del repo no trae ninguna: carga con 0 [CONFIG-OBSOLETO];
+//   1 la lista tiene 53 entradas (52 medidas DAY361 y el bloque "ipset" en singular), sin repetidas; el firewall.json del repo no trae ninguna: carga con 0 [CONFIG-OBSOLETO];
 //   2 con todas devueltas al JSON (y un segundo ipset con family): carga igual, una línea [CONFIG-OBSOLETO] por cada una
-//     (55: los 3 de ipsets.* salen una vez por ipset, en los dos), con el mensaje que pide borrarlo y abrir una PR; ningún defecto ni
+//     (56: los 3 de ipsets.* salen una vez por ipset, en los dos), con el mensaje que pide borrarlo y abrir una PR; ningún defecto ni
 //     aviso nuevo y los valores que sí se usan, los mismos;
 //   3 el alias permanent_after_strikes ya no se lee: con él y sin max_penalty_after_strikes, se aplica 6 (el defecto) y
 //     no su valor, y se dice obsoleto;
-//   4 un bloque retirado de otro tipo (una cadena, una lista) también se dice.
+//   4 un bloque retirado de otro tipo (una cadena, una lista) también se dice;
+//   5 el nombre del ipset que se crea de verdad (ipsets.blacklist.set_name) se valida: "x;y" no carga. Antes de DAY361 se
+//     validaba el bloque "ipset" en singular, que el JSON no trae, y "x;y" cargaba.
 // Sin root ni kernel: solo lee un fichero temporal. FIREWALL_JSON lo da CMake.
 #include "firewall/config_loader.hpp"
 
@@ -106,7 +108,7 @@ int defectos_y_avisos(const std::string& log) {
 
 int main() {
     const auto retirados = ConfigLoader::campos_retirados();
-    comprueba(retirados.size() == 52, "1 la lista tiene 52 entradas", std::to_string(retirados.size()));
+    comprueba(retirados.size() == 53, "1 la lista tiene 53 entradas", std::to_string(retirados.size()));
     comprueba(std::set<std::string>(retirados.begin(), retirados.end()).size() == retirados.size(), "1 sin repetidas");
 
     const auto repo = cargar([](Json::Value&) {});
@@ -127,7 +129,7 @@ int main() {
         r["ipsets"]["whitelist"]["set_name"] = "ml_defender_whitelist_test";
     });
     comprueba(todos.ok, "2 con todos los retirados, carga", todos.excepcion);
-    comprueba(cuenta(todos.log, kObs) == 55, "2 una línea [CONFIG-OBSOLETO] por cada uno (55)", std::to_string(cuenta(todos.log, kObs)));
+    comprueba(cuenta(todos.log, kObs) == 56, "2 una línea [CONFIG-OBSOLETO] por cada uno (56)", std::to_string(cuenta(todos.log, kObs)));
     for (auto c : retirados) {
         const auto p = c.find('*');
         if (p != std::string::npos) {
@@ -138,7 +140,7 @@ int main() {
         }
         comprueba(cuenta(todos.log, kObs + c + " ") == 1, "2 " + c + ", una vez");
     }
-    comprueba(cuenta(todos.log, "abre una PR para que desaparezca también de la plantilla") == 55, "2 cada una pide la PR");
+    comprueba(cuenta(todos.log, "abre una PR para que desaparezca también de la plantilla") == 56, "2 cada una pide la PR");
     comprueba(defectos_y_avisos(todos.log) == base, "2 ningún defecto ni aviso nuevo",
               std::to_string(defectos_y_avisos(todos.log)));
     const auto &a = repo.c, &b = todos.c;
@@ -172,6 +174,11 @@ int main() {
     comprueba(raros.ok && cuenta(raros.log, kObs) == 3 && cuenta(raros.log, kObs + "validation ") == 1 &&
                   cuenta(raros.log, kObs + "alerting ") == 1 && cuenta(raros.log, kObs + "logging._new_day23 ") == 1,
               "4 un bloque retirado de otro tipo también se dice", std::to_string(cuenta(raros.log, kObs)));
+
+    // 5 el bloque de verdad
+    const auto nombre = cargar([](Json::Value& r) { r["ipsets"]["blacklist"]["set_name"] = "x;y"; });
+    comprueba(!nombre.ok && tiene(nombre.excepcion, "ipsets.blacklist.set_name"),
+              "5 ipsets.blacklist.set_name con x;y: no carga y dice el campo", nombre.ok ? "cargó" : nombre.excepcion);
 
     std::cout << "[test_config_retirados] " << (g_casos - g_fallos) << "/" << g_casos << " comprobaciones OK" << std::endl;
     return g_fallos == 0 ? 0 : 1;

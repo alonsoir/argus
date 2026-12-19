@@ -188,7 +188,8 @@ struct IrpConfig {
 struct FirewallAgentConfig {
     OperationConfig operation;
     ZMQConfigNew zmq;
-    IPSetConfigNew ipset;
+    // [CONFIG-RETIRADOS-D361] fuera el bloque "ipset" en singular: el JSON no lo trae desde DAY52 y validate_config y el
+    // banner miraban ese bloque muerto en vez del de verdad
     std::map<std::string, IPSetConfigNew> ipsets;  // blacklist (el de protegidos lo crea el agente: ADR-060)
     IPTablesConfigNew iptables;
     BatchProcessorConfigNew batch_processor;

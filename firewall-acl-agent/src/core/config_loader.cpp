@@ -47,6 +47,7 @@ constexpr const char* kRetiradosD361[] = {
     "debug",
     "testing",
     "alerting",
+    "ipset",  // en singular: el JSON no lo trae desde DAY52 (ipsets.blacklist), pero el cargador aún lo leía
     "operation.simulate_block",
     "operation.validation_strictness",
     "operation.max_processing_delay_ms",
@@ -247,10 +248,6 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     
     if (root.isMember("zmq")) {
         config.zmq = parse_zmq(root["zmq"]);
-    }
-    
-    if (root.isMember("ipset")) {
-        config.ipset = parse_ipset(root["ipset"]);
     }
     
     if (root.isMember("ipsets")) {
@@ -608,14 +605,16 @@ void ConfigLoader::validate_config(const FirewallAgentConfig& config) {
     }
 
     // Validate IPSet name
-    // H-2: set_name se interpola en system()/popen() (ipset_wrapper.cpp) y el agente
-    // corre como root. Allow-list estricta = el unico contenido que ipset acepta
-    // ([A-Za-z0-9_-], <=31 chars). Cierra inyeccion de comandos via config.
-    if (config.ipset.set_name.empty()) {
-        errors.push_back("IPSet name cannot be empty");
-    } else if (!is_valid_set_name(config.ipset.set_name)) {
-        errors.push_back("IPSet name must match [A-Za-z0-9_-]{1,31}, "
-                         "no leading '-' (got: '" + config.ipset.set_name + "')");
+    // H-2: set_name llega a ipset como argumento (ipset_wrapper.cpp) y el agente corre como root. Allow-list estricta = el
+    // unico contenido que ipset acepta ([A-Za-z0-9_-], <=31 chars). [CONFIG-RETIRADOS-D361] sobre cada ipset de ipsets, los
+    // que se crean de verdad: antes se miraba el bloque "ipset" en singular, que el JSON no trae (siempre pasaba).
+    for (const auto& [clave, ips] : config.ipsets) {
+        if (ips.set_name.empty()) {
+            errors.push_back("IPSet name cannot be empty (ipsets." + clave + ".set_name)");
+        } else if (!is_valid_set_name(ips.set_name)) {
+            errors.push_back("IPSet name must match [A-Za-z0-9_-]{1,31}, "
+                             "no leading '-' (ipsets." + clave + ".set_name, got: '" + ips.set_name + "')");
+        }
     }
 
     // Validate chain name
@@ -658,11 +657,13 @@ void ConfigLoader::log_config_summary(const FirewallAgentConfig& config) {
               << "  Topic:           " << config.zmq.topic << "\n"
               << "  Timeout:         " << config.zmq.recv_timeout_ms << "ms\n";
 
-    std::cout << "\n[IPSet]\n"
-              << "  Name:            " << config.ipset.set_name << "\n"
-              << "  Type:            " << config.ipset.set_type << "\n"
-              << "  Max Elements:    " << config.ipset.max_elements << "\n"
-              << "  Timeout:         " << config.ipset.timeout << "s\n";
+    for (const auto& [clave, ips] : config.ipsets) {  // [CONFIG-RETIRADOS-D361] los de verdad, no el bloque "ipset" muerto
+        std::cout << "\n[IPSet " << clave << "]\n"
+                  << "  Name:            " << ips.set_name << "\n"
+                  << "  Type:            " << ips.set_type << "\n"
+                  << "  Max Elements:    " << ips.max_elements << "\n"
+                  << "  Timeout:         " << ips.timeout << "s\n";
+    }
 
     std::cout << "\n[IPTables]\n"
               << "  Chain:           " << config.iptables.chain_name << "\n";
