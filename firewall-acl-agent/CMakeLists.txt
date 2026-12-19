@@ -529,6 +529,16 @@ if(BUILD_TESTS)
     target_link_libraries(test_config_retirados PRIVATE firewall_core)
     add_test(NAME test_config_retirados COMMAND test_config_retirados)
 
+    # test_config_campos - DAY361 [CONFIG-CAMPOS-D361] los 26 campos que se leían en silencio, con la regla común: valor
+    # del JSON o defecto (el valor del JSON del repo) con su motivo, y el agente carga igual. El cargador de verdad; sin root
+    add_executable(test_config_campos
+            tests/unit/test_config_campos.cpp
+    )
+    target_compile_definitions(test_config_campos PRIVATE
+            FIREWALL_JSON="${CMAKE_CURRENT_SOURCE_DIR}/config/firewall.json")
+    target_link_libraries(test_config_campos PRIVATE firewall_core)
+    add_test(NAME test_config_campos COMMAND test_config_campos)
+
 # ── Test A: Autonomy E2E DAY 156 ─────────────────────────────────────────────
 add_executable(test_autonomy_e2e
     tests/test_autonomy_e2e.cpp

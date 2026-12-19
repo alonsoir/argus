@@ -38,7 +38,7 @@ struct OperationConfig {
 //===----------------------------------------------------------------------===//
 struct ZMQConfigNew {
     std::string endpoint = "tcp://localhost:5572";
-    std::string topic = "BlockRequest";
+    std::string topic = "";  // [CONFIG-CAMPOS-D361] "" = todos, como el JSON (antes, "BlockRequest")
     int recv_timeout_ms = 1000;
     int linger_ms = 1000;
     int reconnect_interval_ms = 1000;
@@ -101,7 +101,7 @@ struct LoggingConfigNew {
     //===----------------------------------------------------------------------===//
     // [CONFIG-RETIRADOS-D361] solo output_dir: el directorio de los CSV de bloqueos (ZMQSubscriber::Config::log_directory)
     struct CsvBatchLoggerConfig {
-        std::string output_dir;
+        std::string output_dir = "/vagrant/logs/firewall_logs";
     };
     //===----------------------------------------------------------------------===//
     // Etcd Configuration
@@ -117,11 +117,11 @@ struct LoggingConfigNew {
     //===----------------------------------------------------------------------===//
     // [CONFIG-RETIRADOS-D361] solo enabled: LZ4 y ChaCha20-Poly1305 los fija CryptoTransport (ADR-013)
     struct CompressionConfig {
-        bool enabled = false;
+        bool enabled = true;
     };
 
     struct EncryptionConfig {
-        bool enabled = false;
+        bool enabled = true;
     };
 
     struct TransportConfig {
@@ -245,16 +245,17 @@ public:
 
 private:
     // JSON parsing helpers
-    static OperationConfig parse_operation(const Json::Value& json);
-    static ZMQConfigNew parse_zmq(const Json::Value& json);
-    static IPSetConfigNew parse_ipset(const Json::Value& json);
+    // [CONFIG-CAMPOS-D361] cada campo, por la regla común: valor del JSON o defecto (el del JSON del repo) con su motivo
+    static OperationConfig parse_operation(const Json::Value& json, ::argus::config_log::Registro& reg);
+    static ZMQConfigNew parse_zmq(const Json::Value& json, ::argus::config_log::Registro& reg);
+    static IPSetConfigNew parse_ipset(const Json::Value& json, ::argus::config_log::Registro& reg, const std::string& ctx);
     static std::map<std::string, IPSetConfigNew> parse_ipsets(const Json::Value& json, ::argus::config_log::Registro& reg);
     static IPTablesConfigNew parse_iptables(const Json::Value& json);
-    static BatchProcessorConfigNew parse_batch_processor(const Json::Value& json);
+    static BatchProcessorConfigNew parse_batch_processor(const Json::Value& json, ::argus::config_log::Registro& reg);
     static RecidivismConfigNew parse_recidivism(const Json::Value& json, ::argus::config_log::Registro& reg);  // RECIDIVISM-D276
-    static LoggingConfigNew parse_logging(const Json::Value& json);
+    static LoggingConfigNew parse_logging(const Json::Value& json, ::argus::config_log::Registro& reg);
     static EtcdConfig parse_etcd(const Json::Value& json);
-    static TransportConfig parse_transport(const Json::Value& json);  // ✅ Day 23: AÑADIR
+    static TransportConfig parse_transport(const Json::Value& json, ::argus::config_log::Registro& reg);  // Day 23
 
     // Utility helpers
     template<typename T>
@@ -267,7 +268,7 @@ private:
     static std::vector<std::string> parse_string_array(const Json::Value& array);
     static std::vector<int> parse_int_array(const Json::Value& array);  // RECIDIVISM-D276
 
-    static CsvBatchLoggerConfig parse_csv_batch_logger(const Json::Value& json);
+    static CsvBatchLoggerConfig parse_csv_batch_logger(const Json::Value& json, ::argus::config_log::Registro& reg);
 
 
 };

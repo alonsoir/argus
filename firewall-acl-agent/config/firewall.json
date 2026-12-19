@@ -4,6 +4,7 @@
   "_updated": "2025-02-08 - Day 52: Removed ipset singleton (use ipsets map), removed duplicate logging",
   "_phase": "Day 52 - Config Cleanup: Single source of truth",
   "operation": {
+    "_doc": "[CONFIG-CAMPOS-D361] dry_run: true|false, defecto true (lo seguro: no toca ipset ni iptables). Si falta o no es booleano, se aplica el defecto con [CONFIG-DEFAULT] y el agente arranca igual.",
     "dry_run": true
   },
   "ddos_shadow": {
@@ -48,6 +49,7 @@
   },
   "_comment_transport": "NEW FOR DAY 23: Decryption + Decompression of incoming data from ml-detector",
   "transport": {
+    "_doc": "[CONFIG-CAMPOS-D361] compression.enabled y encryption.enabled: true|false, defecto true (sin el campo, el firewall sigue descomprimiendo y descifrando). LZ4 y ChaCha20-Poly1305 los fija CryptoTransport (ADR-013), con la semilla de identity.keys_dir.",
     "compression": {
       "enabled": true,
       "_comment": "Firewall only DECOMPRESSES input, does not compress output (no downstream)"
@@ -75,6 +77,7 @@
     "check_interval_seconds": 60
   },
   "zmq": {
+    "_doc": "[CONFIG-CAMPOS-D361] Entrada desde ml-detector. endpoint: tcp://host:puerto, puerto en [1, 65535], defecto tcp://localhost:5572. topic: texto de hasta 255 sin caracteres de control, vacío = todos, defecto \"\". recv_timeout_ms [1, 60000], defecto 1000. linger_ms [0, 60000], defecto 1000. reconnect_interval_ms [10, 60000], defecto 1000. max_reconnect_interval_ms [reconnect_interval_ms, 600000], defecto 30000. enable_reconnect true|false, defecto true. high_water_mark [1, 1000000], defecto 1000. Rangos de cordura, provisionales. Lo que falte o no valga toma su defecto con [CONFIG-DEFAULT] y el agente arranca igual.",
     "endpoint": "tcp://localhost:5572",
     "topic": "",
     "recv_timeout_ms": 1000,
@@ -85,7 +88,7 @@
     "high_water_mark": 1000,
     "_comment": "Receives ENCRYPTED + COMPRESSED data from ml-detector on port 5572"
   },
-  "_comment_ipsets": "DAY 52: Single source of truth - removed duplicate 'ipset' section",
+  "_comment_ipsets": "DAY 52: una sola fuente de verdad, cada clave de ipsets es un ipset. [CONFIG-CAMPOS-D361] por ipset: hash_size [64, 1048576], defecto 1024; max_elements [1, 10000000], defecto 1000; timeout [0, 2147483] s (0 = sin caducidad; el techo, el medido de ipset), defecto 3600. Lo que no valga toma su defecto con [CONFIG-DEFAULT].",
   "ipsets": {
     "blacklist": {
       "set_name": "ml_defender_blacklist_test",
@@ -100,6 +103,7 @@
     "chain_name": "ML_DEFENDER_TEST"
   },
   "batch_processor": {
+    "_doc": "[CONFIG-CAMPOS-D361] batch_size_threshold [1, 100000], defecto 10. batch_time_threshold_ms [1, 60000], defecto 1000. max_pending_ips [1, 10000000], defecto 100. min_confidence: número en [0.0, 1.0], con punto decimal, defecto 0.5. Rangos de cordura, provisionales; lo que no valga toma su defecto con [CONFIG-DEFAULT].",
     "batch_size_threshold": 10,
     "batch_time_threshold_ms": 1000,
     "max_pending_ips": 100,
@@ -107,6 +111,7 @@
   },
   "recidivism": {
     "_comment": "RECIDIVISM-D276 -- escalado de castigo por reincidencia, vive en firewall no en los detectores",
+    "_doc": "[CONFIG-CAMPOS-D361] enabled true|false, defecto true. max_penalty_after_strikes [0, 1000], defecto 6 (0: el castigo máximo desde el 1.er strike). max_penalty_sec [1, 2147483], defecto 2073600. quiet_period_reset_sec [1, 31536000], defecto 259200. max_tracked_ips [1, 10000000], defecto 100000. overflow_log_path: ruta absoluta, sin .., de hasta 255, defecto /vagrant/logs/lab/firewall_strike_overflow.log. Lo que no valga toma su defecto con [CONFIG-DEFAULT] y el agente arranca igual.",
     "enabled": true,
     "_doc_strike_durations_sec": "[DDOS-MITIGACION-B1-D301] Escalera de castigo en segundos por strike (indice 0 = 1.er strike). Lista no vacia de enteros en [1, 2147483] (techo medido de ipset); nunca 0 ni permanente. Defecto de produccion [3600, 86400, 604800, 2073600] = 1 h, 1 dia, 7 dias, 24 dias (decision de Alonso DAY301: el castigo debe durar mas que la rafaga y dar tiempo al admin y a las autoridades para investigar). Ausente o invalida: defecto con [CONFIG-DEFAULT]. Los escalones por debajo de ddos_mitigacion.aviso_castigo_corto_sec se aplican pero se avisan con [CONFIG-AVISO]: solo pruebas.",
     "strike_durations_sec": [3600, 86400, 604800, 2073600],
@@ -118,12 +123,13 @@
     "overflow_log_path": "/vagrant/logs/lab/firewall_strike_overflow.log"
   },
   "logging": {
-    "_doc": "[LOG-LEVEL-D296] level: debug|info|batch|ipset|warn|error|crash (nivel minimo que se escribe, en orden de gravedad). Defecto validado: info. debug solo lo activa el admin a proposito para diagnosticar en preproduccion o produccion: escribe ~25 lineas por evento (medido DAY296), cada una vaciada a disco. Ausente o invalido: info con [CONFIG-DEFAULT] y el agente arranca igual.",
+    "_doc": "[LOG-LEVEL-D296] level: debug|info|batch|ipset|warn|error|crash (nivel minimo que se escribe, en orden de gravedad). Defecto validado: info. debug solo lo activa el admin a proposito para diagnosticar en preproduccion o produccion: escribe ~25 lineas por evento (medido DAY296), cada una vaciada a disco. Ausente o invalido: info con [CONFIG-DEFAULT] y el agente arranca igual. [CONFIG-CAMPOS-D361] file: ruta absoluta, sin .., de hasta 255, defecto /vagrant/logs/lab/firewall-agent.log.",
     "level": "info",
     "file": "/vagrant/logs/lab/firewall-agent.log"
   },
   "_comment_csv_batch_logger": "DAY 59: HMAC-signed CSV logging for RAG ingestion",
   "csv_batch_logger": {
+    "_doc": "[CONFIG-CAMPOS-D361] output_dir: directorio de los CSV de bloqueos firmados con HMAC; ruta absoluta, sin .., de hasta 255, defecto /vagrant/logs/firewall_logs. Si no vale, el defecto con [CONFIG-DEFAULT].",
     "output_dir": "/vagrant/logs/firewall_logs",
     "_comment": "Generates CSV batches with HMAC signatures for tamper detection"
   },
