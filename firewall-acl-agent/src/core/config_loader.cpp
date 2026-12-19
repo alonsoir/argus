@@ -124,6 +124,39 @@ int entero(Registro& reg, const Json::Value& b, const std::string& ctx, const ch
     return static_cast<int>(reg.entero(ctx + "." + clave, cj::entero(b, clave), def, mn, mx));
 }
 
+bool booleano(Registro& reg, const Json::Value& b, const std::string& ctx, const char* clave, bool def) {
+    return reg.booleano(ctx + "." + clave, cj::booleano(b, clave), def);
+}
+
+// [CONFIG-CAMPOS-D361] Ruta absoluta, sin .., de hasta 255 y sin caracteres de control (la regla de manifiesto_cache).
+// Solo la forma: que exista o se pueda escribir lo dice quien la abre.
+bool ruta_absoluta(const std::string& v) {
+    return !v.empty() && v[0] == '/' && v.size() <= 255 && v.find("..") == std::string::npos &&
+           std::none_of(v.begin(), v.end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x20; });
+}
+constexpr const char* kFormatoRuta = "ruta absoluta, sin .., de hasta 255";
+
+// [CONFIG-CAMPOS-D361] tcp://host:puerto, la misma forma que en ml-detector (endpoint_tcp_valido): host sin espacios,
+// sin control ni '/', y puerto en [1, 65535]
+bool endpoint_tcp(const std::string& s) {
+    const std::string pre = "tcp://";
+    if (s.size() > 4096 || s.compare(0, pre.size(), pre) != 0) return false;
+    const auto p = s.rfind(':');
+    if (p == std::string::npos || p <= pre.size()) return false;
+    for (size_t i = pre.size(); i < p; ++i) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        if (c <= 0x20 || c == 0x7f || c == '/') return false;
+    }
+    const std::string puerto = s.substr(p + 1);
+    if (puerto.empty() || puerto.size() > 5) return false;
+    long n = 0;
+    for (const char ch : puerto) {
+        if (ch < '0' || ch > '9') return false;
+        n = n * 10 + (ch - '0');
+    }
+    return n >= 1 && n <= 65535;
+}
+
 // Texto con una regla propia: vale(texto) decide, formato se lo explica a la persona
 template <typename Vale>
 std::string texto(Registro& reg, const Json::Value& b, const std::string& ctx, const char* clave, const std::string& def,
@@ -241,14 +274,9 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     Registro& reg = config.registro;  // [CONFIG-REGISTRO-D359]
     avisar_obsoletos(root, reg);      // [CONFIG-RETIRADOS-D361] antes de leer nada, sobre el JSON tal cual llegó
     
-    // Parse each section
-    if (root.isMember("operation")) {
-        config.operation = parse_operation(root["operation"]);
-    }
-    
-    if (root.isMember("zmq")) {
-        config.zmq = parse_zmq(root["zmq"]);
-    }
+    // [CONFIG-CAMPOS-D361] cada sección, también si falta: sus campos salen entonces con su defecto y el motivo
+    config.operation = parse_operation(cj::bloque(root, "operation"), reg);
+    config.zmq = parse_zmq(cj::bloque(root, "zmq"), reg);
     
     if (root.isMember("ipsets")) {
         config.ipsets = parse_ipsets(root["ipsets"], reg);
@@ -258,9 +286,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
         config.iptables = parse_iptables(root["iptables"]);
     }
     
-    if (root.isMember("batch_processor")) {
-        config.batch_processor = parse_batch_processor(root["batch_processor"]);
-    }
+    config.batch_processor = parse_batch_processor(cj::bloque(root, "batch_processor"), reg);
 
     // RECIDIVISM-D276: opcional -- si falta, los defectos de RecidivismConfigNew, dichos [CONFIG-REGISTRO-D359]
     config.recidivism = parse_recidivism(cj::bloque(root, "recidivism"), reg);
@@ -384,9 +410,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
         }
     }
     
-    if (root.isMember("logging")) {
-        config.logging = parse_logging(root["logging"]);
-    }
+    config.logging = parse_logging(cj::bloque(root, "logging"), reg);
     // [LOG-LEVEL-D296] siempre, también sin la sección: antes, sin ella, quedaba debug en silencio [CONFIG-REGISTRO-D359]
     config.logging.level = texto(
         reg, cj::bloque(root, "logging"), "logging", "level", "info",
@@ -401,17 +425,9 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
         config.etcd = parse_etcd(root["etcd"]);
     }
 
-    // ✅ Day 23: Transport configuration
-    if (root.isMember("transport")) {
-        config.transport = parse_transport(root["transport"]);
-    }
-
-    // ✅ Day 61: CSV batch logger config (proper parser)
-    if (root.isMember("csv_batch_logger")) {
-        config.csv_batch_logger = parse_csv_batch_logger(root["csv_batch_logger"]);
-        std::cout << "[INFO] CSV batch logger output_dir: "
-                  << config.csv_batch_logger.output_dir << std::endl;
-    }
+    // Day 23: transporte; Day 61: directorio de los CSV de bloqueos
+    config.transport = parse_transport(cj::bloque(root, "transport"), reg);
+    config.csv_batch_logger = parse_csv_batch_logger(cj::bloque(root, "csv_batch_logger"), reg);
     // DAY 155: autonomy — REQUERIDO. Sin esta sección el reactor
     // no sabe qué subredes proteger. Fail-fast explícito.
     if (!root.isMember("autonomy")) {
@@ -438,32 +454,46 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
 // Section Parsers
 //===----------------------------------------------------------------------===//
 
-OperationConfig ConfigLoader::parse_operation(const Json::Value& json) {
+// [CONFIG-CAMPOS-D361] Los defectos son los de los structs de config_loader.hpp, los mismos valores que trae el
+// firewall.json del repo (regla DAY308). Los rangos son de cordura, provisionales: los buenos saldrán de medir en un lab
+// mayor (el ADR de los valores según el hardware). Ninguno impide arrancar.
+OperationConfig ConfigLoader::parse_operation(const Json::Value& json, Registro& reg) {
     OperationConfig config;
-    config.dry_run = get_optional<bool>(json, "dry_run", true);
+    config.dry_run = booleano(reg, json, "operation", "dry_run", config.dry_run);
     return config;
 }
 
-ZMQConfigNew ConfigLoader::parse_zmq(const Json::Value& json) {
+ZMQConfigNew ConfigLoader::parse_zmq(const Json::Value& json, Registro& reg) {
     ZMQConfigNew config;
-    config.endpoint = get_optional<std::string>(json, "endpoint", "tcp://localhost:5572");
-    config.topic = get_optional<std::string>(json, "topic", "BlockRequest");
-    config.recv_timeout_ms = get_optional<int>(json, "recv_timeout_ms", 1000);
-    config.linger_ms = get_optional<int>(json, "linger_ms", 1000);
-    config.reconnect_interval_ms = get_optional<int>(json, "reconnect_interval_ms", 1000);
-    config.max_reconnect_interval_ms = get_optional<int>(json, "max_reconnect_interval_ms", 30000);
-    config.enable_reconnect = get_optional<bool>(json, "enable_reconnect", true);
-    config.high_water_mark = get_optional<int>(json, "high_water_mark", 1000);
+    const std::string c = "zmq";
+    config.endpoint = texto(reg, json, c, "endpoint", config.endpoint, endpoint_tcp, "tcp://host:puerto, puerto en [1, 65535]");
+    config.topic = texto(
+        reg, json, c, "topic", config.topic,
+        [](const std::string& v) {
+            return v.size() <= 255 &&
+                   std::none_of(v.begin(), v.end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x20; });
+        },
+        "texto de hasta 255, sin caracteres de control; vacío = todos los mensajes");
+    config.recv_timeout_ms = entero(reg, json, c, "recv_timeout_ms", config.recv_timeout_ms, 1, 60000);
+    config.linger_ms = entero(reg, json, c, "linger_ms", config.linger_ms, 0, 60000);
+    config.reconnect_interval_ms = entero(reg, json, c, "reconnect_interval_ms", config.reconnect_interval_ms, 10, 60000);
+    // nunca menos que el intervalo base: el máximo del retroceso exponencial
+    config.max_reconnect_interval_ms = entero(reg, json, c, "max_reconnect_interval_ms",
+                                              std::max(config.max_reconnect_interval_ms, config.reconnect_interval_ms),
+                                              config.reconnect_interval_ms, 600000);
+    config.enable_reconnect = booleano(reg, json, c, "enable_reconnect", config.enable_reconnect);
+    config.high_water_mark = entero(reg, json, c, "high_water_mark", config.high_water_mark, 1, 1000000);
     return config;
 }
 
-IPSetConfigNew ConfigLoader::parse_ipset(const Json::Value& json) {
+IPSetConfigNew ConfigLoader::parse_ipset(const Json::Value& json, Registro& reg, const std::string& ctx) {
     IPSetConfigNew config;
     config.set_name = get_optional<std::string>(json, "set_name", "ml_defender_blacklist_test");
     config.set_type = cj::texto(json, "set_type").valor.value_or("hash:ip");  // en ipsets lo valida parse_ipsets
-    config.hash_size = get_optional<int>(json, "hash_size", 1024);
-    config.max_elements = get_optional<int>(json, "max_elements", 1000);
-    config.timeout = get_optional<int>(json, "timeout", 3600);
+    config.hash_size = entero(reg, json, ctx, "hash_size", config.hash_size, 64, 1048576);
+    config.max_elements = entero(reg, json, ctx, "max_elements", config.max_elements, 1, 10000000);
+    // 0 = sin caducidad; el techo, el medido de ipset (como recidivism)
+    config.timeout = entero(reg, json, ctx, "timeout", config.timeout, 0, 2147483);
     config.comment = get_optional<std::string>(json, "comment", "ML Defender blocked IPs");
     return config;
 }
@@ -478,7 +508,7 @@ std::map<std::string, IPSetConfigNew> ConfigLoader::parse_ipsets(const Json::Val
     // Iterar sobre cada entrada en "ipsets" (blacklist, whitelist, etc.)
     for (const auto& key : json.getMemberNames()) {
         const Json::Value b = cj::bloque(json, key);
-        ipsets[key] = parse_ipset(b);
+        ipsets[key] = parse_ipset(b, reg, "ipsets." + key);
         ipsets[key].set_type = texto(  // [DDOS-MITIGACION-B1-D301] el tipo sale del JSON
             reg, b, "ipsets." + key, "set_type", "hash:ip",
             [](const std::string& v) { return v == "hash:ip" || v == "hash:net"; }, "hash:ip|hash:net");
@@ -541,19 +571,22 @@ IrpConfig ConfigLoader::parse_irp(const std::string& isolate_json_path, Registro
     return cfg;
 }
 
-BatchProcessorConfigNew ConfigLoader::parse_batch_processor(const Json::Value& json) {
+BatchProcessorConfigNew ConfigLoader::parse_batch_processor(const Json::Value& json, Registro& reg) {
     BatchProcessorConfigNew config;
-    config.batch_size_threshold = get_optional<int>(json, "batch_size_threshold", 10);
-    config.batch_time_threshold_ms = get_optional<int>(json, "batch_time_threshold_ms", 1000);
-    config.max_pending_ips = get_optional<int>(json, "max_pending_ips", 100);
-    config.min_confidence = get_optional<float>(json, "min_confidence", 0.5f);
+    const std::string c = "batch_processor";
+    config.batch_size_threshold = entero(reg, json, c, "batch_size_threshold", config.batch_size_threshold, 1, 100000);
+    config.batch_time_threshold_ms = entero(reg, json, c, "batch_time_threshold_ms", config.batch_time_threshold_ms, 1, 60000);
+    config.max_pending_ips = entero(reg, json, c, "max_pending_ips", config.max_pending_ips, 1, 10000000);
+    config.min_confidence = static_cast<float>(
+        reg.real(c + ".min_confidence", cj::real(json, "min_confidence"), config.min_confidence, 0.0, 1.0));
     return config;
 }
 
 // RECIDIVISM-D276
 RecidivismConfigNew ConfigLoader::parse_recidivism(const Json::Value& json, Registro& reg) {
     RecidivismConfigNew config;
-    config.enabled = get_optional<bool>(json, "enabled", true);
+    const std::string c = "recidivism";
+    config.enabled = booleano(reg, json, c, "enabled", config.enabled);
     {   // [DDOS-MITIGACION-B1-D301] escalera validada; si no vale, la de produccion (la de RecidivismConfigNew)
         const std::string campo = "recidivism.strike_durations_sec";
         const auto* a = cj::campo(json, "strike_durations_sec");
@@ -576,19 +609,20 @@ RecidivismConfigNew ConfigLoader::parse_recidivism(const Json::Value& json, Regi
     }
     // DAY277-NEVER-PERMANENT: ya no existe bloqueo permanente. [CONFIG-RETIRADOS-D361] el nombre antiguo
     // (permanent_after_strikes) ya no se lee: lo avisa avisar_obsoletos
-    config.max_penalty_after_strikes = get_optional<int>(json, "max_penalty_after_strikes", 6);
-    config.max_penalty_sec = get_optional<int>(json, "max_penalty_sec", 2073600);
-    config.quiet_period_reset_sec = get_optional<int>(json, "quiet_period_reset_sec", 259200);
-    config.max_tracked_ips = get_optional<int>(json, "max_tracked_ips", 100000);
-    config.overflow_log_path = get_optional<std::string>(json, "overflow_log_path",
-        "/vagrant/logs/lab/firewall_strike_overflow.log");
+    // 0 es válido: el castigo máximo desde el 1.er strike (BatchProcessor lo avisa)
+    config.max_penalty_after_strikes = entero(reg, json, c, "max_penalty_after_strikes", config.max_penalty_after_strikes, 0, 1000);
+    config.max_penalty_sec = entero(reg, json, c, "max_penalty_sec", config.max_penalty_sec, 1, 2147483);  // techo de ipset
+    config.quiet_period_reset_sec = entero(reg, json, c, "quiet_period_reset_sec", config.quiet_period_reset_sec, 1, 31536000);
+    config.max_tracked_ips = entero(reg, json, c, "max_tracked_ips", config.max_tracked_ips, 1, 10000000);
+    config.overflow_log_path = texto(reg, json, c, "overflow_log_path", config.overflow_log_path, ruta_absoluta, kFormatoRuta);
     return config;
 }
 
-LoggingConfigNew ConfigLoader::parse_logging(const Json::Value& json) {
+LoggingConfigNew ConfigLoader::parse_logging(const Json::Value& json, Registro& reg) {
     LoggingConfigNew config;
-    // level lo lee load_from_file, también cuando falta la sección [CONFIG-REGISTRO-D359]
-    config.file = get_optional<std::string>(json, "file", "/vagrant/firewall-acl-agent/build/logs/firewall-agent.log");
+    // level lo lee load_from_file, también cuando falta la sección [CONFIG-REGISTRO-D359]. [CONFIG-CAMPOS-D361] el defecto
+    // de file, el del JSON (antes, /vagrant/firewall-acl-agent/build/logs/firewall-agent.log)
+    config.file = texto(reg, json, "logging", "file", config.file, ruta_absoluta, kFormatoRuta);
     return config;
 }
 
@@ -693,30 +727,20 @@ EtcdConfig ConfigLoader::parse_etcd(const Json::Value& json) {
 // Transport Parser (Day 23)
 //===----------------------------------------------------------------------===//
 
-TransportConfig ConfigLoader::parse_transport(const Json::Value& json) {
+TransportConfig ConfigLoader::parse_transport(const Json::Value& json, Registro& reg) {
     TransportConfig config;
-
-    // Parse compression section
-    if (json.isMember("compression")) {
-        const auto& comp = json["compression"];
-        config.compression.enabled = get_optional<bool>(comp, "enabled", false);
-    }
-
-    // Parse encryption section
-    if (json.isMember("encryption")) {
-        const auto& enc = json["encryption"];
-        config.encryption.enabled = get_optional<bool>(enc, "enabled", false);
-    }
-
+    // [CONFIG-CAMPOS-D361] defecto true, como el JSON (antes, false): sin el campo, el firewall sigue descifrando
+    config.compression.enabled = booleano(reg, cj::bloque(json, "compression"), "transport.compression", "enabled", true);
+    config.encryption.enabled = booleano(reg, cj::bloque(json, "encryption"), "transport.encryption", "enabled", true);
     return config;
 }
 //===----------------------------------------------------------------------===//
 // CSV Batch Logger Parser (Day 59)
 //===----------------------------------------------------------------------===//
 
-CsvBatchLoggerConfig ConfigLoader::parse_csv_batch_logger(const Json::Value& json) {
+CsvBatchLoggerConfig ConfigLoader::parse_csv_batch_logger(const Json::Value& json, Registro& reg) {
     CsvBatchLoggerConfig config;
-    config.output_dir = get_optional<std::string>(json, "output_dir", "/vagrant/logs/firewall_logs");
+    config.output_dir = texto(reg, json, "csv_batch_logger", "output_dir", config.output_dir, ruta_absoluta, kFormatoRuta);
     return config;
 }
     //===----------------------------------------------------------------------===//

@@ -134,9 +134,11 @@ int main() {
     comprueba(bien.ok, "1 el firewall.json del repo carga", bien.excepcion);
     const auto p1 = por_arreglar(bien, "1");
     comprueba(p1.empty(), "1 firewall.json del repo: ningún defecto ni aviso", p1);
-    // set_type 1, escalera 1, isolate_json 1, sombra 9, mitigación 4, hmac 1, protegidos 7, antispoof 6, nivel 1, repetir 1
+    // set_type 1, escalera 1, isolate_json 1, sombra 9, mitigación 4, hmac 1, protegidos 7, antispoof 6, nivel 1, repetir 1;
+    // [CONFIG-CAMPOS-D361] y los 26 que se leían en silencio: dry_run 1, zmq 8, ipsets.blacklist 3, batch_processor 4,
+    // recidivism 6, logging.file 1, transport 2, csv_batch_logger 1
     const size_t n = una_linea_por_campo(bien.log, "1 firewall.json");
-    comprueba(n == 32, "1 firewall.json: 32 campos dichos con [CONFIG]", std::to_string(n));
+    comprueba(n == 58, "1 firewall.json: 58 campos dichos con [CONFIG]", std::to_string(n));
     // [CONFIG-RETIRADOS-D361] alerting salió del JSON: el del repo no trae nada obsoleto (lo demás, test_config_retirados)
     comprueba(cuenta(bien.log, "[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=") == 0, "1 ningún campo obsoleto");
     comprueba(tiene(bien.log, " campo=recidivism.strike_durations_sec valor=[3600,86400,604800,2073600] origen=json "), "1 la escalera");
@@ -149,8 +151,9 @@ int main() {
     });
     const auto& b = sin.c;
     const auto p2 = por_arreglar(sin, "2");
-    comprueba(sin.ok && p2.rfind("defectos=30 avisos=2 ", 0) == 0, "2 sin secciones: 30 defectos y 2 avisos", p2);
-    comprueba(una_linea_por_campo(sin.log, "2 sin secciones") == 32, "2 sin secciones: los mismos 32 campos");
+    // [CONFIG-CAMPOS-D361] + 6 de recidivism y logging.file
+    comprueba(sin.ok && p2.rfind("defectos=37 avisos=2 ", 0) == 0, "2 sin secciones: 37 defectos y 2 avisos", p2);
+    comprueba(una_linea_por_campo(sin.log, "2 sin secciones") == 58, "2 sin secciones: los mismos 58 campos");
     comprueba(cuenta(sin.log, "[CONFIG-AVISO] comp=firewall-acl-agent campo=protegidos.hospital_id valor=\"\" origen=ninguno motivo=ausente ") == 1 &&
                   b.protegidos.hospital_id.empty() && b.protegidos.despliegue_id.empty(), "2 sin hospital_id: aviso, y vacío");
     const auto &sa = a.ddos_shadow, &sb = b.ddos_shadow;
@@ -213,7 +216,7 @@ int main() {
         r["ddos_shadow"] = 5; r["ddos_mitigacion"] = "x"; r["protegidos"] = Json::Value(Json::arrayValue); r["recidivism"] = true; r["irp"] = "y";
     });
     const auto p4 = por_arreglar(raras, "3 secciones raras");
-    comprueba(raras.ok && p4.rfind("defectos=26 avisos=2 ", 0) == 0, "3 secciones que no son objetos: 26 y 2", raras.ok ? p4 : raras.excepcion);
+    comprueba(raras.ok && p4.rfind("defectos=32 avisos=2 ", 0) == 0, "3 secciones que no son objetos: 32 y 2 ([CONFIG-CAMPOS-D361] + 6 de recidivism)", raras.ok ? p4 : raras.excepcion);
 
     {
         std::ostringstream os;
