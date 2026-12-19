@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY361 (sigue de DAY360)
+# aRGus NDR — prompt de continuidad DAY362 (sigue de DAY361)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,18 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY361** (detalle en `docs/BACKLOG.md`, sección «DAY361 — DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 en el firewall»): main en
+  el merge del PR de docs; antes, `48813adea` (merge del #290). Cuatro PR apilados (#287-#290) con un EMECAS+++ **VERDE en
+  6h02m55s** sobre `8d998a4fe` (74 pasos). **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001, HECHA en el firewall**: fuera lo que no
+  usa nadie (`kRetiradosD361`, 53 entradas, `alerting` y el alias `permanent_after_strikes` incluidos); los 26 campos que se
+  leían en silencio, a la regla común; ningún campo impide arrancar (`whitelist_cidrs` entera al defecto si algo no vale,
+  `ipsets.blacklist` siempre, `set_name` y `chain_name` con su defecto, `comment` booleano); fuera `validate_config`, que
+  miraba un bloque muerto. Defectos del código igualados al JSON (`zmq.topic` era `"BlockRequest"`).
+  - El 1.er EMECAS cayó por una caída de `VBoxSVC` en el reload (segunda vez, como DAY356; `.ips` en `logs/lab/day361/`
+    del Mac): toca el issue a VirtualBox (decisión DAY356) y sigue DEBT-EMECAS-RELOAD-ESTADO-001.
+  - Nuevas: DEBT-SNIFFER-LIBPCAP-CAMPOS-001 (la variante libpcap, deuda propia) y DEBT-CONFIG-ENDPOINT-TCP-COMUN-001 (menor).
+  - Ramas mergeadas (borrar en local): `fix/d361-fw-retirados-1` a `-4`. Archivo: `archivo/parcheadores-d361`. Lab: el del
+    EMECAS verde de `8d998a4fe`.
 - **DAY360** (detalle en `docs/BACKLOG.md`, sección «DAY360 — DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 en ml-detector»): main en
   el merge del PR de docs. Seis PR apilados (`fix/d360-retirados-1` a `-6`) con un EMECAS+++ **VERDE en 5h30m53s** sobre
   `c27240046` (74 pasos). **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001, HECHA en ml-detector**: fuera del JSON lo que ningún código
@@ -254,15 +266,18 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY359)
-0. **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 (grave; ml-detector HECHO DAY360)**: el firewall y el sniffer, con el mismo método
-   y las mismas reglas (sección DAY360 del BACKLOG): recuento medido con el compilador; lo que no usa nadie sale del JSON con
-   `[CONFIG-OBSOLETO]`; lo demás, defecto, rango y aviso, y arranca igual. En el firewall, `autonomy.whitelist_cidrs` por
-   defecto las tres redes privadas, y las 5 comprobaciones de `validate_config`; en el sniffer, su validación muerta
-   (DEBT-SNIFFER-VALIDACION-MUERTA-001). Mirar también las rutas de `identity` en los JSON de los otros componentes.
-   **Después, y no antes**: un ADR nuevo para calcular los valores optimizados según el hardware de destino
-   (Jenkins/Jinja/Ansible, no el código); juntará ADR-041, ADR-034, ADR-006, BACKLOG-BENCHMARK-CAPACITY-001, la calculadora
-   de despliegue, el barrido de `flow_table` y los rangos provisionales de DAY360.
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY361)
+0. **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 (grave; ml-detector HECHO DAY360, firewall HECHO DAY361)**: el sniffer, con el
+   mismo método, las mismas reglas y su propio EMECAS (decisión de Alonso DAY361). La primera pasada del recuento está medida
+   (sección DAY361 del BACKLOG: la configuración copiada tres veces, 78 de 166 miembros de `g_config` sin uso, 41 de 77
+   copias a nadie, valores que se pisan y lo que impide arrancar). Antes de proponer: la tabla campo a campo con script, los
+   usos que solo salen en el log y el test de un tipo equivocado. Su validación muerta (DEBT-SNIFFER-VALIDACION-MUERTA-001)
+   va con él. Mirar también las rutas de `identity`.
+   **Después**: DEBT-SNIFFER-LIBPCAP-CAMPOS-001 (la variante libpcap, su propio EMECAS); la limpieza de la raíz
+   (DEBT-PAPER-EVIDENCIA-DDOS-V2-001, con su README, decisión de Alonso DAY360); y, **después y no antes**, el ADR nuevo para
+   calcular los valores optimizados según el hardware de destino (Jenkins/Jinja/Ansible, no el código); juntará ADR-041,
+   ADR-034, ADR-006, BACKLOG-BENCHMARK-CAPACITY-001, la calculadora de despliegue, el barrido de `flow_table` y los rangos
+   provisionales de DAY360 y DAY361.
 1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
    Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
@@ -345,7 +360,10 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     y medir cómo reacciona. Antes, que las tres unidades usen el mismo `-c` y los mismos logs que el arranque de tmux
     (el `-c`, hecho DAY356 y DAY357; los logs, por comprobar).
 
-## Lecciones medidas (DAY334-360)
+## Lecciones medidas (DAY334-361)
+- **Una configuración copiada de struct en struct se mide marcando también los destinos** (DAY361): una copia no es un uso.
+- **En ERE, `\|` es alternancia** (DAY361): para casar una barra, `[|]`.
+- **Un comodín se cuenta por cada sitio donde casa** (DAY361: predije 53 `[CONFIG-OBSOLETO]` y eran 55).
 - **El compilador mide el uso mejor que un grep** (DAY360): `[[deprecated]]` en cada miembro, con un control que lo dispare.
 - **Un test se prueba rompiendo el código** (DAY360): una mutación por test nuevo, y debe detectarla.
 - **Un nombre retirado puede volver con otro significado** (DAY360): `ml.level2.ransomware.threshold`, falso y luego el bueno.
@@ -677,7 +695,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
