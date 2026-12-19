@@ -8,8 +8,9 @@
 //   3 el alias permanent_after_strikes ya no se lee: con él y sin max_penalty_after_strikes, se aplica 6 (el defecto) y
 //     no su valor, y se dice obsoleto;
 //   4 un bloque retirado de otro tipo (una cadena, una lista) también se dice;
-//   5 el nombre del ipset que se crea de verdad (ipsets.blacklist.set_name) se valida: "x;y" no carga. Antes de DAY361 se
-//     validaba el bloque "ipset" en singular, que el JSON no trae, y "x;y" cargaba.
+//   5 el nombre del ipset que se crea de verdad (ipsets.blacklist.set_name) se valida: "x;y" no se aplica nunca. Antes de
+//     DAY361 se validaba el bloque "ipset" en singular, que el JSON no trae, y "x;y" se aplicaba; desde la rama 4
+//     ([CONFIG-ARRANQUE-D361]) carga con el nombre por defecto y lo dice, en vez de no cargar.
 // Sin root ni kernel: solo lee un fichero temporal. FIREWALL_JSON lo da CMake.
 #include "firewall/config_loader.hpp"
 
@@ -177,8 +178,10 @@ int main() {
 
     // 5 el bloque de verdad
     const auto nombre = cargar([](Json::Value& r) { r["ipsets"]["blacklist"]["set_name"] = "x;y"; });
-    comprueba(!nombre.ok && tiene(nombre.excepcion, "ipsets.blacklist.set_name"),
-              "5 ipsets.blacklist.set_name con x;y: no carga y dice el campo", nombre.ok ? "cargó" : nombre.excepcion);
+    comprueba(nombre.ok && nombre.c.ipsets.at("blacklist").set_name == "ml_defender_blacklist_test" &&
+                  tiene(nombre.log, "[CONFIG-DEFAULT] comp=firewall-acl-agent campo=ipsets.blacklist.set_name valor=ml_defender_blacklist_test "
+                                    "origen=defecto motivo=formato "),
+              "5 ipsets.blacklist.set_name con x;y: no se aplica; el defecto, dicho", nombre.ok ? nombre.c.ipsets.at("blacklist").set_name : nombre.excepcion);
 
     std::cout << "[test_config_retirados] " << (g_casos - g_fallos) << "/" << g_casos << " comprobaciones OK" << std::endl;
     return g_fallos == 0 ? 0 : 1;

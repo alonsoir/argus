@@ -136,9 +136,10 @@ int main() {
     comprueba(p1.empty(), "1 firewall.json del repo: ningún defecto ni aviso", p1);
     // set_type 1, escalera 1, isolate_json 1, sombra 9, mitigación 4, hmac 1, protegidos 7, antispoof 6, nivel 1, repetir 1;
     // [CONFIG-CAMPOS-D361] y los 26 que se leían en silencio: dry_run 1, zmq 8, ipsets.blacklist 3, batch_processor 4,
-    // recidivism 6, logging.file 1, transport 2, csv_batch_logger 1
+    // recidivism 6, logging.file 1, transport 2, csv_batch_logger 1; [CONFIG-ARRANQUE-D361] y los 6 que impedían arrancar o
+    // cambiaron de formato: autonomy 3, ipsets.blacklist.set_name y comment, iptables.chain_name
     const size_t n = una_linea_por_campo(bien.log, "1 firewall.json");
-    comprueba(n == 58, "1 firewall.json: 58 campos dichos con [CONFIG]", std::to_string(n));
+    comprueba(n == 64, "1 firewall.json: 64 campos dichos con [CONFIG]", std::to_string(n));
     // [CONFIG-RETIRADOS-D361] alerting salió del JSON: el del repo no trae nada obsoleto (lo demás, test_config_retirados)
     comprueba(cuenta(bien.log, "[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=") == 0, "1 ningún campo obsoleto");
     comprueba(tiene(bien.log, " campo=recidivism.strike_durations_sec valor=[3600,86400,604800,2073600] origen=json "), "1 la escalera");
@@ -153,7 +154,7 @@ int main() {
     const auto p2 = por_arreglar(sin, "2");
     // [CONFIG-CAMPOS-D361] + 6 de recidivism y logging.file
     comprueba(sin.ok && p2.rfind("defectos=37 avisos=2 ", 0) == 0, "2 sin secciones: 37 defectos y 2 avisos", p2);
-    comprueba(una_linea_por_campo(sin.log, "2 sin secciones") == 58, "2 sin secciones: los mismos 58 campos");
+    comprueba(una_linea_por_campo(sin.log, "2 sin secciones") == 64, "2 sin secciones: los mismos 64 campos");
     comprueba(cuenta(sin.log, "[CONFIG-AVISO] comp=firewall-acl-agent campo=protegidos.hospital_id valor=\"\" origen=ninguno motivo=ausente ") == 1 &&
                   b.protegidos.hospital_id.empty() && b.protegidos.despliegue_id.empty(), "2 sin hospital_id: aviso, y vacío");
     const auto &sa = a.ddos_shadow, &sb = b.ddos_shadow;

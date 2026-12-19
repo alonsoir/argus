@@ -56,7 +56,9 @@ struct IPSetConfigNew {
     int hash_size = 1024;
     int max_elements = 1000;
     int timeout = 3600;
-    std::string comment = "ML Defender TEST blocked IPs";
+    // [CONFIG-ARRANQUE-D361] booleano: true enciende la extensión de comentarios del ipset (el comentario de cada entrada
+    // lo pone el código: el motivo). Antes era un texto que solo se miraba si estaba vacío y no se escribía en ningún sitio.
+    bool comment = true;
 };
 
 //===----------------------------------------------------------------------===//
@@ -149,10 +151,11 @@ struct IrpConfig {
     //===----------------------------------------------------------------------===//
     // Autonomy Configuration (DEBT-FIREWALL-DENY-SELECTIVE-001, DAY 155)
     //===----------------------------------------------------------------------===//
+    // [CONFIG-ARRANQUE-D361] whitelist_cidrs: las tres redes privadas por defecto (decisión de Alonso DAY359), así que
+    // nunca llega vacía al FirewallAutonomyReactor. Ningún campo de autonomy impide arrancar.
+    inline const std::vector<std::string> kWhitelistCidrsDefecto = {"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"};
     struct AutonomyConfig {
-        // Sin defaults — vacío = error de configuración.
-        // Quien construye FirewallAutonomyReactor valida antes de pasar.
-        std::vector<std::string> whitelist_cidrs;
+        std::vector<std::string> whitelist_cidrs = kWhitelistCidrsDefecto;
         int         reconcile_interval_sec = 90;
         std::string zmq_endpoint = "ipc:///run/argus/autonomy.sock";
     };
@@ -209,9 +212,6 @@ struct FirewallAgentConfig {
     ::argus::config_log::Registro registro{"firewall-acl-agent", std::cout};
     long long avisos_repetir_segundos = ::argus::config_log::kRepetirDefecto;
 
-
-    bool is_valid() const { return true; }
-    std::vector<std::string> validate() const { return {}; }
 };
 
 //===----------------------------------------------------------------------===//
@@ -231,16 +231,15 @@ public:
     static void avisar_obsoletos(const Json::Value& root, ::argus::config_log::Registro& reg);
     // [CONFIG-RETIRADOS-D361] la lista que avisa avisar_obsoletos ("a.b.c"; "*" vale cualquier clave: ipsets.*.family)
     static std::vector<std::string> campos_retirados();
-    // public para testabilidad directa — valida CIDRs contra inyección (DEBT-AUTONOMY-REACTOR-CWE78-001)
-    static AutonomyConfig parse_autonomy(const Json::Value& json,
-                                         const std::string& config_path);
-    // Load configuration from JSON file
+    // public para testabilidad directa — valida CIDRs contra inyección (DEBT-AUTONOMY-REACTOR-CWE78-001).
+    // [CONFIG-ARRANQUE-D361] no lanza: si whitelist_cidrs falta, no es una lista, está vacía o trae UN solo elemento que no
+    // es un CIDR, se aplica la lista entera por defecto (las tres redes privadas) con [CONFIG-DEFAULT] y su motivo; el valor
+    // malo nunca se aplica (decisión de Alonso DAY361).
+    static AutonomyConfig parse_autonomy(const Json::Value& json, ::argus::config_log::Registro& reg);
+    // Load configuration from JSON file. [CONFIG-ARRANQUE-D361] Ningún campo impide arrancar: solo lanza si el fichero
+    // no se puede abrir, no es JSON o está fuera de allowed_prefix (decisión de Alonso DAY360).
     static FirewallAgentConfig load_from_file(const std::string& config_path,
                                                 const std::string& allowed_prefix = kPrefijoConfig);
-    
-    // Validation
-    static void validate_config(const FirewallAgentConfig& config);
-    static void fail_fast(const std::string& error_message);
     static void log_config_summary(const FirewallAgentConfig& config);
 
 private:
@@ -250,22 +249,15 @@ private:
     static ZMQConfigNew parse_zmq(const Json::Value& json, ::argus::config_log::Registro& reg);
     static IPSetConfigNew parse_ipset(const Json::Value& json, ::argus::config_log::Registro& reg, const std::string& ctx);
     static std::map<std::string, IPSetConfigNew> parse_ipsets(const Json::Value& json, ::argus::config_log::Registro& reg);
-    static IPTablesConfigNew parse_iptables(const Json::Value& json);
+    static IPTablesConfigNew parse_iptables(const Json::Value& json, ::argus::config_log::Registro& reg);
     static BatchProcessorConfigNew parse_batch_processor(const Json::Value& json, ::argus::config_log::Registro& reg);
     static RecidivismConfigNew parse_recidivism(const Json::Value& json, ::argus::config_log::Registro& reg);  // RECIDIVISM-D276
     static LoggingConfigNew parse_logging(const Json::Value& json, ::argus::config_log::Registro& reg);
     static EtcdConfig parse_etcd(const Json::Value& json);
     static TransportConfig parse_transport(const Json::Value& json, ::argus::config_log::Registro& reg);  // Day 23
 
-    // Utility helpers
-    template<typename T>
-    static T get_required(const Json::Value& json, const std::string& key, 
-                         const std::string& context, const std::string& config_path);
-    
-    template<typename T>
-    static T get_optional(const Json::Value& json, const std::string& key, const T& default_value);
-    
-    static std::vector<std::string> parse_string_array(const Json::Value& array);
+    // Utility helpers. [CONFIG-ARRANQUE-D361] fuera get_required (nadie lo llamaba), get_optional (leía en silencio) y
+    // parse_string_array
     static std::vector<int> parse_int_array(const Json::Value& array);  // RECIDIVISM-D276
 
     static CsvBatchLoggerConfig parse_csv_batch_logger(const Json::Value& json, ::argus::config_log::Registro& reg);

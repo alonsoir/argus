@@ -88,7 +88,7 @@
     "high_water_mark": 1000,
     "_comment": "Receives ENCRYPTED + COMPRESSED data from ml-detector on port 5572"
   },
-  "_comment_ipsets": "DAY 52: una sola fuente de verdad, cada clave de ipsets es un ipset. [CONFIG-CAMPOS-D361] por ipset: hash_size [64, 1048576], defecto 1024; max_elements [1, 10000000], defecto 1000; timeout [0, 2147483] s (0 = sin caducidad; el techo, el medido de ipset), defecto 3600. Lo que no valga toma su defecto con [CONFIG-DEFAULT].",
+  "_comment_ipsets": "DAY 52: una sola fuente de verdad, cada clave de ipsets es un ipset. [CONFIG-ARRANQUE-D361] set_name: [A-Za-z0-9_-], de 1 a 31, sin '-' inicial; en blacklist, defecto ml_defender_blacklist_test, y blacklist existe siempre (sin el bloque, con sus defectos); otro ipset sin nombre válido no se crea, con [CONFIG-AVISO]. comment: true|false, defecto true (activa los comentarios del ipset; el de cada entrada lo pone el código). [CONFIG-CAMPOS-D361] por ipset: hash_size [64, 1048576], defecto 1024; max_elements [1, 10000000], defecto 1000; timeout [0, 2147483] s (0 = sin caducidad; el techo, el medido de ipset), defecto 3600. Lo que no valga toma su defecto con [CONFIG-DEFAULT].",
   "ipsets": {
     "blacklist": {
       "set_name": "ml_defender_blacklist_test",
@@ -96,10 +96,11 @@
       "hash_size": 1024,
       "max_elements": 1000,
       "timeout": 3600,
-      "comment": "ML Defender TEST blocked IPs"
+      "comment": true
     }
   },
   "iptables": {
+    "_doc": "[CONFIG-ARRANQUE-D361] chain_name: la cadena propia de aRGus, [A-Za-z0-9_-] de 1 a 29, defecto ML_DEFENDER_TEST. Si no vale, el defecto con [CONFIG-DEFAULT] y el agente arranca igual.",
     "chain_name": "ML_DEFENDER_TEST"
   },
   "batch_processor": {
@@ -143,7 +144,7 @@
     "enabled": []
   },
   "autonomy": {
-    "_comment": "DEBT-FIREWALL-DENY-SELECTIVE-001 \u2014 whitelist_cidrs obligatorio, sin defaults",
+    "_doc": "[CONFIG-ARRANQUE-D361] DEBT-FIREWALL-DENY-SELECTIVE-001. whitelist_cidrs: lista de 1 a 256 CIDR IPv4/IPv6 que sobreviven al modo autónomo; si falta, no es una lista, está vacía o UN elemento no es un CIDR, se aplica la lista entera por defecto (las tres redes privadas) con [CONFIG-DEFAULT]: nunca a medias ni con el valor malo. reconcile_interval_sec [10, 3600], defecto 90. zmq_endpoint: ipc:// y una ruta absoluta, o tcp://host:puerto, defecto ipc:///run/argus/autonomy.sock. Ningún campo impide arrancar.",
     "whitelist_cidrs": [
       "10.0.0.0/8",
       "172.16.0.0/12",

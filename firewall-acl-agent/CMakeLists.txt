@@ -539,6 +539,17 @@ if(BUILD_TESTS)
     target_link_libraries(test_config_campos PRIVATE firewall_core)
     add_test(NAME test_config_campos COMMAND test_config_campos)
 
+    # test_config_arranque - DAY361 [CONFIG-ARRANQUE-D361] ningún campo del firewall.json impide arrancar: un JSON vacío,
+    # sin autonomy, sin ipsets o con la cadena o el nombre del set mal, carga con sus defectos; solo el fichero que no es
+    # JSON no carga. El cargador de verdad; sin root
+    add_executable(test_config_arranque
+            tests/unit/test_config_arranque.cpp
+    )
+    target_compile_definitions(test_config_arranque PRIVATE
+            FIREWALL_JSON="${CMAKE_CURRENT_SOURCE_DIR}/config/firewall.json")
+    target_link_libraries(test_config_arranque PRIVATE firewall_core)
+    add_test(NAME test_config_arranque COMMAND test_config_arranque)
+
 # ── Test A: Autonomy E2E DAY 156 ─────────────────────────────────────────────
 add_executable(test_autonomy_e2e
     tests/test_autonomy_e2e.cpp
