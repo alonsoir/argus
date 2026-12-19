@@ -9,6 +9,7 @@
 #include "argus/irp_config.hpp"  // [IRP-CARGADOR-D355]
 #include "argus/config_jsoncpp.hpp"  // [CONFIG-REGISTRO-D359]
 #include "firewall_observability_logger.hpp"  // los niveles de logging.level
+#include "argus/safe_exec.hpp"  // validate_chain_name [CONFIG-ARRANQUE-D361]
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -166,62 +167,6 @@ std::string texto(Registro& reg, const Json::Value& b, const std::string& ctx, c
 }
 }  // namespace
 
-//===----------------------------------------------------------------------===//
-// Template Implementations
-//===----------------------------------------------------------------------===//
-
-template<typename T>
-T ConfigLoader::get_required(const Json::Value& json, const std::string& key, 
-                              const std::string& context, const std::string& config_path) {
-    if (!json.isMember(key)) {
-        throw std::invalid_argument(
-            "❌ MISSING REQUIRED FIELD: '" + key + "' in [" + context + "]\n"
-            "   Config file: " + config_path + "\n"
-            "   Fix: Add '" + key + "' to the JSON and restart"
-        );
-    }
-    
-    if constexpr (std::is_same_v<T, std::string>) {
-        return json[key].asString();
-    } else if constexpr (std::is_same_v<T, int>) {
-        return json[key].asInt();
-    } else if constexpr (std::is_same_v<T, float>) {
-        return json[key].asFloat();
-    } else if constexpr (std::is_same_v<T, bool>) {
-        return json[key].asBool();
-    } else {
-        throw std::invalid_argument("Unsupported type in get_required");
-    }
-}
-
-template<typename T>
-T ConfigLoader::get_optional(const Json::Value& json, const std::string& key, const T& default_value) {
-    if (!json.isMember(key)) {
-        return default_value;
-    }
-    
-    if constexpr (std::is_same_v<T, std::string>) {
-        return json[key].asString();
-    } else if constexpr (std::is_same_v<T, int>) {
-        return json[key].asInt();
-    } else if constexpr (std::is_same_v<T, float>) {
-        return json[key].asFloat();
-    } else if constexpr (std::is_same_v<T, bool>) {
-        return json[key].asBool();
-    } else {
-        return default_value;
-    }
-}
-
-std::vector<std::string> ConfigLoader::parse_string_array(const Json::Value& array) {
-    std::vector<std::string> result;
-    if (array.isArray()) {
-        for (const auto& item : array) {
-            result.push_back(item.asString());
-        }
-    }
-    return result;
-}
 
 // RECIDIVISM-D276
 std::vector<int> ConfigLoader::parse_int_array(const Json::Value& array) {
@@ -278,13 +223,9 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     config.operation = parse_operation(cj::bloque(root, "operation"), reg);
     config.zmq = parse_zmq(cj::bloque(root, "zmq"), reg);
     
-    if (root.isMember("ipsets")) {
-        config.ipsets = parse_ipsets(root["ipsets"], reg);
-    }
-    
-    if (root.isMember("iptables")) {
-        config.iptables = parse_iptables(root["iptables"]);
-    }
+    // [CONFIG-ARRANQUE-D361] también sin la sección: ipsets.blacklist con sus defectos, y la cadena con el suyo
+    config.ipsets = parse_ipsets(cj::bloque(root, "ipsets"), reg);
+    config.iptables = parse_iptables(cj::bloque(root, "iptables"), reg);
     
     config.batch_processor = parse_batch_processor(cj::bloque(root, "batch_processor"), reg);
 
@@ -428,20 +369,10 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     // Day 23: transporte; Day 61: directorio de los CSV de bloqueos
     config.transport = parse_transport(cj::bloque(root, "transport"), reg);
     config.csv_batch_logger = parse_csv_batch_logger(cj::bloque(root, "csv_batch_logger"), reg);
-    // DAY 155: autonomy — REQUERIDO. Sin esta sección el reactor
-    // no sabe qué subredes proteger. Fail-fast explícito.
-    if (!root.isMember("autonomy")) {
-        throw std::runtime_error(
-            "❌ MISSING REQUIRED SECTION: 'autonomy' en " + config_path + "\n"
-            "   Fix: Añadir sección 'autonomy' con 'whitelist_cidrs' al JSON.\n"
-            "   Ver DEBT-FIREWALL-DENY-SELECTIVE-001."
-        );
-    }
-    config.autonomy = parse_autonomy(root["autonomy"], config_path);
+    // DAY 155: autonomy (DEBT-FIREWALL-DENY-SELECTIVE-001). [CONFIG-ARRANQUE-D361] sin la sección o con valores que no
+    // valen, sus defectos (whitelist_cidrs: las tres redes privadas) y el agente arranca igual
+    config.autonomy = parse_autonomy(cj::bloque(root, "autonomy"), reg);
     config.avisos_repetir_segundos = cj::repetir_segundos(root, reg);  // [CONFIG-REGISTRO-D359]
-    // Validate configuration
-    validate_config(config);
-
     std::cout << "[INFO] ✓ Configuration loaded successfully" << std::endl;
     if (config.operation.dry_run) {
         std::cout << "[INFO] ⚠️  DRY-RUN MODE ENABLED - No actual firewall changes will be made" << std::endl;
@@ -488,38 +419,59 @@ ZMQConfigNew ConfigLoader::parse_zmq(const Json::Value& json, Registro& reg) {
 
 IPSetConfigNew ConfigLoader::parse_ipset(const Json::Value& json, Registro& reg, const std::string& ctx) {
     IPSetConfigNew config;
-    config.set_name = get_optional<std::string>(json, "set_name", "ml_defender_blacklist_test");
-    config.set_type = cj::texto(json, "set_type").valor.value_or("hash:ip");  // en ipsets lo valida parse_ipsets
+    // set_name lo lee parse_ipsets (el defecto solo existe para blacklist); set_type, ídem
+    config.set_type = cj::texto(json, "set_type").valor.value_or("hash:ip");
     config.hash_size = entero(reg, json, ctx, "hash_size", config.hash_size, 64, 1048576);
     config.max_elements = entero(reg, json, ctx, "max_elements", config.max_elements, 1, 10000000);
     // 0 = sin caducidad; el techo, el medido de ipset (como recidivism)
     config.timeout = entero(reg, json, ctx, "timeout", config.timeout, 0, 2147483);
-    config.comment = get_optional<std::string>(json, "comment", "ML Defender blocked IPs");
+    config.comment = booleano(reg, json, ctx, "comment", config.comment);  // [CONFIG-ARRANQUE-D361] booleano
     return config;
 }
 
+// [CONFIG-ARRANQUE-D361] H-2: set_name llega a ipset como argumento y el agente corre como root: allow-list estricta
+// ([A-Za-z0-9_-], de 1 a 31, sin '-' inicial). Un nombre que no vale nunca se aplica. blacklist siempre existe: sin el
+// bloque, o con un nombre que no vale, sus defectos (los del JSON del repo) con [CONFIG-DEFAULT]; el agente arranca y
+// bloquea igual (decisión de Alonso DAY361). Otro ipset sin nombre válido no se crea, con [CONFIG-AVISO]. Las claves
+// que empiezan por _ son documentación.
 std::map<std::string, IPSetConfigNew> ConfigLoader::parse_ipsets(const Json::Value& json, Registro& reg) {
     std::map<std::string, IPSetConfigNew> ipsets;
+    const auto nombre_vale = [](const std::string& v) { return is_valid_set_name(v); };
+    const std::string formato = "[A-Za-z0-9_-], de 1 a 31, sin '-' inicial";
 
-    if (!json.isObject()) {
-        return ipsets;
-    }
-
-    // Iterar sobre cada entrada en "ipsets" (blacklist, whitelist, etc.)
-    for (const auto& key : json.getMemberNames()) {
+    std::vector<std::string> claves = json.isObject() ? json.getMemberNames() : std::vector<std::string>{};
+    if (std::find(claves.begin(), claves.end(), "blacklist") == claves.end()) claves.insert(claves.begin(), "blacklist");
+    for (const auto& key : claves) {
+        if (!key.empty() && key[0] == '_') continue;
         const Json::Value b = cj::bloque(json, key);
-        ipsets[key] = parse_ipset(b, reg, "ipsets." + key);
+        const std::string ctx = "ipsets." + key;
+        const auto l = cj::texto(b, "set_name");
+        std::string nombre;
+        if (key == "blacklist") {
+            nombre = reg.texto(ctx + ".set_name", l, "ml_defender_blacklist_test", l.valor && nombre_vale(*l.valor), formato);
+        } else if (l.valor && nombre_vale(*l.valor)) {
+            nombre = *l.valor;
+            reg.json(ctx + ".set_name", nombre);
+        } else {
+            std::string msg = l.hay ? "valor no válido en el JSON: " + ::argus::config_log::acotado(l.crudo) : "falta en el JSON";
+            msg += "; formato: " + formato + "; este ipset NO se crea";
+            reg.aviso(ctx + ".set_name", !l.hay ? "ausente" : !l.valor ? "tipo" : "formato", msg);
+            continue;
+        }
+        ipsets[key] = parse_ipset(b, reg, ctx);
+        ipsets[key].set_name = nombre;
         ipsets[key].set_type = texto(  // [DDOS-MITIGACION-B1-D301] el tipo sale del JSON
-            reg, b, "ipsets." + key, "set_type", "hash:ip",
+            reg, b, ctx, "set_type", "hash:ip",
             [](const std::string& v) { return v == "hash:ip" || v == "hash:net"; }, "hash:ip|hash:net");
     }
-
     return ipsets;
 }
 
-IPTablesConfigNew ConfigLoader::parse_iptables(const Json::Value& json) {
+IPTablesConfigNew ConfigLoader::parse_iptables(const Json::Value& json, Registro& reg) {
     IPTablesConfigNew config;
-    config.chain_name = get_optional<std::string>(json, "chain_name", "ML_DEFENDER_TEST");
+    // [CONFIG-ARRANQUE-D361] la misma allow-list que aplica IPTablesWrapper (validate_chain_name, safe_exec.hpp)
+    config.chain_name = texto(reg, json, "iptables", "chain_name", config.chain_name,
+                              [](const std::string& v) { return validate_chain_name(v); }, "[A-Za-z0-9_-], de 1 a 29");
     return config;
 }
 
@@ -626,58 +578,6 @@ LoggingConfigNew ConfigLoader::parse_logging(const Json::Value& json, Registro& 
     return config;
 }
 
-//===----------------------------------------------------------------------===//
-// Validation
-//===----------------------------------------------------------------------===//
-
-void ConfigLoader::validate_config(const FirewallAgentConfig& config) {
-    std::vector<std::string> errors;
-
-    // Validate ZMQ endpoint
-    if (config.zmq.endpoint.empty()) {
-        errors.push_back("ZMQ endpoint cannot be empty");
-    }
-
-    // Validate IPSet name
-    // H-2: set_name llega a ipset como argumento (ipset_wrapper.cpp) y el agente corre como root. Allow-list estricta = el
-    // unico contenido que ipset acepta ([A-Za-z0-9_-], <=31 chars). [CONFIG-RETIRADOS-D361] sobre cada ipset de ipsets, los
-    // que se crean de verdad: antes se miraba el bloque "ipset" en singular, que el JSON no trae (siempre pasaba).
-    for (const auto& [clave, ips] : config.ipsets) {
-        if (ips.set_name.empty()) {
-            errors.push_back("IPSet name cannot be empty (ipsets." + clave + ".set_name)");
-        } else if (!is_valid_set_name(ips.set_name)) {
-            errors.push_back("IPSet name must match [A-Za-z0-9_-]{1,31}, "
-                             "no leading '-' (ipsets." + clave + ".set_name, got: '" + ips.set_name + "')");
-        }
-    }
-
-    // Validate chain name
-    if (config.iptables.chain_name.empty()) {
-        errors.push_back("IPTables chain name cannot be empty");
-    }
-
-    // Validate confidence thresholds
-    if (config.batch_processor.min_confidence < 0.0f || config.batch_processor.min_confidence > 1.0f) {
-        errors.push_back("Batch processor min_confidence must be between 0.0 and 1.0");
-    }
-
-    if (!errors.empty()) {
-        std::string error_msg = "❌ CONFIGURATION VALIDATION FAILED:\n";
-        for (const auto& error : errors) {
-            error_msg += "   - " + error + "\n";
-        }
-        throw std::invalid_argument(error_msg);
-    }
-}
-
-void ConfigLoader::fail_fast(const std::string& error_message) {
-    std::cerr << "\n╔════════════════════════════════════════════════════════╗\n"
-              << "║  FATAL CONFIGURATION ERROR                             ║\n"
-              << "╚════════════════════════════════════════════════════════╝\n"
-              << error_message << std::endl;
-    std::exit(1);
-}
-
 void ConfigLoader::log_config_summary(const FirewallAgentConfig& config) {
     std::cout << "\n╔════════════════════════════════════════════════════════╗\n"
               << "║  Firewall ACL Agent Configuration Summary             ║\n"
@@ -747,51 +647,41 @@ CsvBatchLoggerConfig ConfigLoader::parse_csv_batch_logger(const Json::Value& jso
     // Autonomy Parser (DAY 155 — DEBT-FIREWALL-DENY-SELECTIVE-001)
     //===----------------------------------------------------------------------===//
 
-    AutonomyConfig ConfigLoader::parse_autonomy(const Json::Value& json,
-                                                 const std::string& config_path) {
+AutonomyConfig ConfigLoader::parse_autonomy(const Json::Value& json, Registro& reg) {
     AutonomyConfig config;
-
-    // whitelist_cidrs es OBLIGATORIO y no puede estar vacío.
-    // Un vector vacío equivale a "denegar todo sin excepciones" — inaceptable
-    // en infraestructura hospitalaria donde el loopback y la LAN clínica
-    // deben sobrevivir al modo autónomo.
-    if (!json.isMember("whitelist_cidrs") || !json["whitelist_cidrs"].isArray()) {
-        throw std::runtime_error(
-            "❌ MISSING REQUIRED FIELD: 'autonomy.whitelist_cidrs' en " + config_path + "\n"
-            "   Fix: Añadir array de CIDRs permitidos durante modo autónomo.\n"
-            "   Ejemplo: [\"10.0.0.0/8\", \"172.16.0.0/12\", \"192.168.0.0/16\"]"
-        );
-    }
-
-    config.whitelist_cidrs = parse_string_array(json["whitelist_cidrs"]);
-
-    if (config.whitelist_cidrs.empty()) {
-        throw std::runtime_error(
-            "❌ EMPTY FIELD: 'autonomy.whitelist_cidrs' en " + config_path + "\n"
-            "   Fix: Especificar al menos un CIDR permitido durante modo autónomo.\n"
-            "   Un array vacío bloquearía toda la LAN clínica."
-        );
-    }
-
-    // H-2 DAY190 — DEBT-AUTONOMY-REACTOR-CWE78-001 (CWE-78): cada CIDR llega a iptables
-    // -s <cidr> (autonomy_reactor.cpp) bajo root; desde DAY347 (SAFEEXEC-002) como un
-    // argumento de execv, sin shell, y antes interpolado en system(). Allowlist
-    // estricto ANTES de aceptar = defensa en profundidad ante config mala. Fail-fast:
-    // un solo CIDR inválido aborta la carga (JSON is LAW — config mala no arranca).
-    for (const auto& cidr : config.whitelist_cidrs) {
-        if (!::argus::is_valid_ip_cidr(cidr)) {
-            throw std::runtime_error(
-                "❌ INVALID CIDR en 'autonomy.whitelist_cidrs': '" + cidr + "' ("
-                + config_path + ")\n"
-                "   Debe ser IPv4/IPv6 o CIDR válido ([0-9a-fA-F.:/], prefijo en rango).\n"
-                "   Rechazado por allowlist — ver DEBT-AUTONOMY-REACTOR-CWE78-001 (CWE-78)."
-            );
+    const std::string c = "autonomy";
+    // H-2 DAY190 — DEBT-AUTONOMY-REACTOR-CWE78-001 (CWE-78): cada CIDR llega a iptables -s <cidr> (autonomy_reactor.cpp)
+    // bajo root, como un argumento de execv sin shell (DAY347). Allowlist estricta ANTES de aceptar. [CONFIG-ARRANQUE-D361]
+    // un solo elemento que no vale y la lista ENTERA toma el defecto: nunca se aplica a medias ni con el valor malo.
+    {
+        const std::string campo = c + ".whitelist_cidrs";
+        const auto* a = cj::campo(json, "whitelist_cidrs");
+        const bool lista = a != nullptr && a->isArray();
+        const auto vale = [](const Json::Value& e) { return e.isString() && ::argus::is_valid_ip_cidr(e.asString()); };
+        // en el log, [a,b,c] sin comillas (como la escalera de recidivism): ya validados, solo llevan [0-9a-fA-F.:/]
+        const auto en_linea = [](const std::vector<std::string>& v) {
+            std::string t = "[";
+            for (const auto& x : v) {
+                if (t.size() > 1) t += ',';
+                t += x;
+            }
+            return t + ']';
+        };
+        if (lista && !a->empty() && a->size() <= 256 && std::all_of(a->begin(), a->end(), vale)) {
+            config.whitelist_cidrs.clear();
+            for (const auto& e : *a) config.whitelist_cidrs.push_back(e.asString());
+            reg.json(campo, en_linea(config.whitelist_cidrs));
+        } else {
+            reg.defecto(campo, en_linea(kWhitelistCidrsDefecto), a == nullptr ? "ausente" : lista ? "formato" : "tipo",
+                        "lista de 1 a 256 CIDR IPv4/IPv6 ([0-9a-fA-F.:/], prefijo en rango)", a == nullptr ? "" : cj::crudo(*a),
+                        "las tres redes privadas");
         }
     }
-
-    config.reconcile_interval_sec = get_optional<int>(json, "reconcile_interval_sec", 90);
-    config.zmq_endpoint = get_optional<std::string>(json, "zmq_endpoint", "ipc:///run/argus/autonomy.sock");
-
+    config.reconcile_interval_sec = entero(reg, json, c, "reconcile_interval_sec", config.reconcile_interval_sec, 10, 3600);
+    config.zmq_endpoint = texto(
+        reg, json, c, "zmq_endpoint", config.zmq_endpoint,
+        [](const std::string& v) { return endpoint_tcp(v) || (v.rfind("ipc://", 0) == 0 && ruta_absoluta(v.substr(6))); },
+        "ipc:// y una ruta absoluta, o tcp://host:puerto");
     return config;
 }
 

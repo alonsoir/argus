@@ -764,11 +764,7 @@ int main(int argc, char** argv) {
                       << std::endl;
         }
 
-        // ✅ Day 52: Validate required ipsets exist in config
-        if (config.ipsets.count("blacklist") == 0) {
-            std::cerr << "[FATAL] Configuration error: 'ipsets.blacklist' is required" << std::endl;
-            return 1;
-        }
+        // [CONFIG-ARRANQUE-D361] ipsets.blacklist existe siempre: sin el bloque, el cargador lo crea con sus defectos
 
     } catch (const std::exception& e) {
         std::cerr << "[FATAL] Failed to load configuration: " << e.what() << std::endl;
@@ -964,7 +960,7 @@ int main(int argc, char** argv) {
                     ipset_config.maxelem = ipset_cfg.max_elements;
                     ipset_config.timeout = ipset_cfg.timeout;
                     ipset_config.counters = true;
-                    ipset_config.comment = !ipset_cfg.comment.empty();
+                    ipset_config.comment = ipset_cfg.comment;  // [CONFIG-ARRANQUE-D361] booleano
 
                     if (!ipset.create_set(ipset_config)) {
                         FIREWALL_LOG_ERROR("Failed to create ipset",
