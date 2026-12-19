@@ -12619,3 +12619,111 @@ Seis PR apilados (ramas `fix/d360-retirados-1` a `-6`) con un EMECAS+++ **VERDE 
   ahora es el de verdad; si se hubiera quedado en la lista de retirados, habría avisado de un campo bueno.
 - **Un test se prueba rompiendo el código**: cada test nuevo, con una mutación que debe detectar.
 - **«Si no es A, es B» es un defecto silencioso**: el modo de ZeroMQ y el nivel de log lo tenían.
+
+## DAY361 — DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 en el firewall: fuera lo que no se usa, ninguna lectura en silencio y ningún campo impide arrancar [CONFIG-RETIRADOS-D361] [CONFIG-CAMPOS-D361] [CONFIG-ARRANQUE-D361]
+
+Cuatro PR apilados (#287-#290, ramas `fix/d361-fw-retirados-1` a `-4`) con un EMECAS+++ **VERDE en 6h02m55s** sobre
+`8d998a4fe` (19-dic, de 11:33:53 a 17:36:48, 74 pasos, carpeta `logs/lab/emecas/20261219T113353_emecas+++`); main en
+`48813adea`, `git diff --stat 8d998a4fe main` vacío. Las mismas reglas que en ml-detector (sección DAY360).
+
+### Decisiones de Alonso (DAY361)
+- `autonomy.whitelist_cidrs`: si falta, no es una lista, está vacía o UN solo elemento no es un CIDR, la lista entera
+  toma el defecto (las tres redes privadas) con `[CONFIG-DEFAULT]`; nunca se aplica a medias ni con el valor malo.
+- `ipsets.blacklist` ausente: defecto con aviso (los valores del JSON del lab), no `return 1`.
+- `ipsets.*.comment` pasa a booleano: el texto no se escribía en ningún sitio; solo encendía la extensión de comentarios.
+- `alerting` sale ya del JSON (volverá con Jenkins si hace falta) y el alias `permanent_after_strikes`, también: un alias
+  en la configuración induce a error.
+- Cada componente lleva su propio EMECAS (no se junta el del firewall con el del sniffer).
+- La variante libpcap del sniffer lleva su propia deuda (DEBT-SNIFFER-LIBPCAP-CAMPOS-001, abajo).
+
+### Hecho
+- **Medido con el compilador** (método de DAY360): 118 miembros de la configuración marcados `[[deprecated]]`, compiladas
+  las 11 fuentes del binario (control: 0 avisos sin marcas); 38 sin ningún uso fuera del cargador. Una segunda pasada,
+  marcando los structs a los que `main.cpp` copia (`ZMQSubscriber::Config`, `IPSetConfig`, `FirewallConfig`,
+  `BatchProcessorConfig`, `RecidivismConfig`), encontró tres más: `iptables.rate_limit_connections` (se copiaba y nadie
+  lo leía), `iptables.enable_rate_limiting` (solo avisaba de que no se crea nada) y los dos `transport.*.algorithm` (solo
+  salían en el log).
+- **Rama 1** (#287): fuera del JSON y del código los campos sin uso, con `[CONFIG-OBSOLETO]` si un JSON antiguo los trae
+  (`kRetiradosD361`, revisado antes de leer nada; `ipsets.*` vale para cualquier ipset): los bloques `component`,
+  `validation`, `metrics`, `health_check`, `performance`, `security`, `debug`, `testing` y `alerting`, y los campos sueltos.
+  `firewall.json` pasa de 340 líneas a 156 con `wc -l` (163 con los `_doc` de las ramas 3 y 4; el fichero no acaba en
+  salto de línea, así que son una más de las que cuenta `wc`). `config_resumen_vm.sh`: «C1 ningún
+  campo obsoleto» en el firewall.
+- **Rama 2** (#288): fuera el bloque `ipset` en singular (el JSON no lo trae desde DAY52; el cargador lo seguía leyendo).
+  `validate_config` comprobaba el nombre del set en ese bloque muerto y siempre pasaba; con `"set_name": "x;y"` en
+  `ipsets.blacklist` el firewall cargaba. Desde aquí se valida en cada ipset de `ipsets`. La lista de retirados, 53.
+- **Rama 3** (#289): los 26 campos que se leían en silencio (`get_optional`) pasan a la regla común, con formato, rango y
+  defecto en el `_doc` de su bloque (rangos de cordura, provisionales). Tres defectos del código no eran los del JSON:
+  `zmq.topic` (`"BlockRequest"` en el código, `""` en el JSON: sin el campo, el firewall se habría suscrito solo a ese
+  prefijo), `logging.file` y `transport.*.enabled` (`false` en el código, `true` en el JSON). Igualados al JSON.
+- **Rama 4** (#290): ningún campo impide arrancar. `autonomy` y `whitelist_cidrs` (decisión de arriba), `ipsets.blacklist`
+  existe siempre, `set_name` y `chain_name` con su defecto (otro ipset sin nombre válido no se crea, con
+  `[CONFIG-AVISO]`), `comment` booleano. Fuera `validate_config`, `fail_fast`, `get_required` (0 llamadas),
+  `get_optional`, `parse_string_array` y los `is_valid()`/`validate()` que devolvían siempre verdadero. Solo impide
+  arrancar el fichero que no se abre, no es JSON o está fuera de `/etc/ml-defender/`. En el log, `whitelist_cidrs` sale como
+  `[a,b,c]` sin comillas (con comillas, el registro las escapaba y la línea no se leía).
+- **Tests**: `test_config_retirados` (75), `test_config_campos` (69) y `test_config_arranque` (21), nuevos;
+  `test_config_firewall` (288), `test_config_loader_setname` (8) y `test_parse_autonomy_cidr_injection` (5), reescritos
+  (los ataques siguen: el valor malo nunca se aplica); `test_irp_config_firewall` (13). Con GCC y clang (los de gtest, con
+  GCC). 13 mutaciones a propósito, las 13 detectadas.
+- **En el EMECAS**: `emecas-config-resumen`, el firewall con su JSON de verdad: 88 líneas `[CONFIG] origen=json` (64 del
+  cargador, 8 de `etcd`, 16 de `isolate.json`), 0 defectos, 0 avisos, 0 obsoletos; C2, RESULTADO PASA.
+- **1.er intento del EMECAS, caído por VirtualBox** (no por la pila): paso 7 `vagrant-provision`, rc 1, a las 11:01.
+  `VBoxSVC` se cayó a las 10:58:06 (`VBoxSVC-2026-12-19-105806.ips`, copia en `logs/lab/day361/` del Mac), después de que el
+  reload volviera a arrancar defender, client y suricata (`VMStateChangeTime` 10:55:58, 10:56:37 y 10:57:19, en
+  `poweroff`); el reload salió con 0. Es la segunda vez (DAY356): según la decisión de Alonso de DAY356, toca abrir el issue
+  en `github.com/VirtualBox/virtualbox/issues` (borrador de DAY356) y sigue DEBT-EMECAS-RELOAD-ESTADO-001.
+- Duración: 32 min más que DAY360, en `bootstrap` (+12m00s), `audit` (+6m53s), `lab-e2e` (+4m15s) y `vagrant-provision`
+  (+2m19s); sin investigar.
+
+### Abierto
+- **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 — ABIERTA, GRAVE**: ml-detector (DAY360) y firewall (DAY361), HECHOS. Queda el
+  sniffer. Primera pasada del recuento, medida DAY361 en la copia de Claude (420 miembros marcados en
+  `StrictSnifferConfig`, `SnifferConfig`, `FastDetectorConfig` y los parámetros; 24 fuentes, 0 avisos sin marcas):
+  - La configuración se copia tres veces: JSON → `SnifferConfig` (`config_manager.cpp`) → `g_config` (`config_types.cpp`)
+    → otro `SnifferConfig`, `FastDetectorConfig` y `ThreadingConfig` (`main.cpp`), que son los que usan `RingBufferConsumer`
+    y `ThreadManager`. Además, `capture.filter` lo lee `main.cpp`, `deployment` `DualNICManager` y `fast_detector`
+    `config_types.cpp`, cada uno por su cuenta.
+  - De 166 miembros de `g_config`, 78 sin uso fuera de la copia; de 77 valores que copia `main.cpp`, 41 van a miembros
+    que nadie lee. Sin uso: `processing`, `auto_tuner`, `protobuf`, `logging`, `security`, `backpressure`,
+    `sniffer_time_windows`, `transport` (la compresión y el cifrado van siempre), casi todo `monitoring`, `kernel_space`,
+    `capture`, `zmq` y `deployment`, y `component`.
+  - Se pisan: el perfil activo sobrescribe `capture.interface`, `threading.total_worker_threads` y
+    `threading.cpu_affinity.enabled`. `network.output_socket.high_water_mark` y `socket_type` no se usan (manda
+    `zmq.connection_settings.sndhwm`; el tipo lo fija el código).
+  - Impiden arrancar: el fichero; `capture.filter` (`mode` o `default_action` fuera de lista, `whitelist` sin
+    `included_ports`); `RingBufferConsumer::validate_configuration` (`ring_consumer_threads` ≤ 0,
+    `batch_processing_size` = 0, `push_sockets` ≤ 0); `ebpf_program` si no carga; `identity` sin `component_id` o
+    `keys_dir`. Predicción sin medir: un tipo equivocado en cualquiera de los unos 179 `.get(...).asX()` lanza y el
+    sniffer no arranca.
+  - Falta antes de la tabla final: el recuento campo a campo con script, los usos que solo salen en el log, y medir la
+    predicción del tipo equivocado con un test.
+- **DEBT-SNIFFER-LIBPCAP-CAMPOS-001 — NUEVA DAY361 (decisión de Alonso: deuda propia)**: `sniffer-libpcap`
+  (`main_libpcap.cpp`) lee su `sniffer-libpcap.json` por su cuenta con nlohmann: de 68 campos usa 7
+  (`capture.interface`, `timeout_ms`, `buffer_size_mb`, dirección y puerto de salida,
+  `monitoring.alerts.max_drop_rate_percent`; `logging.file` solo se imprime). Sin `[CONFIG]`, en silencio, y un tipo
+  equivocado lanza y no arranca. El EMECAS ni la compila ni la arranca (solo `bootstrap-x86-libpcap`,
+  `pipeline-start-x86-libpcap` y `test-replay-neris-x86-libpcap`). Hermana de DEBT-VARIANT-B-CONFIG-001 (DAY141, cerrada:
+  le dio su JSON propio). Mismo método, con su propio EMECAS.
+- **DEBT-CONFIG-ENDPOINT-TCP-COMUN-001 — NUEVA DAY361, menor**: la comprobación `tcp://host:puerto` está copiada en el
+  firewall (`endpoint_tcp`) y en ml-detector (`endpoint_tcp_valido`); a `common/`, cuando se toque ml-detector.
+- **DEBT-PAPER-EVIDENCIA-DDOS-V2-001** (DAY354), decisiones de Alonso DAY360: después del firewall y del sniffer, y con un
+  README que explique cada script «para la posteridad» (de dónde salen, qué mide cada uno, qué lee, cómo se encadenan y qué
+  cifra del paper sostiene). Medido DAY360: 45 ficheros `day287_*` a `day294_*` (32 `.sh`, 13 `.py`); el EMECAS no usa
+  ninguno; `scripts/timebase/lab_corrida.sh` y `lab_frio.sh` llaman por su ruta en la raíz a `day288_esperar_estable.sh` y
+  `day289_dataset_writer.py` (irían a `scripts/timebase/`). Destino sin decidir: `paper-artifacts/ddos-v2/` o
+  `scripts/ddos_v2/`. Propuesta de Claude, sin decidir: juntarla en un EMECAS con los otros ficheros sueltos de la raíz y
+  los 62 parcheadores `d312`-`d322` de `scripts/etcd_ha/`, cada una en su PR.
+- **DEBT-EMECAS-RELOAD-ESTADO-001**: segunda caída (arriba).
+
+### Lecciones DAY361
+- **Una configuración que se copia de struct en struct se mide marcando también los destinos**: un uso en una copia no es
+  un uso. En el firewall, la segunda pasada dio tres campos más; en el sniffer, 41 de 77 copias van a nadie.
+- **En ERE, `\|` es alternancia, no una barra**: un filtro de grep con `\|` como separador de columnas casaba de más; para
+  la barra, `[|]`.
+- **Un recuento de un comodín se cuenta por cada sitio donde casa**: predije 53 líneas `[CONFIG-OBSOLETO]` y eran 55 (los
+  3 campos de `ipsets.*`, en dos ipsets). El fallo era de la predicción.
+- **Antes de comprobar una línea de log, mirar cómo escribe el registro sus valores**: los textos salen sin comillas, y
+  una lista con comillas sale escapada.
+- **Un defecto del código distinto del valor del JSON no se ve con el JSON del lab**: `zmq.topic` lo destapó la regla
+  DAY308 al leer los defectos uno a uno.
