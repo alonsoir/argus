@@ -27,6 +27,98 @@ namespace cj = ::argus::config_jsoncpp;
 using ::argus::config_log::Registro;
 
 namespace {
+// [CONFIG-RETIRADOS-D361] Campos y bloques del JSON que ningún código del firewall usaba (medido DAY361: los miembros de
+// la configuración marcados [[deprecated]] y compiladas las fuentes del binario; DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001),
+// los que solo salían en el log (transport.*.algorithm), iptables.enable_rate_limiting (solo avisaba de que no se crea
+// nada, DEBT-FW-RATELIMIT-ACCEPT-ALL-001) e iptables.rate_limit_connections (se copiaba y nadie lo leía). Salieron del
+// código y del JSON de referencia. Con ellos, alerting (DEBT-ALERTING-VAULT-001: volverá con Jenkins si hace falta), el
+// alias permanent_after_strikes (DAY277: el bueno es max_penalty_after_strikes; un alias induce a error) y dos campos
+// que el cargador aún leía aunque el JSON ya no traía desde DAY52. Si un JSON los trae, cada uno se dice una vez con
+// [CONFIG-OBSOLETO] y el agente arranca igual (decisión de Alonso DAY360). Un bloque retirado entero es una entrada;
+// "*" vale cualquier clave (cada ipset de ipsets).
+constexpr const char* kRetiradosD361[] = {
+    // bloques enteros que no lee nadie
+    "component",
+    "validation",
+    "metrics",
+    "health_check",
+    "performance",
+    "security",
+    "debug",
+    "testing",
+    "alerting",
+    "operation.simulate_block",
+    "operation.validation_strictness",
+    "operation.max_processing_delay_ms",
+    "operation.log_directory",
+    "operation.enable_debug_logging",
+    // LZ4 y ChaCha20-Poly1305 los fija CryptoTransport (ADR-013): solo cuentan los dos enabled
+    "transport.compression.decompression_only",
+    "transport.compression.algorithm",
+    "transport.compression.verify_checksum",
+    "transport.compression.adaptive_compression",
+    "transport.encryption.decryption_only",
+    "transport.encryption.etcd_token_required",
+    "transport.encryption.algorithm",
+    "transport.encryption.key_size",
+    "transport.encryption.fallback_mode",
+    "zmq.monitor_interval_sec",
+    "ipsets.*.family",
+    "ipsets.*.create_if_missing",
+    "ipsets.*.flush_on_startup",
+    "iptables.default_policy",
+    "iptables.log_blocked",
+    "iptables.log_prefix",
+    "iptables.enable_rate_limiting",
+    "iptables.rate_limit_connections",
+    "iptables.create_chain",
+    "iptables.insert_rule_position",
+    "batch_processor.enable_batching",
+    "batch_processor.flush_on_shutdown",
+    "recidivism.permanent_after_strikes",
+    "logging.console",
+    "logging.syslog",
+    "logging.max_file_size_mb",
+    "logging.backup_count",
+    "logging.log_protobuf_messages",
+    "logging.log_zmq_events",
+    "logging.log_block_decisions",
+    "logging.log_performance_metrics",
+    "logging._new_day23",
+    "csv_batch_logger.enabled",
+    "csv_batch_logger.batch_size",
+    "csv_batch_logger.batch_timeout_sec",
+    // SeedClient solo lee identity.component_id e identity.keys_dir
+    "identity.public_key",
+    "identity.private_key",
+    "identity.seed_bin",
+};
+
+constexpr const char* kMsgRetirado =
+    "ningún código lo usa (medido DAY361) y ya no está en el JSON de referencia: es candidato inmediato a ser borrado. "
+    "Quítalo de este JSON y, por favor, abre una PR para que desaparezca también de la plantilla de la que sale";
+
+// Las rutas concretas de 'ruta' ("a.b.c", "*" = cualquier clave) que trae el JSON, en orden. Lineal en lo que recorre.
+void presentes(const Json::Value& n, const std::string& ruta, std::size_t i, const std::string& hecho,
+               std::vector<std::string>& out) {
+    if (!n.isObject()) return;
+    const auto p = ruta.find('.', i);
+    const std::string clave = ruta.substr(i, p == std::string::npos ? std::string::npos : p - i);
+    const auto seguir = [&](const std::string& k) {
+        const std::string r = hecho.empty() ? k : hecho + "." + k;
+        if (p == std::string::npos) {
+            out.push_back(r);
+        } else {
+            presentes(n[k], ruta, p + 1, r, out);
+        }
+    };
+    if (clave == "*") {
+        for (const auto& k : n.getMemberNames()) seguir(k);
+    } else if (n.isMember(clave)) {
+        seguir(clave);
+    }
+}
+
 int entero(Registro& reg, const Json::Value& b, const std::string& ctx, const char* clave, int def, int mn, int mx) {
     return static_cast<int>(reg.entero(ctx + "." + clave, cj::entero(b, clave), def, mn, mx));
 }
@@ -146,6 +238,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     
     FirewallAgentConfig config;
     Registro& reg = config.registro;  // [CONFIG-REGISTRO-D359]
+    avisar_obsoletos(root, reg);      // [CONFIG-RETIRADOS-D361] antes de leer nada, sobre el JSON tal cual llegó
     
     // Parse each section
     if (root.isMember("operation")) {
@@ -177,7 +270,6 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     // ADR-042: cargar IRP config desde isolate.json. [RUTA-CONFIG-D356] su ruta, del campo irp.isolate_json de este
     // JSON (antes, fija en el código); y los bloques que ya no se aplican, avisados.
     config.irp = parse_irp(leer_ruta_isolate(root, reg), reg);
-    avisar_obsoletos(root, reg);
 
     {   // [DDOS-SHADOW-D293] política por víctima en sombra
         const Json::Value s = cj::bloque(root, "ddos_shadow");
@@ -295,10 +387,6 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
         }
     }
     
-    if (root.isMember("validation")) {
-        config.validation = parse_validation(root["validation"]);
-    }
-    
     if (root.isMember("logging")) {
         config.logging = parse_logging(root["logging"]);
     }
@@ -356,16 +444,6 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
 OperationConfig ConfigLoader::parse_operation(const Json::Value& json) {
     OperationConfig config;
     config.dry_run = get_optional<bool>(json, "dry_run", true);
-
-    // Default log directory (can be overridden by csv_batch_logger in load_from_file)
-    config.log_directory = get_optional<std::string>(json, "log_directory",
-        "/vagrant/firewall-acl-agent/build/logs");
-
-    config.enable_debug_logging = get_optional<bool>(json, "enable_debug_logging", true);
-    config.simulate_block = get_optional<bool>(json, "simulate_block", true);
-    config.validation_strictness = get_optional<std::string>(json, "validation_strictness", "high");
-    config.max_processing_delay_ms = get_optional<int>(json, "max_processing_delay_ms", 10);
-
     return config;
 }
 
@@ -379,7 +457,6 @@ ZMQConfigNew ConfigLoader::parse_zmq(const Json::Value& json) {
     config.max_reconnect_interval_ms = get_optional<int>(json, "max_reconnect_interval_ms", 30000);
     config.enable_reconnect = get_optional<bool>(json, "enable_reconnect", true);
     config.high_water_mark = get_optional<int>(json, "high_water_mark", 1000);
-    config.monitor_interval_sec = get_optional<int>(json, "monitor_interval_sec", 30);
     return config;
 }
 
@@ -391,9 +468,6 @@ IPSetConfigNew ConfigLoader::parse_ipset(const Json::Value& json) {
     config.max_elements = get_optional<int>(json, "max_elements", 1000);
     config.timeout = get_optional<int>(json, "timeout", 3600);
     config.comment = get_optional<std::string>(json, "comment", "ML Defender blocked IPs");
-    config.family = get_optional<std::string>(json, "family", "inet");
-    config.create_if_missing = get_optional<bool>(json, "create_if_missing", true);
-    config.flush_on_startup = get_optional<bool>(json, "flush_on_startup", false);
     return config;
 }
 
@@ -419,13 +493,6 @@ std::map<std::string, IPSetConfigNew> ConfigLoader::parse_ipsets(const Json::Val
 IPTablesConfigNew ConfigLoader::parse_iptables(const Json::Value& json) {
     IPTablesConfigNew config;
     config.chain_name = get_optional<std::string>(json, "chain_name", "ML_DEFENDER_TEST");
-    config.default_policy = get_optional<std::string>(json, "default_policy", "ACCEPT");
-    config.log_blocked = get_optional<bool>(json, "log_blocked", true);
-    config.log_prefix = get_optional<std::string>(json, "log_prefix", "ML_DEFENDER_DROP: ");
-    config.enable_rate_limiting = get_optional<bool>(json, "enable_rate_limiting", false);
-    config.rate_limit_connections = get_optional<int>(json, "rate_limit_connections", 100);
-    config.create_chain = get_optional<bool>(json, "create_chain", true);
-    config.insert_rule_position = get_optional<int>(json, "insert_rule_position", 1);
     return config;
 }
 
@@ -448,12 +515,17 @@ std::string ConfigLoader::leer_ruta_isolate(const Json::Value& root, Registro& r
     return kRutaIsolateDefecto;
 }
 
-// [RUTA-CONFIG-D356] bloques que el firewall ya no aplica (ver config_loader.hpp)
+// [CONFIG-RETIRADOS-D361] lo que el firewall ya no lee (ver config_loader.hpp)
 void ConfigLoader::avisar_obsoletos(const Json::Value& root, Registro& reg) {
-    if (cj::campo(root, "alerting") != nullptr) {
-        reg.obsoleto("alerting", "el firewall no envía alertas (se retiró alert_client; DEBT-ALERTING-VAULT-001): el bloque no "
-                                 "se aplica y se retirará de las plantillas (DEBT-CONFIG-OBSOLETOS-RETIRAR-001)");
+    for (const char* campo : kRetiradosD361) {
+        std::vector<std::string> hay;
+        presentes(root, campo, 0, "", hay);
+        for (const auto& c : hay) reg.obsoleto(c, kMsgRetirado);
     }
+}
+
+std::vector<std::string> ConfigLoader::campos_retirados() {
+    return {std::begin(kRetiradosD361), std::end(kRetiradosD361)};
 }
 
 IrpConfig ConfigLoader::parse_irp(const std::string& isolate_json_path, Registro& reg) {
@@ -478,8 +550,6 @@ BatchProcessorConfigNew ConfigLoader::parse_batch_processor(const Json::Value& j
     config.batch_time_threshold_ms = get_optional<int>(json, "batch_time_threshold_ms", 1000);
     config.max_pending_ips = get_optional<int>(json, "max_pending_ips", 100);
     config.min_confidence = get_optional<float>(json, "min_confidence", 0.5f);
-    config.enable_batching = get_optional<bool>(json, "enable_batching", true);
-    config.flush_on_shutdown = get_optional<bool>(json, "flush_on_shutdown", true);
     return config;
 }
 
@@ -507,10 +577,9 @@ RecidivismConfigNew ConfigLoader::parse_recidivism(const Json::Value& json, Regi
                         "la escalera de producción");
         }
     }
-    // DAY277-NEVER-PERMANENT: clave renombrada (ya no existe bloqueo permanente).
-    // La antigua se acepta como fallback para no romper configs desplegadas.
-    config.max_penalty_after_strikes = get_optional<int>(json, "max_penalty_after_strikes",
-        get_optional<int>(json, "permanent_after_strikes", 6));
+    // DAY277-NEVER-PERMANENT: ya no existe bloqueo permanente. [CONFIG-RETIRADOS-D361] el nombre antiguo
+    // (permanent_after_strikes) ya no se lee: lo avisa avisar_obsoletos
+    config.max_penalty_after_strikes = get_optional<int>(json, "max_penalty_after_strikes", 6);
     config.max_penalty_sec = get_optional<int>(json, "max_penalty_sec", 2073600);
     config.quiet_period_reset_sec = get_optional<int>(json, "quiet_period_reset_sec", 259200);
     config.max_tracked_ips = get_optional<int>(json, "max_tracked_ips", 100000);
@@ -519,34 +588,10 @@ RecidivismConfigNew ConfigLoader::parse_recidivism(const Json::Value& json, Regi
     return config;
 }
 
-ValidationConfig ConfigLoader::parse_validation(const Json::Value& json) {
-    ValidationConfig config;
-    config.validate_ip_addresses = get_optional<bool>(json, "validate_ip_addresses", true);
-    config.validate_confidence_scores = get_optional<bool>(json, "validate_confidence_scores", true);
-    config.min_confidence_score = get_optional<float>(json, "min_confidence_score", 0.5f);
-    config.max_confidence_score = get_optional<float>(json, "max_confidence_score", 1.0f);
-    config.block_localhost = get_optional<bool>(json, "block_localhost", false);
-    config.block_gateway = get_optional<bool>(json, "block_gateway", false);
-
-    if (json.isMember("allowed_ip_ranges")) {
-        config.allowed_ip_ranges = parse_string_array(json["allowed_ip_ranges"]);
-    }
-
-    return config;
-}
-
 LoggingConfigNew ConfigLoader::parse_logging(const Json::Value& json) {
     LoggingConfigNew config;
     // level lo lee load_from_file, también cuando falta la sección [CONFIG-REGISTRO-D359]
-    config.console = get_optional<bool>(json, "console", true);
-    config.syslog = get_optional<bool>(json, "syslog", false);
     config.file = get_optional<std::string>(json, "file", "/vagrant/firewall-acl-agent/build/logs/firewall-agent.log");
-    config.max_file_size_mb = get_optional<int>(json, "max_file_size_mb", 10);
-    config.backup_count = get_optional<int>(json, "backup_count", 5);
-    config.log_protobuf_messages = get_optional<bool>(json, "log_protobuf_messages", true);
-    config.log_zmq_events = get_optional<bool>(json, "log_zmq_events", true);
-    config.log_block_decisions = get_optional<bool>(json, "log_block_decisions", true);
-    config.log_performance_metrics = get_optional<bool>(json, "log_performance_metrics", true);
     return config;
 }
 
@@ -606,9 +651,7 @@ void ConfigLoader::log_config_summary(const FirewallAgentConfig& config) {
               << "╚════════════════════════════════════════════════════════╝\n";
 
     std::cout << "\n[Operation]\n"
-              << "  Dry-Run:         " << (config.operation.dry_run ? "ENABLED ⚠️" : "DISABLED") << "\n"
-              << "  Debug Logging:   " << (config.operation.enable_debug_logging ? "ON" : "OFF") << "\n"
-              << "  Simulate Block:  " << (config.operation.simulate_block ? "ON" : "OFF") << "\n";
+              << "  Dry-Run:         " << (config.operation.dry_run ? "ENABLED ⚠️" : "DISABLED") << "\n";
 
     std::cout << "\n[ZMQ]\n"
               << "  Endpoint:        " << config.zmq.endpoint << "\n"
@@ -622,14 +665,11 @@ void ConfigLoader::log_config_summary(const FirewallAgentConfig& config) {
               << "  Timeout:         " << config.ipset.timeout << "s\n";
 
     std::cout << "\n[IPTables]\n"
-              << "  Chain:           " << config.iptables.chain_name << "\n"
-              << "  Log Blocked:     " << (config.iptables.log_blocked ? "ON" : "OFF") << "\n"
-              << "  Rate Limiting:   " << (config.iptables.enable_rate_limiting ? "ON" : "OFF") << "\n";
+              << "  Chain:           " << config.iptables.chain_name << "\n";
 
     std::cout << "\n[Batch Processor]\n"
               << "  Batch Size:      " << config.batch_processor.batch_size_threshold << "\n"
-              << "  Min Confidence:  " << config.batch_processor.min_confidence << "\n"
-              << "  Batching:        " << (config.batch_processor.enable_batching ? "ON" : "OFF") << "\n";
+              << "  Min Confidence:  " << config.batch_processor.min_confidence << "\n";
 
     std::cout << std::endl;
 }
@@ -659,18 +699,12 @@ TransportConfig ConfigLoader::parse_transport(const Json::Value& json) {
     if (json.isMember("compression")) {
         const auto& comp = json["compression"];
         config.compression.enabled = get_optional<bool>(comp, "enabled", false);
-        config.compression.decompression_only = get_optional<bool>(comp, "decompression_only", true);
-        config.compression.algorithm = get_optional<std::string>(comp, "algorithm", "lz4");
     }
 
     // Parse encryption section
     if (json.isMember("encryption")) {
         const auto& enc = json["encryption"];
         config.encryption.enabled = get_optional<bool>(enc, "enabled", false);
-        config.encryption.decryption_only = get_optional<bool>(enc, "decryption_only", true);
-        config.encryption.etcd_token_required = get_optional<bool>(enc, "etcd_token_required", true);
-        config.encryption.algorithm = get_optional<std::string>(enc, "algorithm", "chacha20-poly1305");
-        config.encryption.fallback_mode = get_optional<std::string>(enc, "fallback_mode", "compressed_only");
     }
 
     return config;
@@ -681,10 +715,7 @@ TransportConfig ConfigLoader::parse_transport(const Json::Value& json) {
 
 CsvBatchLoggerConfig ConfigLoader::parse_csv_batch_logger(const Json::Value& json) {
     CsvBatchLoggerConfig config;
-    config.enabled      = get_optional<bool>(json, "enabled", false);
-    config.output_dir   = get_optional<std::string>(json, "output_dir", "/vagrant/logs/firewall_logs");
-    config.batch_size   = get_optional<int>(json, "batch_size", 100);
-    config.batch_timeout_sec = get_optional<int>(json, "batch_timeout_sec", 5);
+    config.output_dir = get_optional<std::string>(json, "output_dir", "/vagrant/logs/firewall_logs");
     return config;
 }
     //===----------------------------------------------------------------------===//

@@ -122,7 +122,6 @@ int main() {
     fc.blacklist_chain = CH;
     fc.protegidos_ipset = PR;
     fc.blacklist_ipset = BL;
-    fc.enable_rate_limiting = false;
     IPTablesWrapper ipt;
     for (int vuelta = 1; vuelta <= 2; ++vuelta) {
         CHECK(static_cast<bool>(ipt.setup_base_rules(fc)));

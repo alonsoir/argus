@@ -1035,8 +1035,7 @@ int main(int argc, char** argv) {
         const auto& blacklist_ipset = config.ipsets.at("blacklist");
 
         FIREWALL_LOG_INFO("Configuring IPTables",
-            "chain", config.iptables.chain_name,
-            "rate_limiting", config.iptables.enable_rate_limiting);
+            "chain", config.iptables.chain_name);
 
         FirewallConfig firewall_config;
         firewall_config.blacklist_chain = config.iptables.chain_name;
@@ -1044,9 +1043,6 @@ int main(int argc, char** argv) {
 
         // [PROTEGIDOS-MANIFIESTO-D318] exención del kernel solo si el set es hash:net,iface (si no, solo la barrera)
         firewall_config.protegidos_ipset = protegidos_set_ok ? config.protegidos.set_name : std::string();
-
-        firewall_config.enable_rate_limiting = config.iptables.enable_rate_limiting;
-        firewall_config.rate_limit_connections = config.iptables.rate_limit_connections;
 
         FIREWALL_LOG_INFO("Initializing IPTables wrapper");
         IPTablesWrapper iptables;
@@ -1243,8 +1239,7 @@ int main(int argc, char** argv) {
         // Transport configuration (compression)
         if (config.transport.compression.enabled) {
             zmq_config.compression_enabled = true;
-            FIREWALL_LOG_INFO("LZ4 decompression enabled",
-                "algorithm", config.transport.compression.algorithm);
+            FIREWALL_LOG_INFO("LZ4 decompression enabled");
         } else {
             zmq_config.compression_enabled = false;
             FIREWALL_LOG_INFO("LZ4 decompression disabled");
@@ -1260,8 +1255,7 @@ int main(int argc, char** argv) {
             // ADR-013 PHASE 2 — DAY 159: crypto_token deprecated.
             // CryptoTransport inicializa desde seed.bin via SeedClient en ZMQSubscriber.
             // DEBT-FIREWALL-CRYPTO-FORMAT-001 FIX
-            FIREWALL_LOG_INFO("ChaCha20-Poly1305 decryption via CryptoTransport (seed.bin)",
-                "algorithm", config.transport.encryption.algorithm);
+            FIREWALL_LOG_INFO("ChaCha20-Poly1305 decryption via CryptoTransport (seed.bin)");
         } else {
             zmq_config.encryption_enabled = false;
             FIREWALL_LOG_INFO("Decryption disabled");

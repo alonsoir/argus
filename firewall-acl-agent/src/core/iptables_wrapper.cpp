@@ -16,7 +16,6 @@
 #include <sstream>
 #include <cstdio>  // [ARGUS-CADENA-D301]
 #include "firewall/iptables_wrapper.hpp"
-#include "argus/config_log.hpp"  // [CONFIG-REGISTRO-D359]
 #include "argus/safe_exec.hpp"   // CWE-78: execv() sin shell (Consejo 8/8 DAY 128) [SAFE-EXEC-COMMON-D346]
 
 #include <cstring>
@@ -458,7 +457,8 @@ std::vector<std::string> IPTablesWrapper::list_rules(
 //   <cadena> -m set --match-set <blacklist> src -j DROP
 // La cadena es config.blacklist_chain (iptables.chain_name del JSON). Idempotente: crea o vacia la cadena y deja un
 // solo salto. Rate limiting: NO se crea (la version anterior aceptaba toda conexion TCP nueva y se creaba aunque
-// enable_rate_limiting fuera false); con enable_rate_limiting=true solo se avisa (DEBT-FW-RATELIMIT-ACCEPT-ALL-001).
+// enable_rate_limiting fuera false; DEBT-FW-RATELIMIT-ACCEPT-ALL-001). [CONFIG-RETIRADOS-D361] iptables.enable_rate_limiting
+// y rate_limit_connections salieron del JSON: si un JSON los trae, [CONFIG-OBSOLETO].
 // Reglas heredadas en INPUT que usen los sets de aRGus: no se borran a ciegas; se avisa con la orden para retirarlas.
 // En dry_run se imprimen TODAS las ordenes (antes salia en la primera cadena).
 IPTablesResult<void> IPTablesWrapper::setup_base_rules(const FirewallConfig& config) {
@@ -544,13 +544,6 @@ IPTablesResult<void> IPTablesWrapper::setup_base_rules(const FirewallConfig& con
                 }
             }
         }
-    }
-    // 5. rate limiting: no se crea
-    if (config.enable_rate_limiting) {
-        ::argus::config_log::avisar_json(std::cerr, "firewall-acl-agent", "iptables.enable_rate_limiting", "true", "sin_uso",
-                                         "CFG_AVISO_RATE_LIMITING",
-                                         "NO se crea el límite de conexiones (la implementación anterior aceptaba toda conexión "
-                                         "TCP nueva; DEBT-FW-RATELIMIT-ACCEPT-ALL-001)");
     }
     std::cout << "[ARGUS-CADENA] INPUT -j " << ch << " en posicion 1 (saltos previos retirados=" << retirados
               << "); dentro: " << (config.protegidos_ipset.empty() ? "sin protegidos" : config.protegidos_ipset + " src,src RETURN")

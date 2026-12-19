@@ -66,7 +66,6 @@ int main() {
     fc.blacklist_chain = CH;
     fc.blacklist_ipset = BL;
     fc.protegidos_ipset = PROT;
-    fc.enable_rate_limiting = false;
     const std::vector<std::pair<std::string, std::string>> esp{{"192.168.100.20/32", "eth2"}, {"192.168.100.61/32", "eth2"}};
 
     IPSetConfig bl;

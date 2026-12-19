@@ -3,18 +3,8 @@
   "_version": "1.2.1",
   "_updated": "2025-02-08 - Day 52: Removed ipset singleton (use ipsets map), removed duplicate logging",
   "_phase": "Day 52 - Config Cleanup: Single source of truth",
-  "component": {
-    "name": "firewall-acl-agent",
-    "version": "1.2.1",
-    "mode": "packet_filtering",
-    "type": "firewall",
-    "role": "pipeline_endpoint"
-  },
   "operation": {
-    "dry_run": true,
-    "simulate_block": true,
-    "validation_strictness": "high",
-    "max_processing_delay_ms": 10
+    "dry_run": true
   },
   "ddos_shadow": {
     "_doc": "[DDOS-SHADOW-D293] Política por víctima {dst_ip, proto} en SOMBRA (docs/ml-heads/bloque1_day293.md): solo registra [SOMBRA-DDOS] INICIO/FIN, no bloquea. Ventanas de 1 s por time_context.mono_ns del evento (contrato temporal v1, [TIMEBASE-D295]): 1 ventana = 1 s de CLOCK_MONOTONIC del sniffer, inmune a saltos del reloj de pared; un evento con time_context ausente o anomalo no entra en ninguna ventana y se registra como [TIMEBASE-ANOMALIA]. enabled: true|false (defecto true). m: entero en [1, 1000], eventos DROP mínimos para que una ventana sea positiva (defecto 5). n: entero en [1, 60], ventanas de la cola (defecto 5). k: entero en [1, n], positivas en la cola para INICIO (defecto 3). hold_windows: entero en [1, 3600], VENTANAS sin positiva para FIN (defecto 30). resumen_s: entero en [1, 3600], segundos (reloj de pared) entre resúmenes [SOMBRA-DDOS] resumen (defecto 10) [DDOS-SHADOW-OBS-D293]. lag_max_valid_s: entero en [1, 86400], retraso sniffer->firewall (mismo nodo y boot_id) por encima del cual el evento es anomalo y no cuenta (defecto 600). anomalias_detalle_max: entero en [0, 1000], eventos anomalos detallados en el log por causa y periodo de resumen; el resto solo se cuenta (defecto 10). [SOMBRA-AISLADO-D311] El mismo tope rige las lineas [SOMBRA-DDOS] AISLADO (victima con DROP que nunca llego a episodio; no se bloquea nada): cada resumen va seguido de [SOMBRA-DDOS] aislados: drop= victimas= detalle_omitido= drop_pendientes_fuera= drop_pendientes_episodio=, de modo que ningun DROP se pierde en silencio. Campo ausente o inválido: defecto con [CONFIG-DEFAULT] y el agente arranca igual. Valores de LABORATORIO (validados solo en latencia; frente a FP pendientes de la batería v3).",
@@ -60,23 +50,13 @@
   "transport": {
     "compression": {
       "enabled": true,
-      "decompression_only": true,
-      "algorithm": "lz4",
-      "verify_checksum": true,
-      "adaptive_compression": false,
       "_comment": "Firewall only DECOMPRESSES input, does not compress output (no downstream)"
     },
     "encryption": {
       "enabled": true,
-      "decryption_only": true,
-      "etcd_token_required": true,
-      "algorithm": "chacha20-poly1305",
-      "key_size": 256,
-      "fallback_mode": "compressed_only",
       "_comment": "Firewall only DECRYPTS input, does not encrypt output (pipeline endpoint)"
     }
   },
-  "_comment_etcd": "UPDATED FOR DAY 23: Added crypto_token_path for decryption keys",
   "etcd": {
     "_doc": "[ETCD-CLIENTE-D316] Lo lee etcd_client::leer_bloque_etcd(). endpoints: 1-7 URLs https://host:puerto sin repetir; ca_file/cert_file/key_file: rutas absolutas legibles (identidad mTLS = CN del certificado). Si falta o falla alguno de esos cuatro: [CONFIG-AVISO] y sigue sin etcd. connection_timeout_ms [100,60000] defecto 5000; retry_attempts [1,10] defecto 3 (por direccion; sin respuesta o 5xx = reintento y luego la siguiente direccion, 4xx = respuesta final); retry_interval_ms [100,60000] defecto 1000; heartbeat_interval_seconds [5,300] defecto 30. Fuera de rango o ausente: [CONFIG-DEFAULT] y se sigue.",
     "endpoints": [
@@ -103,7 +83,6 @@
     "max_reconnect_interval_ms": 30000,
     "enable_reconnect": true,
     "high_water_mark": 1000,
-    "monitor_interval_sec": 30,
     "_comment": "Receives ENCRYPTED + COMPRESSED data from ml-detector on port 5572"
   },
   "_comment_ipsets": "DAY 52: Single source of truth - removed duplicate 'ipset' section",
@@ -114,29 +93,17 @@
       "hash_size": 1024,
       "max_elements": 1000,
       "timeout": 3600,
-      "comment": "ML Defender TEST blocked IPs",
-      "family": "inet",
-      "create_if_missing": true,
-      "flush_on_startup": false
+      "comment": "ML Defender TEST blocked IPs"
     }
   },
   "iptables": {
-    "chain_name": "ML_DEFENDER_TEST",
-    "default_policy": "ACCEPT",
-    "log_blocked": true,
-    "log_prefix": "ML_DEFENDER_TEST_DROP: ",
-    "enable_rate_limiting": false,
-    "rate_limit_connections": 100,
-    "create_chain": true,
-    "insert_rule_position": 1
+    "chain_name": "ML_DEFENDER_TEST"
   },
   "batch_processor": {
     "batch_size_threshold": 10,
     "batch_time_threshold_ms": 1000,
     "max_pending_ips": 100,
-    "min_confidence": 0.5,
-    "enable_batching": true,
-    "flush_on_shutdown": true
+    "min_confidence": 0.5
   },
   "recidivism": {
     "_comment": "RECIDIVISM-D276 -- escalado de castigo por reincidencia, vive en firewall no en los detectores",
@@ -150,155 +117,21 @@
     "max_tracked_ips": 100000,
     "overflow_log_path": "/vagrant/logs/lab/firewall_strike_overflow.log"
   },
-  "validation": {
-    "validate_ip_addresses": true,
-    "validate_confidence_scores": true,
-    "min_confidence_score": 0.5,
-    "max_confidence_score": 1.0,
-    "allowed_ip_ranges": [
-      "192.168.0.0/16",
-      "10.0.0.0/8",
-      "172.16.0.0/12"
-    ],
-    "block_localhost": false,
-    "block_gateway": false
-  },
   "logging": {
     "_doc": "[LOG-LEVEL-D296] level: debug|info|batch|ipset|warn|error|crash (nivel minimo que se escribe, en orden de gravedad). Defecto validado: info. debug solo lo activa el admin a proposito para diagnosticar en preproduccion o produccion: escribe ~25 lineas por evento (medido DAY296), cada una vaciada a disco. Ausente o invalido: info con [CONFIG-DEFAULT] y el agente arranca igual.",
     "level": "info",
-    "console": true,
-    "syslog": false,
-    "file": "/vagrant/logs/lab/firewall-agent.log",
-    "max_file_size_mb": 10,
-    "backup_count": 5,
-    "log_protobuf_messages": true,
-    "log_zmq_events": true,
-    "log_block_decisions": true,
-    "log_performance_metrics": true,
-    "_new_day23": {
-      "log_decryption_events": true,
-      "log_decompression_events": true,
-      "log_crypto_token_retrieval": true
-    }
+    "file": "/vagrant/logs/lab/firewall-agent.log"
   },
   "_comment_csv_batch_logger": "DAY 59: HMAC-signed CSV logging for RAG ingestion",
   "csv_batch_logger": {
-    "enabled": true,
     "output_dir": "/vagrant/logs/firewall_logs",
-    "batch_size": 100,
-    "batch_timeout_sec": 5,
     "_comment": "Generates CSV batches with HMAC signatures for tamper detection"
-  },
-  "metrics": {
-    "enable_export": true,
-    "export_interval_sec": 30,
-    "export_format": "json",
-    "export_file": "/vagrant/logs/lab/firewall-metrics.json",
-    "track_zmq_messages": true,
-    "track_processing_times": true,
-    "track_memory_usage": true,
-    "_new_day23": {
-      "track_decryption_times": true,
-      "track_decompression_times": true,
-      "track_decryption_failures": true
-    }
-  },
-  "health_check": {
-    "enable": true,
-    "check_interval_sec": 30,
-    "ipset_health_check": true,
-    "iptables_health_check": true,
-    "zmq_connection_check": true,
-    "max_failures_before_restart": 5,
-    "restart_delay_sec": 10,
-    "_new_day23": {
-      "etcd_connection_check": true,
-      "crypto_token_availability_check": true
-    }
-  },
-  "performance": {
-    "max_processing_threads": 2,
-    "queue_size": 100,
-    "processing_timeout_ms": 5000,
-    "enable_memory_pools": true,
-    "memory_pool_size": 100
-  },
-  "security": {
-    "require_zmq_topic": true,
-    "validate_message_signature": false,
-    "max_message_size_bytes": 65536,
-    "allowed_senders": [],
-    "enable_rate_limiting": true,
-    "max_messages_per_second": 1000,
-    "_new_day23": {
-      "verify_decryption_integrity": true,
-      "verify_decompression_checksum": true,
-      "max_decryption_failures_per_minute": 10
-    }
-  },
-  "debug": {
-    "log_raw_protobuf": true,
-    "log_deserialization_errors": true,
-    "log_zmq_connection_events": true,
-    "log_batch_processing": true,
-    "log_memory_allocations": false,
-    "enable_core_dumps": false,
-    "_new_day23": {
-      "log_encrypted_data_hex": false,
-      "log_decompressed_data_size": true,
-      "log_crypto_operations": true
-    }
-  },
-  "testing": {
-    "simulate_messages": false,
-    "test_message_interval_ms": 5000,
-    "test_ip_addresses": [
-      "192.168.1.100",
-      "10.0.0.50",
-      "172.16.1.200"
-    ],
-    "auto_start_test_mode": false
-  },
-  "_integration_notes": {
-    "day52_changes": [
-      "Removed 'ipset' singleton section (was duplicate of ipsets.blacklist)",
-      "Removed 'operation.log_directory' (duplicate of logging.file)",
-      "Removed 'operation.enable_debug_logging' (duplicate of logging.level)",
-      "Single source of truth: ipsets.blacklist and ipsets.whitelist"
-    ],
-    "day23_changes": [
-      "Added 'transport' section with decryption_only + decompression_only",
-      "Updated 'etcd' section with crypto_token_path for decryption keys",
-      "Added Day 23 specific logging/metrics/security flags",
-      "Maintained ALL existing working configuration (zmq, ipset, iptables, etc.)"
-    ],
-    "processing_flow": [
-      "1. Receive ZMQ message from ml-detector (encrypted + compressed)",
-      "2. Decrypt with ChaCha20-Poly1305 using token from etcd",
-      "3. Decompress with LZ4",
-      "4. Parse protobuf (PacketEvent)",
-      "5. Apply IPTables/IPSet rules"
-    ],
-    "ipset_iptables_relationship": [
-      "ipset: Hash table data structure for storing IP lists (O(1) lookup)",
-      "iptables: Firewall engine that applies DROP rules using ipset lookup",
-      "Rule: iptables -A INPUT -m set --match-set ml_defender_blacklist_test src -j DROP"
-    ],
-    "dependencies": [
-      "Requires: etcd-client library integration",
-      "Requires: OpenSSL for ChaCha20-Poly1305",
-      "Requires: LZ4 library",
-      "Requires: Code modifications in main.cpp"
-    ]
   },
   "identity": {
     "_comment": "ADR-013 \u2014 provision.sh es el unico responsable de crear estas claves.",
     "_phase": "PHASE 1: seed.bin en claro chmod 0600. PHASE 2: seed.enc via seed-client.",
     "component_id": "firewall-acl-agent",
-    "keys_dir": "/etc/ml-defender/firewall-acl-agent",
-    "public_key": "/etc/ml-defender/firewall-acl-agent/public.pem",
-    "private_key": "/etc/ml-defender/firewall-acl-agent/private.pem",
-    "seed_bin": "/etc/ml-defender/firewall-acl-agent/seed.bin"
+    "keys_dir": "/etc/ml-defender/firewall-acl-agent"
   },
   "plugins": {
     "enabled": []
@@ -320,22 +153,5 @@
   "irp": {
     "_comment_isolate_json": "[RUTA-CONFIG-D356] Ruta absoluta del isolate.json del IRP (la misma que lee argus-network-isolate con --config). Formato: cadena no vacía bajo /etc/ml-defender/. Si falta, no es cadena, está vacía o sale de /etc/ml-defender/, se aplica el defecto /etc/ml-defender/firewall-acl-agent/isolate.json con un aviso [CONFIG-DEFAULT] y su motivo, y el firewall arranca igual (regla DAY291). Cada arranque deja una línea [CONFIG] o [CONFIG-DEFAULT] con el valor aplicado.",
     "isolate_json": "/etc/ml-defender/firewall-acl-agent/isolate.json"
-  },
-  "_comment_alerting": "[RUTA-CONFIG-D356] OBSOLETO: el firewall no envía alertas desde que se retiró alert_client (DEBT-ALERTING-VAULT-001). El bloque no se aplica; si llega, cada arranque lo avisa con [CONFIG-OBSOLETO]. Se mantiene para no romper plantillas y se retirará en un mantenimiento (DEBT-CONFIG-OBSOLETOS-RETIRAR-001).",
-  "alerting": {
-    "enabled": false,
-    "providers": [
-      {
-        "type": "discord",
-        "enabled": false,
-        "webhook_url": ""
-      },
-      {
-        "type": "telegram",
-        "enabled": false,
-        "bot_token": "",
-        "chat_id": ""
-      }
-    ]
   }
 }
