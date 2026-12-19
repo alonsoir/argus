@@ -101,6 +101,8 @@ if [ "$COMP" != etcd-server ]; then
 fi
 if [ "$COMP" = firewall-acl-agent ]; then
   n=$(grep -c "^\[CONFIG\] comp=$COMP campo=isolate\..* origen=json " "$T/bien.log"); [ "$n" = 16 ]; ver $? "C1 y los 16 de isolate.json ($n)"
+  # [CONFIG-RETIRADOS-D361] su JSON ya no trae nada que el firewall no lea
+  n=$(grep -c "^\[CONFIG-OBSOLETO\] comp=$COMP " "$T/bien.log"); [ "$n" = 0 ]; ver $? "C1 ningún campo obsoleto ($n)"
 fi
 
 preparar "$P/mal.json" "${PREPARAR}d[\"config_avisos\"][\"repetir_segundos\"] = 60; $ROMPER" || { echo "❌ no se pudo preparar el JSON"; exit 1; }

@@ -31,11 +31,6 @@ inline constexpr const char* kPrefijoConfig      = "/etc/ml-defender/";
 //===----------------------------------------------------------------------===//
 struct OperationConfig {
     bool dry_run = true;
-    std::string log_directory = "/vagrant/firewall-acl-agent/build/logs";
-    bool enable_debug_logging = true;
-    bool simulate_block = true;
-    std::string validation_strictness = "high";
-    int max_processing_delay_ms = 10;
 };
 
 //===----------------------------------------------------------------------===//
@@ -50,7 +45,6 @@ struct ZMQConfigNew {
     int max_reconnect_interval_ms = 30000;
     bool enable_reconnect = true;
     int high_water_mark = 1000;
-    int monitor_interval_sec = 30;
 };
 
 //===----------------------------------------------------------------------===//
@@ -63,9 +57,6 @@ struct IPSetConfigNew {
     int max_elements = 1000;
     int timeout = 3600;
     std::string comment = "ML Defender TEST blocked IPs";
-    std::string family = "inet";
-    bool create_if_missing = true;
-    bool flush_on_startup = false;
 };
 
 //===----------------------------------------------------------------------===//
@@ -73,13 +64,6 @@ struct IPSetConfigNew {
 //===----------------------------------------------------------------------===//
 struct IPTablesConfigNew {
     std::string chain_name = "ML_DEFENDER_TEST";
-    std::string default_policy = "ACCEPT";
-    bool log_blocked = true;
-    std::string log_prefix = "ML_DEFENDER_TEST_DROP: ";
-    bool enable_rate_limiting = false;
-    int rate_limit_connections = 100;
-    bool create_chain = true;
-    int insert_rule_position = 1;
 };
 
 //===----------------------------------------------------------------------===//
@@ -90,8 +74,6 @@ struct BatchProcessorConfigNew {
     int batch_time_threshold_ms = 1000;
     int max_pending_ips = 100;
     float min_confidence = 0.5f;
-    bool enable_batching = true;
-    bool flush_on_shutdown = true;
 };
 
 //===----------------------------------------------------------------------===//
@@ -108,43 +90,18 @@ struct RecidivismConfigNew {
 };
 
 //===----------------------------------------------------------------------===//
-// Validation Configuration
-//===----------------------------------------------------------------------===//
-struct ValidationConfig {
-    bool validate_ip_addresses = true;
-    bool validate_confidence_scores = true;
-    float min_confidence_score = 0.5f;
-    float max_confidence_score = 1.0f;
-    std::vector<std::string> allowed_ip_ranges = {
-        "192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"
-    };
-    bool block_localhost = false;
-    bool block_gateway = false;
-};
-
-//===----------------------------------------------------------------------===//
 // Logging Configuration
 //===----------------------------------------------------------------------===//
 struct LoggingConfigNew {
     std::string level = "debug";
-    bool console = true;
-    bool syslog = false;
     std::string file = "/vagrant/logs/lab/firewall-agent.log";
-    int max_file_size_mb = 10;
-    int backup_count = 5;
-    bool log_protobuf_messages = true;
-    bool log_zmq_events = true;
-    bool log_block_decisions = true;
-    bool log_performance_metrics = true;
 };
     //===----------------------------------------------------------------------===//
     // CSV Batch Logger Configuration (Day 59)
     //===----------------------------------------------------------------------===//
+    // [CONFIG-RETIRADOS-D361] solo output_dir: el directorio de los CSV de bloqueos (ZMQSubscriber::Config::log_directory)
     struct CsvBatchLoggerConfig {
-        bool enabled = false;
         std::string output_dir;
-        int batch_size = 100;
-        int batch_timeout_sec = 5;
     };
     //===----------------------------------------------------------------------===//
     // Etcd Configuration
@@ -158,18 +115,13 @@ struct LoggingConfigNew {
     //===----------------------------------------------------------------------===//
     // Transport Configuration (Day 23)
     //===----------------------------------------------------------------------===//
+    // [CONFIG-RETIRADOS-D361] solo enabled: LZ4 y ChaCha20-Poly1305 los fija CryptoTransport (ADR-013)
     struct CompressionConfig {
         bool enabled = false;
-        bool decompression_only = true;
-        std::string algorithm = "lz4";
     };
 
     struct EncryptionConfig {
         bool enabled = false;
-        bool decryption_only = true;
-        bool etcd_token_required = true;
-        std::string algorithm = "chacha20-poly1305";
-        std::string fallback_mode = "compressed_only";
     };
 
     struct TransportConfig {
@@ -241,7 +193,6 @@ struct FirewallAgentConfig {
     IPTablesConfigNew iptables;
     BatchProcessorConfigNew batch_processor;
     RecidivismConfigNew recidivism;   // RECIDIVISM-D276
-    ValidationConfig validation;
     LoggingConfigNew logging;
     EtcdConfig etcd;
     TransportConfig transport;  // ✅ Day 23: AÑADIR ESTA LÍNEA
@@ -273,10 +224,12 @@ public:
     // tipo, vacía o fuera del prefijo -> kRutaIsolateDefecto con [CONFIG-DEFAULT] y su motivo; si vale, [CONFIG].
     // Nunca lanza (regla DAY291). Una línea clave=valor por llamada, en el registro (argus/config_registro.hpp).
     static std::string leer_ruta_isolate(const Json::Value& root, ::argus::config_log::Registro& reg);
-    // [RUTA-CONFIG-D356] bloques del JSON que el firewall ya no aplica (hoy, alerting: DEBT-ALERTING-VAULT-001): una
-    // línea [CONFIG-OBSOLETO] por bloque presente, para que una plantilla vieja no pase en silencio. Decisión de Alonso
-    // DAY356: se avisan ahora y se retiran en un mantenimiento (DEBT-CONFIG-OBSOLETOS-RETIRAR-001).
+    // [CONFIG-RETIRADOS-D361] campos y bloques que el firewall ya no lee y que salieron del JSON de referencia (alerting
+    // incluido, DEBT-ALERTING-VAULT-001): una línea [CONFIG-OBSOLETO] por cada uno que traiga el JSON, para que una
+    // plantilla vieja no pase en silencio; el agente arranca igual (decisión de Alonso DAY360). Nunca lanza.
     static void avisar_obsoletos(const Json::Value& root, ::argus::config_log::Registro& reg);
+    // [CONFIG-RETIRADOS-D361] la lista que avisa avisar_obsoletos ("a.b.c"; "*" vale cualquier clave: ipsets.*.family)
+    static std::vector<std::string> campos_retirados();
     // public para testabilidad directa — valida CIDRs contra inyección (DEBT-AUTONOMY-REACTOR-CWE78-001)
     static AutonomyConfig parse_autonomy(const Json::Value& json,
                                          const std::string& config_path);
@@ -298,7 +251,6 @@ private:
     static IPTablesConfigNew parse_iptables(const Json::Value& json);
     static BatchProcessorConfigNew parse_batch_processor(const Json::Value& json);
     static RecidivismConfigNew parse_recidivism(const Json::Value& json, ::argus::config_log::Registro& reg);  // RECIDIVISM-D276
-    static ValidationConfig parse_validation(const Json::Value& json);
     static LoggingConfigNew parse_logging(const Json::Value& json);
     static EtcdConfig parse_etcd(const Json::Value& json);
     static TransportConfig parse_transport(const Json::Value& json);  // ✅ Day 23: AÑADIR

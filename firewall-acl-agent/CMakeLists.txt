@@ -518,6 +518,17 @@ if(BUILD_TESTS)
     target_link_libraries(test_config_firewall PRIVATE firewall_core)
     add_test(NAME test_config_firewall COMMAND test_config_firewall)
 
+    # test_config_retirados - DAY361 [CONFIG-RETIRADOS-D361] los campos del firewall.json que ningún código leía
+    # (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001): el JSON del repo ya no los trae y, si uno antiguo los trae, cada uno sale con
+    # [CONFIG-OBSOLETO] y el agente carga igual. El cargador de verdad; sin root
+    add_executable(test_config_retirados
+            tests/unit/test_config_retirados.cpp
+    )
+    target_compile_definitions(test_config_retirados PRIVATE
+            FIREWALL_JSON="${CMAKE_CURRENT_SOURCE_DIR}/config/firewall.json")
+    target_link_libraries(test_config_retirados PRIVATE firewall_core)
+    add_test(NAME test_config_retirados COMMAND test_config_retirados)
+
 # ── Test A: Autonomy E2E DAY 156 ─────────────────────────────────────────────
 add_executable(test_autonomy_e2e
     tests/test_autonomy_e2e.cpp

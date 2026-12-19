@@ -270,14 +270,14 @@ TEST(RutaIsolate, ObsoletosSeAvisan) {
     std::ostringstream os;
     argus::config_log::Registro reg("firewall-acl-agent", os);
     ConfigLoader::avisar_obsoletos(raiz, reg);
-    EXPECT_EQ(os.str(), "");  // sin alerting, nada
+    EXPECT_EQ(os.str(), "");  // sin alerting, nada (la lista entera la prueba test_config_retirados [CONFIG-RETIRADOS-D361])
     raiz["alerting"] = Json::Value(Json::objectValue);
     raiz["alerting"]["enabled"] = false;
     ConfigLoader::avisar_obsoletos(raiz, reg);
     const std::string l = os.str();
     EXPECT_EQ(l.rfind("[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=alerting ", 0), 0u) << l;
     EXPECT_NE(l.find(" motivo=sin_uso "), std::string::npos) << l;
-    EXPECT_NE(l.find("DEBT-CONFIG-OBSOLETOS-RETIRAR-001"), std::string::npos) << l;
+    EXPECT_NE(l.find("abre una PR"), std::string::npos) << l;  // [CONFIG-RETIRADOS-D361] alerting salió del JSON
     EXPECT_EQ(l.find('\n'), l.size() - 1) << l;
     EXPECT_EQ(reg.resumen(), "");  // un obsoleto no cambia nada: no se repite
 }

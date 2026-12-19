@@ -137,7 +137,8 @@ int main() {
     // set_type 1, escalera 1, isolate_json 1, sombra 9, mitigación 4, hmac 1, protegidos 7, antispoof 6, nivel 1, repetir 1
     const size_t n = una_linea_por_campo(bien.log, "1 firewall.json");
     comprueba(n == 32, "1 firewall.json: 32 campos dichos con [CONFIG]", std::to_string(n));
-    comprueba(cuenta(bien.log, "[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=alerting ") == 1, "1 alerting, obsoleto, una vez");
+    // [CONFIG-RETIRADOS-D361] alerting salió del JSON: el del repo no trae nada obsoleto (lo demás, test_config_retirados)
+    comprueba(cuenta(bien.log, "[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=") == 0, "1 ningún campo obsoleto");
     comprueba(tiene(bien.log, " campo=recidivism.strike_durations_sec valor=[3600,86400,604800,2073600] origen=json "), "1 la escalera");
     const auto& a = bien.c;
 
@@ -200,7 +201,7 @@ int main() {
     comprueba(cuenta(mal.log, " origen=ninguno motivo=formato id=CFG_SIN_DEFECTO ") == 1 && cuenta(mal.log, " origen=ninguno motivo=tipo ") == 1 &&
                   cuenta(mal.log, "[CONFIG-AVISO] comp=firewall-acl-agent campo=protegidos.antispoof valor=\"\" origen=ninguno motivo=regla ") == 1,
               "3 motivos de los avisos (formato, tipo, regla)");
-    comprueba(cuenta(mal.log, "[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=") == 3, "3 obsoletos: alerting, hold_s y ddos_protegidos");
+    comprueba(cuenta(mal.log, "[CONFIG-OBSOLETO] comp=firewall-acl-agent campo=") == 2, "3 obsoletos: hold_s y ddos_protegidos");
     const auto p3 = por_arreglar(mal, "3");
     comprueba(p3 == "defectos=8 avisos=3 campos=ipsets.blacklist.set_type,recidivism.strike_durations_sec,"
                   "irp.isolate_json,ddos_shadow.k,ddos_mitigacion.habilitada,protegidos.hospital_id,protegidos.despliegue_id,"
