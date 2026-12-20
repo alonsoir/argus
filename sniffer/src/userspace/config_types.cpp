@@ -158,25 +158,3 @@ bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig
         return false;
     }
 }
-
-// Stub implementations for validate functions (not used but declared in header)
-void validate_component_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_profiles_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_capture_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_buffers_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_threading_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_kernel_space_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_user_space_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_time_windows_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_network_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_zmq_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_transport_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_etcd_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_processing_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_auto_tuner_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_monitoring_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_logging_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_protobuf_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_security_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_backpressure_section(const Json::Value&, StrictSnifferConfig&, bool) {}
-void validate_fast_detector_section(const Json::Value&, StrictSnifferConfig&, bool) {}

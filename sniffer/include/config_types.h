@@ -25,40 +25,6 @@
 #include "dual_nic_manager.hpp"  // [CONFIG-CAMPOS-D362] DespliegueConfig
 
 // ============================================================================
-// MACROS DE VALIDACIÓN ESTRICTA JSON
-// ============================================================================
-
-#define REQUIRE_FIELD(json_obj, field_name, field_type) \
-    do { \
-        if (!json_obj.isMember(field_name)) { \
-            throw std::runtime_error("CAMPO REQUERIDO FALTANTE: " + std::string(field_name) + " en sección " + #json_obj); \
-        } \
-        if (!json_obj[field_name].is##field_type()) { \
-            throw std::runtime_error("TIPO INCORRECTO: " + std::string(field_name) + " debe ser " + #field_type + " en sección " + #json_obj); \
-        } \
-    } while(0)
-
-#define REQUIRE_ARRAY(json_obj, field_name) \
-    do { \
-        if (!json_obj.isMember(field_name)) { \
-            throw std::runtime_error("ARRAY REQUERIDO FALTANTE: " + std::string(field_name) + " en sección " + #json_obj); \
-        } \
-        if (!json_obj[field_name].isArray()) { \
-            throw std::runtime_error("TIPO INCORRECTO: " + std::string(field_name) + " debe ser Array en sección " + #json_obj); \
-        } \
-    } while(0)
-
-#define REQUIRE_OBJECT(json_obj, field_name) \
-    do { \
-        if (!json_obj.isMember(field_name)) { \
-            throw std::runtime_error("OBJETO REQUERIDO FALTANTE: " + std::string(field_name) + " en sección " + #json_obj); \
-        } \
-        if (!json_obj[field_name].isObject()) { \
-            throw std::runtime_error("TIPO INCORRECTO: " + std::string(field_name) + " debe ser Object en sección " + #json_obj); \
-        } \
-    } while(0)
-
-// ============================================================================
 // ESTRUCTURAS DE CONFIGURACIÓN
 // ============================================================================
 
@@ -292,26 +258,6 @@ void signal_handler(int signum);
 
 // JSON configuration loading - STRICT MODE
 bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig& config, bool verbose);
-void validate_component_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_profiles_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_capture_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_buffers_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_threading_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_kernel_space_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_user_space_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_time_windows_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_network_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_zmq_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_transport_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_etcd_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_processing_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_auto_tuner_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_monitoring_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_protobuf_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_logging_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_security_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_backpressure_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
-void validate_fast_detector_section(const Json::Value& root, StrictSnifferConfig& config, bool verbose);
 
 // Configuration display
 void print_complete_config(const StrictSnifferConfig& config, bool verbose);

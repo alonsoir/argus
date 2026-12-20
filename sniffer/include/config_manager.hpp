@@ -135,10 +135,6 @@ struct SnifferConfig {
     ::argus::flowtable::FlowTableParams flow_table{};  // [FLOW-TABLE-D308]
     ::argus::config_log::Registro registro{"sniffer", std::cout};  // [CONFIG-REGISTRO-D359] lo que no sale del JSON
     long long avisos_repetir_segundos = ::argus::config_log::kRepetirDefecto;
-
-    // Validation methods
-    bool is_valid() const;
-    std::vector<std::string> validate() const;
 };
 
 // Enhanced ConfigManager
@@ -147,13 +143,7 @@ public:
     // Load configuration from JSON file
     static std::unique_ptr<SnifferConfig> load_from_file(const std::string& config_path);
 
-    // Validation
-    static void validate_config(const SnifferConfig& config);
-    static void validate_threading_config(const ThreadingConfig& threading);
-    static void validate_zmq_config(const ZmqConfig& zmq);
-
     // Utilities
-    static void fail_fast(const std::string& error_message);
     static void log_config_summary(const SnifferConfig& config);
 
     // [CONFIG-RETIRADOS-D362] un [CONFIG-OBSOLETO] por cada campo retirado que traiga el JSON; la lista, para los tests
