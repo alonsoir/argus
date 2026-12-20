@@ -205,7 +205,10 @@ bool ruta_o_vacio(const std::string& s) { return s.empty() || (s.front() == '/' 
 
 std::string lista_json(const std::vector<long long>& v) {
     std::string r = "[";
-    for (std::size_t i = 0; i < v.size(); ++i) r += (i ? "," : "") + std::to_string(v[i]);
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        if (i) r += ',';  // por partes: "," + un temporal da un -Wstringop-overflow falso en GCC 12.2 con -flto
+        r += std::to_string(v[i]);
+    }
     return r + "]";
 }
 

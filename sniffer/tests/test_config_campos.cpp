@@ -112,7 +112,10 @@ void poner(Json::Value& j, const std::string& ruta, const Json::Value& v) {
 template <class T>
 std::string lista(const std::vector<T>& v) {
     std::string r = "[";
-    for (size_t i = 0; i < v.size(); ++i) r += (i ? "," : "") + std::to_string(v[i]);
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (i) r += ',';  // por partes: "," + un temporal da un -Wstringop-overflow falso en GCC 12.2 con -flto
+        r += std::to_string(v[i]);
+    }
     return r + "]";
 }
 std::string num(double x) {
