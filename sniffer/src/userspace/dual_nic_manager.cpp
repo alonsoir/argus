@@ -117,15 +117,6 @@ bool DualNICManager::validate_interfaces() {
     return true;
 }
 
-InterfaceConfig DualNICManager::get_interface_by_name(const std::string& name) const {
-    for (const auto& iface : interfaces_) {
-        if (iface.name == name) {
-            return iface;
-        }
-    }
-    throw std::runtime_error("Interface not found: " + name);
-}
-
 void DualNICManager::enable_ip_forwarding() {
     if (deployment_mode_ != "dual" && deployment_mode_ != "gateway-only") {
         std::cout << "[DualNICManager] IP forwarding not needed for " << deployment_mode_ << std::endl;

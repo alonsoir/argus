@@ -43,7 +43,6 @@ namespace sniffer {
 
         // Getters
         const std::vector<InterfaceConfig>& get_interfaces() const { return interfaces_; }
-        InterfaceConfig get_interface_by_name(const std::string& name) const;
         bool is_dual_mode() const { return deployment_mode_ == "dual"; }
         std::string get_deployment_mode() const { return deployment_mode_; }
 

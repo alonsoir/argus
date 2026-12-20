@@ -253,46 +253,8 @@ struct PacketInfo {
 // DECLARACIONES DE FUNCIONES
 // ============================================================================
 
-// Signal handling
-void signal_handler(int signum);
-
 // JSON configuration loading - STRICT MODE
 bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig& config, bool verbose);
-
-// Configuration display
-void print_complete_config(const StrictSnifferConfig& config, bool verbose);
-void print_config_summary(const StrictSnifferConfig& config);
-
-// etcd integration
-bool initialize_etcd_connection(const StrictSnifferConfig& config, bool verbose);
-std::string get_encryption_token_from_etcd(bool verbose);
-void etcd_heartbeat_thread(const StrictSnifferConfig& config, DetailedStats& stats);
-
-// Subsystem initialization
-bool initialize_compression(const StrictSnifferConfig& config, bool verbose);
-bool initialize_zmq_pool(const StrictSnifferConfig& config, bool verbose);
-bool initialize_protobuf(const StrictSnifferConfig& config, bool verbose);
-
-// Packet capture and processing
-int create_advanced_raw_socket(const std::string& interface, const StrictSnifferConfig& config, bool verbose);
-bool parse_advanced_packet(const uint8_t* packet_data, size_t packet_len, PacketInfo& info, const StrictSnifferConfig& config);
-void extract_ml_features(PacketInfo& info, const StrictSnifferConfig& config);
-void process_and_send_advanced_packet(const PacketInfo& packet_info, const StrictSnifferConfig& config, DetailedStats& stats);
-
-// Threading functions
-void packet_capture_thread(const StrictSnifferConfig& config, DetailedStats& stats);
-void kernel_space_monitor_thread(const StrictSnifferConfig& config, DetailedStats& stats);
-void user_space_processor_thread(const StrictSnifferConfig& config, DetailedStats& stats);
-void zmq_sender_thread(const StrictSnifferConfig& config, DetailedStats& stats);
-void detailed_stats_display_thread(const StrictSnifferConfig& config, DetailedStats& stats);
-
-// Monitoring and alerts
-void check_and_report_alerts(const StrictSnifferConfig& config, const DetailedStats& stats);
-void log_performance_metrics(const StrictSnifferConfig& config, const DetailedStats& stats);
-
-// Cleanup
-void cleanup_subsystems();
-void print_final_statistics(const StrictSnifferConfig& config, const DetailedStats& stats);
 
 // ============================================================================
 // DECLARACIONES EXTERN DE VARIABLES GLOBALES
