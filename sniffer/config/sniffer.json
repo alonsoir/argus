@@ -7,14 +7,12 @@
       "v3.3 (2025-12-01): Added dual-NIC deployment support for host-based + gateway modes",
       "v3.3.1 (2025-12-02): Adapted for Day 8 testing - eth1 (WAN) + eth3 (LAN) mapping",
       "v3.3.2 (2025-12-07): Fixed for Day 11 - eth1 (WAN) + eth2 (LAN) after removing public_network",
-      "v3.3.3 (2025-12-08): DAY 12 - Externalized Fast Detector thresholds (Via Appia Quality)"
+      "v3.3.3 (2025-12-08): DAY 12 - Externalized Fast Detector thresholds (Via Appia Quality)",
+      "v3.4 (DAY362): fuera los campos que no usa nadie y los perfiles; capture.interface vuelve a capture (antes la ponia el perfil activo)"
     ]
   },
   "component": {
-    "name": "cpp_evolutionary_sniffer",
-    "version": "3.3.3",
-    "mode": "kernel_user_hybrid",
-    "kernel_version_required": "6.1.0"
+    "name": "cpp_evolutionary_sniffer"
   },
   "deployment": {
     "_comment": "Dual-NIC deployment configuration - Day 11 Stable Testing",
@@ -37,49 +35,15 @@
     "host_interface": {
       "name": "eth1",
       "role": "wan",
-      "mode": "host-based",
-      "description": "WAN-facing interface (192.168.56.20) - protects the host from OSX attacks",
-      "xdp_mode": "native",
-      "promiscuous": true,
-      "capture_direction": "ingress_only",
       "_behavior": "Captures packets DESTINED to this host (interface_mode=1)",
       "_day11_test": "Attack from OSX: nmap, hping3 → 192.168.56.20"
     },
     "gateway_interface": {
       "name": "eth2",
       "role": "lan",
-      "mode": "gateway",
-      "description": "LAN-facing interface (192.168.100.1) - inspects transit traffic",
-      "xdp_mode": "native",
-      "promiscuous": true,
-      "capture_direction": "bidirectional",
       "_behavior": "Captures ALL transit traffic passing through (interface_mode=2)",
       "_day11_test": "PCAP replay: tcpreplay -i eth1 --mbps=1-10 dataset.pcap from client VM",
       "_fix": "Changed from eth3 to eth2 after removing public_network bridge"
-    },
-    "network_settings": {
-      "enable_ip_forwarding": true,
-      "enable_nat": false,
-      "_nat_note": "NAT disabled for Day 11 testing - pure inspection mode",
-      "enable_bridge_mode": false,
-      "mtu": 1500,
-      "txqueuelen": 10000
-    },
-    "performance": {
-      "expected_throughput_gbps": 0.1,
-      "max_pps_per_interface": 10000,
-      "target_latency_us": 100,
-      "buffer_tuning": {
-        "rx_ring_size": 4096,
-        "tx_ring_size": 4096
-      },
-      "_day11_reality": "XDP Generic in VirtualBox: ~1-5 Mbps sustained, ~1000 pps"
-    },
-    "detection": {
-      "differentiate_by_interface": true,
-      "tag_events_with_source": true,
-      "interface_specific_thresholds": false,
-      "_future": "Potential for different thresholds WAN vs LAN"
     },
     "hardware_requirements": {
       "_minimum_testing": {
@@ -102,97 +66,22 @@
         "x86_n100_mini_pc": "~1 Gbps (sweet spot for SMB)",
         "virtualbox_xdp_generic": "~1-5 Mbps (Day 11 lab environment)"
       }
-    },
-    "validation_mode": {
-      "enabled": false,
-      "libpcap_replay": true,
-      "pcap_source_interface": "eth1",
-      "accept_any_dst_ip": true,
-      "_use_case": "For PCAP replay testing (CTU-13, tcpreplay samples) from client VM",
-      "_day11": "Client VM replays via eth1, captured on defender eth2 gateway"
     }
   },
   "node_id": "cpp_sniffer_v33_day12",
   "cluster_name": "ml-defender-dual-nic-stable",
-  "profiles": {
-    "lab": {
-      "capture_interface": "eth1",
-      "promiscuous_mode": true,
-      "af_xdp_enabled": true,
-      "worker_threads": 2,
-      "compression_level": 1,
-      "_note": "Day 11 testing profile - eth1 (WAN-facing)"
-    },
-    "cloud": {
-      "capture_interface": "eth0",
-      "promiscuous_mode": false,
-      "af_xdp_enabled": true,
-      "worker_threads": 8,
-      "compression_level": 3
-    },
-    "bare_metal": {
-      "capture_interface": "eth0",
-      "promiscuous_mode": true,
-      "af_xdp_enabled": true,
-      "worker_threads": 16,
-      "compression_level": 1,
-      "cpu_affinity_enabled": true
-    },
-    "dual_nic": {
-      "_new": "Day 11 - Dual-NIC stable testing profile",
-      "capture_interface": "eth1",
-      "_note": "Primary WAN interface eth1, gateway eth2 configured via deployment section",
-      "promiscuous_mode": true,
-      "af_xdp_enabled": true,
-      "worker_threads": 6,
-      "compression_level": 1,
-      "cpu_affinity_enabled": false,
-      "_day11_config": "6 workers for dual-NIC load (8GB RAM, 6 cores available, eth2 gateway)"
-    }
-  },
-  "profile": "dual_nic",
   "capture": {
-    "mode": "ebpf_skb",
-    "xdp_flags": [
-      "XDP_FLAGS_UPDATE_IF_NOEXIST"
-    ],
-    "promiscuous_mode": true,
     "_comment_filter": "Hybrid filtering system v3.2 - Dynamic BPF Maps",
+    "interface": "eth1",
     "filter": {
-      "version": "1.0",
-      "mode": "hybrid",
       "excluded_ports": [
         22
       ],
       "included_ports": [],
       "default_action": "capture"
-    },
-    "buffer_size": 65536,
-    "min_packet_size": 20,
-    "max_packet_size": 65536,
-    "included_protocols": [
-      "tcp",
-      "udp",
-      "icmp"
-    ],
-    "af_xdp": {
-      "enabled": false,
-      "queue_id": 0,
-      "frame_size": 2048,
-      "fill_ring_size": 2048,
-      "comp_ring_size": 2048,
-      "tx_ring_size": 2048,
-      "rx_ring_size": 2048,
-      "umem_size": 16777216
     }
   },
   "buffers": {
-    "ring_buffer_entries": 65536,
-    "user_processing_queue_depth": 300,
-    "protobuf_serialize_buffer_size": 65536,
-    "zmq_send_buffer_size": 262144,
-    "flow_state_buffer_entries": 500000,
-    "statistics_buffer_entries": 10000,
     "batch_processing_size": 4
   },
   "threading": {
@@ -200,7 +89,6 @@
     "feature_processor_threads": 1,
     "zmq_sender_threads": 1,
     "statistics_collector_threads": 1,
-    "total_worker_threads": 4,
     "cpu_affinity": {
       "enabled": false,
       "ring_consumers": [
@@ -255,32 +143,7 @@
     "_doc_ddos_victim_estado_volcado_ventanas": "entero, rango [5, 3600], defecto 60 (1 min con ventanas de 1000 ms). [DDOS-ESTADO-PERSIST-D299] Cada cuantas ventanas se vuelca el estado: es lo que se pierde como mucho con un kill -9 o un corte de luz (la parada ordenada vuelca siempre). Defecto SEGURO, no optimo: calibrar en cada instalacion.",
     "ddos_victim_estado_volcado_ventanas": 60,
     "_doc_ddos_victim_estado_max_edad_ventanas": "entero, rango [60, 604800], defecto 86400 (1 dia con ventanas de 1000 ms). [DDOS-ESTADO-PERSIST-D299] Un volcado mas viejo se descarta al arrancar (aviso y arranque en frio). Largo a proposito: un DDoS puede durar dias y el estado restaurado se corrige solo (una victima normal reaprende en unas 10 ventanas; una bajo presion sale cuando su trafico vuelve a la base). Tambien se descarta un volcado con fecha futura o con otro ddos_kernel_agg_interval_ms. Defecto SEGURO, no optimo.",
-    "ddos_victim_estado_max_edad_ventanas": 86400,
-    "xdp_mode": "skb",
-    "ring_buffer_size": 1048576,
-    "max_flows_in_kernel": 500000,
-    "kernel_features": [
-      "source_ip",
-      "destination_ip",
-      "source_port",
-      "destination_port",
-      "protocol_number",
-      "total_forward_packets",
-      "total_backward_packets",
-      "total_forward_bytes",
-      "total_backward_bytes",
-      "fin_flag_count",
-      "syn_flag_count",
-      "rst_flag_count",
-      "psh_flag_count",
-      "ack_flag_count",
-      "urg_flag_count"
-    ],
-    "performance": {
-      "cpu_budget_us_per_packet": 50,
-      "max_instructions_per_program": 1000000,
-      "map_update_batch_size": 100
-    }
+    "ddos_victim_estado_max_edad_ventanas": 86400
   },
   "timebase": {
     "_doc": "[TIMEBASE-D295] Contrato temporal v1 (docs/timebase/contrato_temporal_day295.md). Base interna CLOCK_MONOTONIC; event_timestamp = mono_ns + ancla (REALTIME - MONOTONIC). anchor_period_s [0,1-60]: cada cuanto se relee el ancla. step_threshold_s [0,001-10]: cambio del ancla que se registra como [CLOCK-STEP]. slew_window_s [1-300], >= anchor_period_s: ventana para medir MONOTONIC frente a MONOTONIC_RAW. slew_ppm_threshold [1000-500000]: |ppm| por encima = correccion gradual, aviso [CLOCK-SLEW] y clock_state SLEWING. stepped_recent_s [1-3600]: tiempo en clock_state STEPPED tras un salto. Si un campo falta, no es numerico o esta fuera de rango: defecto + [CONFIG-DEFAULT]; el sniffer arranca igual. Valores de LABORATORIO medidos DAY295: base -1876 ppm, correccion gradual +81300 ppm, R-M estable < 0,00001 s en reposo. La linea [TIMEBASE] del log muestra los valores activos.",
@@ -309,75 +172,26 @@
     "_doc_log_interval_s": "entero, rango [1, 3600], defecto 60. Cada cuanto se escribe la linea [FLOW-TABLE] con los contadores del intervalo.",
     "log_interval_s": 60
   },
-  "sniffer_time_windows": {
-    "flow_tracking_window_seconds": 300,
-    "statistics_collection_window_seconds": 60,
-    "feature_aggregation_window_seconds": 30,
-    "cleanup_interval_seconds": 30,
-    "max_flows_per_window": 100000,
-    "window_overlap_seconds": 10
-  },
   "network": {
     "output_socket": {
       "address": "127.0.0.1",
       "port": 5571,
-      "mode": "bind",
-      "socket_type": "PUSH",
-      "high_water_mark": 1000
+      "mode": "bind"
     }
   },
   "zmq": {
-    "worker_threads": 1,
     "io_thread_pools": 1,
     "socket_pools": {
-      "push_sockets": 1,
-      "load_balancing": "round_robin",
-      "failover_enabled": true
+      "push_sockets": 1
     },
     "queue_management": {
-      "internal_queues": 2,
-      "queue_size": 300,
-      "queue_timeout_ms": 100,
-      "overflow_policy": "drop_oldest"
+      "queue_timeout_ms": 100
     },
     "connection_settings": {
       "sndhwm": 10000,
       "linger_ms": 100,
-      "send_timeout_ms": 250,
-      "rcvhwm": 10000,
-      "recv_timeout_ms": 500,
       "tcp_keepalive": 1,
-      "sndbuf": 2621440,
-      "rcvbuf": 2621440,
-      "reconnect_interval_ms": 1000,
-      "max_reconnect_attempts": 10
-    },
-    "batch_processing": {
-      "enabled": false,
-      "batch_size": 50,
-      "batch_timeout_ms": 10,
-      "max_batches_queued": 100
-    }
-  },
-  "transport": {
-    "compression": {
-      "enabled": true,
-      "algorithm": "lz4",
-      "level": 1,
-      "min_compress_size": 0,
-      "compression_ratio_threshold": 0.8,
-      "adaptive_compression": false
-    },
-    "encryption": {
-      "enabled": true,
-      "etcd_token_required": true,
-      "algorithm": "chacha20-poly1305",
-      "key_size": 256,
-      "key_rotation_hours": 24,
-      "fallback_mode": "compression_only",
-      "zmq_curve_enabled": true,
-      "curve_server_key": null,
-      "curve_secret_key": null
+      "sndbuf": 2621440
     }
   },
   "etcd": {
@@ -393,113 +207,15 @@
     "retry_interval_ms": 1000,
     "heartbeat_interval_seconds": 30
   },
-  "processing": {
-    "kernel_processing": {
-      "max_map_entries": 1000000,
-      "flow_hash_table_size": 1000000,
-      "counter_map_size": 100000,
-      "stats_collection_interval_ms": 1000
-    },
-    "user_processing": {
-      "internal_queue_size": 10000,
-      "queue_timeout_seconds": 1,
-      "batch_size": 100,
-      "lockfree_queues": true,
-      "numa_aware_allocation": true,
-      "memory_prefaulting": true
-    },
-    "feature_extraction": {
-      "enabled": false,
-      "extract_all_features": true,
-      "cache_flow_states": true,
-      "max_concurrent_flows": 1000000,
-      "statistics_engine": "high_performance_cpp",
-      "simd_optimization": true
-    }
-  },
-  "auto_tuner": {
-    "enabled": false,
-    "calibration_on_startup": true,
-    "benchmark_iterations": 100000,
-    "recalibration_interval_hours": 24,
-    "safety_margin_factor": 1.2,
-    "feature_placement_strategy": "cost_benefit_optimization"
-  },
   "monitoring": {
     "_doc_stats_interval_seconds": "entero, rango [1, 3600], defecto 30. [PARADA-INMEDIATA-D300] Cada cuantos segundos escribe el sniffer el bloque ESTADISTICAS en su log. No afecta a la deteccion ni a la parada (la espera es interrumpible). Si falta, no es entero o esta fuera de rango: defecto con [CONFIG-DEFAULT].",
     "stats_interval_seconds": 30,
     "_doc_heads_log_interval_seconds": "[HEADS-SNIFFER-D305] heads_log_interval_seconds: cada cuantos segundos escribe el sniffer la linea [HEADS] (estado del fast-path, de las ventanas de ransomware y de la recogida de rasgos), siempre visible. Entero en [10, 3600]; defecto 60. Si falta, no es entero o esta fuera de rango: 60 con [CONFIG-DEFAULT].",
-    "heads_log_interval_seconds": 60,
-    "performance_tracking": true,
-    "kernel_metrics": {
-      "ebpf_program_stats": true,
-      "map_utilization": true,
-      "instruction_count": true,
-      "processing_time_per_packet": true
-    },
-    "user_metrics": {
-      "feature_extraction_rate": true,
-      "queue_depth": true,
-      "memory_usage": true,
-      "thread_utilization": true,
-      "compression_ratio": true,
-      "zmq_throughput": true
-    },
-    "alerts": {
-      "max_drop_rate_percent": 1,
-      "max_queue_usage_percent": 85,
-      "max_memory_usage_mb": 4096,
-      "max_cpu_usage_percent": 80,
-      "max_processing_latency_us": 100,
-      "min_compression_ratio": 0.3
-    }
-  },
-  "logging": {
-    "level": "INFO",
-    "file": "/vagrant/logs/lab/sniffer.log",
-    "max_file_size_mb": 200,
-    "backup_count": 10,
-    "include_performance_logs": true,
-    "include_compression_stats": true,
-    "include_thread_stats": true,
-    "_day11_note": "Logs to /vagrant/logs/lab/ for easy access from host OSX"
-  },
-  "protobuf": {
-    "schema_version": "v3.1.0",
-    "validate_before_send": true,
-    "max_event_size_bytes": 100000,
-    "serialization_timeout_ms": 50,
-    "pool_size": 1000,
-    "reuse_objects": true
-  },
-  "security": {
-    "input_validation": {
-      "enabled": false,
-      "max_packet_size_bytes": 65536,
-      "validate_ip_addresses": true,
-      "validate_ports": true,
-      "sanitize_inputs": true
-    }
-  },
-  "backpressure": {
-    "enabled": false,
-    "kernel_backpressure": {
-      "ring_buffer_full_action": "drop_oldest"
-    },
-    "user_backpressure": {
-      "max_drops_per_second": 1000,
-      "adaptive_rate_limiting": true
-    },
-    "circuit_breaker": {
-      "enabled": false,
-      "failure_threshold": 50,
-      "recovery_timeout": 30
-    }
+    "heads_log_interval_seconds": 60
   },
   "fast_detector": {
     "_comment": "Fast Path Heuristic Detection (Sniffer-side) - Day 12 Externalized Config",
     "_philosophy": "Via Appia Quality: No hardcoded thresholds, JSON is the law",
-    "_performance": "Sub-microsecond heuristics for obvious threats (C&C, lateral movement)",
     "_activation": "Triggers on specific ransomware/C&C patterns detected by TimeWindowAggregator",
     "_scope": "Selective detection - only activates when suspicious patterns exceed thresholds",
     "_doc_enabled": "[HEADS-SNIFFER-D305] enabled: el fast-path es la UNICA cabeza que vive en el sniffer (capa 1: alerta rapida por paquete; capa 2: ventanas de ransomware con su puntuacion). true|false, tambien como texto sin distinguir mayusculas; si falta o tiene otro valor: false (APAGADO) con [CONFIG-DEFAULT]. Apagado no calcula ni emite nada; la recogida de rasgos sigue siempre. Valor de LABORATORIO false (DAY300: mientras se trabaja DDoS, todo lo que no sea ddos_v2 apagado).",
@@ -516,47 +232,20 @@
       "activation_thresholds": {
         "_comment": "Conditions that trigger Fast Detector (ANY condition = activation)",
         "external_ips_30s": 15,
-        "smb_diversity": 10,
-        "dns_entropy": 2.5,
-        "failed_dns_ratio": 0.3,
-        "upload_download_ratio": 3.0,
-        "burst_connections": 50,
-        "unique_destinations_30s": 30
-      },
-      "classification": {
-        "_comment": "High threat if MULTIPLE strong indicators (ExtIPs OR SMB diversity)",
-        "high_threat_conditions": [
-          "external_ips_30s > threshold",
-          "smb_diversity > threshold"
-        ],
-        "suspicious_conditions": [
-          "dns_entropy > threshold",
-          "burst_connections > threshold"
-        ]
+        "smb_diversity": 10
       }
     },
     "logging": {
       "_comment": "Detailed logging for F1-score validation",
       "log_activations": true,
-      "log_features": true,
-      "log_decisions": true,
-      "log_frequency_seconds": 1,
       "_day12_goal": "Log every detection for precision/recall calculation vs ground truth"
-    },
-    "performance": {
-      "max_latency_us": 1,
-      "enable_metrics": true,
-      "track_activation_rate": true
     }
   },
   "identity": {
     "_comment": "ADR-013 — provision.sh es el unico responsable de crear estas claves.",
     "_phase": "PHASE 1: seed.bin en claro chmod 0600. PHASE 2: seed.enc via seed-client.",
     "component_id": "sniffer",
-    "keys_dir": "/etc/ml-defender/sniffer",
-    "public_key": "/etc/ml-defender/sniffer/public.pem",
-    "private_key": "/etc/ml-defender/sniffer/private.pem",
-    "seed_bin": "/etc/ml-defender/sniffer/seed.bin"
+    "keys_dir": "/etc/ml-defender/sniffer"
   },
   "plugins": {
     "enabled": []

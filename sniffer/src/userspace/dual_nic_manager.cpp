@@ -36,22 +36,18 @@ void DualNICManager::parse_deployment_config() {
     if (!config_.isMember("deployment")) {
         std::cout << "[DualNICManager] No deployment config, using legacy single-interface mode" << std::endl;
 
-        if (config_.isMember("profiles") && config_.isMember("profile")) {
-            std::string active_profile = config_["profile"].asString();
-            if (config_["profiles"].isMember(active_profile)) {
-                std::string iface = config_["profiles"][active_profile]["capture_interface"].asString();
+        // [CONFIG-RETIRADOS-D362] la interfaz sale de capture.interface (antes del perfil activo, ya retirado)
+        if (config_.isMember("capture") && config_["capture"].isMember("interface")) {
+            std::string iface = config_["capture"]["interface"].asString();
 
-                InterfaceConfig ic;
-                ic.name = iface;
-                ic.ifindex = get_interface_index(iface);
-                ic.mode = InterfaceMode::HOST_BASED;
-                ic.is_wan = true;
-                ic.role = "wan";
-                ic.description = "Legacy single-interface mode";
+            InterfaceConfig ic;
+            ic.name = iface;
+            ic.ifindex = get_interface_index(iface);
+            ic.mode = InterfaceMode::HOST_BASED;
+            ic.is_wan = true;
 
-                interfaces_.push_back(ic);
-                deployment_mode_ = "host-only";
-            }
+            interfaces_.push_back(ic);
+            deployment_mode_ = "host-only";
         }
         return;
     }
@@ -72,8 +68,6 @@ void DualNICManager::parse_deployment_config() {
         ic.ifindex = get_interface_index(ic.name);
         ic.mode = InterfaceMode::HOST_BASED;
         ic.is_wan = (host_if["role"].asString() == "wan");
-        ic.role = host_if["role"].asString();
-        ic.description = host_if["description"].asString();
 
         interfaces_.push_back(ic);
     }
@@ -88,8 +82,6 @@ void DualNICManager::parse_deployment_config() {
         ic.ifindex = get_interface_index(ic.name);
         ic.mode = InterfaceMode::GATEWAY;
         ic.is_wan = (gateway_if["role"].asString() == "wan");
-        ic.role = gateway_if["role"].asString();
-        ic.description = gateway_if["description"].asString();
 
         interfaces_.push_back(ic);
     }
@@ -201,21 +193,6 @@ void DualNICManager::enable_ip_forwarding() {
     }
 }
 
-void DualNICManager::setup_nat_rules() {
-    auto& deployment = config_["deployment"];
-
-    if (!deployment.isMember("network_settings") ||
-        !deployment["network_settings"]["enable_nat"].asBool()) {
-        std::cout << "[DualNICManager] NAT disabled in configuration" << std::endl;
-        return;
-    }
-
-    std::cout << "[DualNICManager] Setting up NAT rules..." << std::endl;
-    std::cout << "  ⚠️  NAT setup requires manual iptables configuration" << std::endl;
-    std::cout << "  Example:" << std::endl;
-    std::cout << "    iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE" << std::endl;
-}
-
 void DualNICManager::log_configuration() const {
     std::cout << "\n╔════════════════════════════════════════════════════════════╗\n";
     std::cout << "║  Dual-NIC Deployment Configuration                         ║\n";
@@ -230,7 +207,6 @@ void DualNICManager::log_configuration() const {
                   << (iface.mode == InterfaceMode::HOST_BASED ? "HOST-BASED" : "GATEWAY")
                   << "\n";
         std::cout << "    Role: " << (iface.is_wan ? "WAN" : "LAN") << "\n";
-        std::cout << "    Description: " << iface.description << "\n";
     }
 
     std::cout << "╚════════════════════════════════════════════════════════════╝\n\n";

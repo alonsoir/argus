@@ -62,25 +62,11 @@ FeatureLogger::VerbosityLevel g_verbosity = FeatureLogger::VerbosityLevel::NONE;
 bool parse_filter_config(const Json::Value& root, FilterConfiguration& filter_config) {
     if (!root.isMember("capture") || !root["capture"].isMember("filter")) {
         std::cerr << "⚠️  No filter configuration found in JSON, using defaults" << std::endl;
-        filter_config.mode = "blacklist";
         filter_config.default_action = "capture";
         return true;
     }
 
     const Json::Value& filter = root["capture"]["filter"];
-
-    // Parse mode
-    if (filter.isMember("mode")) {
-        filter_config.mode = filter["mode"].asString();
-        if (filter_config.mode != "blacklist" &&
-            filter_config.mode != "whitelist" &&
-            filter_config.mode != "hybrid") {
-            std::cerr << "❌ Invalid filter mode: " << filter_config.mode << std::endl;
-            return false;
-        }
-    } else {
-        filter_config.mode = "hybrid";
-    }
 
     // Parse excluded_ports
     if (filter.isMember("excluded_ports") && filter["excluded_ports"].isArray()) {
@@ -121,24 +107,6 @@ bool parse_filter_config(const Json::Value& root, FilterConfiguration& filter_co
     return true;
 }
 
-bool validate_filter_mode(const FilterConfiguration& config) {
-    if (config.mode == "blacklist") {
-        if (config.excluded_ports.empty()) {
-            std::cerr << "⚠️  Warning: blacklist mode with no excluded_ports" << std::endl;
-        }
-    } else if (config.mode == "whitelist") {
-        if (config.included_ports.empty()) {
-            std::cerr << "❌ Error: whitelist mode requires at least one included_port" << std::endl;
-            return false;
-        }
-    } else if (config.mode == "hybrid") {
-        if (config.excluded_ports.empty() && config.included_ports.empty()) {
-            std::cerr << "⚠️  Warning: hybrid mode with no filters" << std::endl;
-        }
-    }
-    return true;
-}
-
 // ============================================================================
 // USAGE AND HELP
 // ============================================================================
@@ -160,15 +128,12 @@ void print_usage(const char* program_name) {
     std::cout << "  -c, --config FILE       JSON de configuración, bajo " << argus::ruta_config::kPrefijo << "\n";
     std::cout << "                          (sin -c, solo para una prueba rápida: " << argus::ruta_config::kSniffer << ")\n";
     std::cout << "  -i, --interface IFACE   Override interface\n";
-    std::cout << "  -p, --profile PROFILE   Override perfil (lab/cloud/bare_metal)\n";
     std::cout << "\nFilter Configuration (in JSON):\n";
     std::cout << "  \"filter\": {\n";
-    std::cout << "    \"mode\": \"hybrid\",\n";
     std::cout << "    \"excluded_ports\": [22, 4444, 8080],\n";
     std::cout << "    \"included_ports\": [8000],\n";
     std::cout << "    \"default_action\": \"capture\"\n";
     std::cout << "  }\n";
-    std::cout << "\nModes: blacklist, whitelist, hybrid\n";
     std::cout << "Precedence: included_ports > excluded_ports > default_action\n";
 }
 
@@ -240,7 +205,6 @@ int main(int argc, char* argv[]) {
 
     std::optional<std::string> arg_config;  // [RUTA-CONFIG-D357]
     std::string override_interface;
-    std::string override_profile;
 
     // Parse command line arguments
     int opt;
@@ -249,22 +213,18 @@ int main(int argc, char* argv[]) {
     static struct option long_options[] = {
         {"config",    required_argument, 0, 'c'},
         {"interface", required_argument, 0, 'i'},
-        {"profile",   required_argument, 0, 'p'},
         {"verbose",   no_argument,       0, 'v'},
         {"help",      no_argument,       0, 'h'},
         {0, 0, 0, 0}
     };
 
-    while ((opt = getopt_long(argc, argv, "c:i:p:vh", long_options, &option_index)) != -1) {
+    while ((opt = getopt_long(argc, argv, "c:i:vh", long_options, &option_index)) != -1) {
         switch (opt) {
             case 'c':
                 arg_config = optarg;
                 break;
             case 'i':
                 override_interface = optarg;
-                break;
-            case 'p':
-                override_profile = optarg;
                 break;
             case 'v':
                 // Increment verbosity level
@@ -368,36 +328,12 @@ int main(int argc, char* argv[]) {
             g_config.fast_detector.ransomware.activation_thresholds.external_ips_30s;
         fast_detector_config.ransomware.activation_thresholds.smb_diversity =
             g_config.fast_detector.ransomware.activation_thresholds.smb_diversity;
-        fast_detector_config.ransomware.activation_thresholds.dns_entropy =
-            g_config.fast_detector.ransomware.activation_thresholds.dns_entropy;
-        fast_detector_config.ransomware.activation_thresholds.failed_dns_ratio =
-            g_config.fast_detector.ransomware.activation_thresholds.failed_dns_ratio;
-        fast_detector_config.ransomware.activation_thresholds.upload_download_ratio =
-            g_config.fast_detector.ransomware.activation_thresholds.upload_download_ratio;
-        fast_detector_config.ransomware.activation_thresholds.burst_connections =
-            g_config.fast_detector.ransomware.activation_thresholds.burst_connections;
-        fast_detector_config.ransomware.activation_thresholds.unique_destinations_30s =
-            g_config.fast_detector.ransomware.activation_thresholds.unique_destinations_30s;
         fast_detector_config.ransomware.window_interval_seconds =
             g_config.fast_detector.ransomware.window_interval_seconds;  // [HEADS-SNIFFER-D305]
 
         // Logging
         fast_detector_config.logging.log_activations =
             g_config.fast_detector.logging.log_activations;
-        fast_detector_config.logging.log_features =
-            g_config.fast_detector.logging.log_features;
-        fast_detector_config.logging.log_decisions =
-            g_config.fast_detector.logging.log_decisions;
-        fast_detector_config.logging.log_frequency_seconds =
-            g_config.fast_detector.logging.log_frequency_seconds;
-
-        // Performance
-        fast_detector_config.performance.max_latency_us =
-            g_config.fast_detector.performance.max_latency_us;
-        fast_detector_config.performance.enable_metrics =
-            g_config.fast_detector.performance.enable_metrics;
-        fast_detector_config.performance.track_activation_rate =
-            g_config.fast_detector.performance.track_activation_rate;
 
         std::cout << "✅ Fast Detector configuration extracted" << std::endl;
 
@@ -430,14 +366,8 @@ int main(int argc, char* argv[]) {
             return 1;
         }
 
-        if (!validate_filter_mode(filter_config)) {
-            std::cerr << "❌ Invalid filter configuration" << std::endl;
-            return 1;
-        }
-
         // Display filter configuration
         std::cout << "\n📋 Filter Configuration:" << std::endl;
-        std::cout << "  Mode: " << filter_config.mode << std::endl;
         std::cout << "  Excluded ports: " << filter_config.excluded_ports.size() << std::endl;
         std::cout << "  Included ports: " << filter_config.included_ports.size() << std::endl;
         std::cout << "  Default action: " << filter_config.default_action << std::endl;
@@ -477,7 +407,6 @@ int main(int argc, char* argv[]) {
                 // Setup network if needed (gateway mode)
                 if (dual_nic_manager->is_dual_mode()) {
                     dual_nic_manager->enable_ip_forwarding();
-                    dual_nic_manager->setup_nat_rules();
                     dual_mode_enabled = true;
                 }
             } else {
@@ -570,7 +499,6 @@ int main(int argc, char* argv[]) {
         threading_config.feature_processor_threads = g_config.threading.feature_processor_threads;
         threading_config.zmq_sender_threads = g_config.threading.zmq_sender_threads;
         threading_config.statistics_collector_threads = g_config.threading.statistics_collector_threads;
-        threading_config.total_worker_threads = g_config.threading.total_worker_threads;
         threading_config.cpu_affinity.enabled = g_config.threading.cpu_affinity_enabled;
         threading_config.cpu_affinity.ring_consumers = g_config.threading.ring_consumers_affinity;
         threading_config.cpu_affinity.processors = g_config.threading.processors_affinity;
@@ -598,12 +526,6 @@ int main(int argc, char* argv[]) {
         sniffer_config.flow_table = g_config.flow_table;  // [FLOW-TABLE-D308]
 
         // Mapear buffers
-        sniffer_config.buffers.ring_buffer_entries = g_config.buffers.ring_buffer_entries;
-        sniffer_config.buffers.user_processing_queue_depth = g_config.buffers.user_processing_queue_depth;
-        sniffer_config.buffers.protobuf_serialize_buffer_size = g_config.buffers.protobuf_serialize_buffer_size;
-        sniffer_config.buffers.zmq_send_buffer_size = g_config.buffers.zmq_send_buffer_size;
-        sniffer_config.buffers.flow_state_buffer_entries = g_config.buffers.flow_state_buffer_entries;
-        sniffer_config.buffers.statistics_buffer_entries = g_config.buffers.statistics_buffer_entries;
         sniffer_config.buffers.batch_processing_size = g_config.buffers.batch_processing_size;
 
         // Mapear threading
@@ -611,7 +533,6 @@ int main(int argc, char* argv[]) {
         sniffer_config.threading.feature_processor_threads = g_config.threading.feature_processor_threads;
         sniffer_config.threading.zmq_sender_threads = g_config.threading.zmq_sender_threads;
         sniffer_config.threading.statistics_collector_threads = g_config.threading.statistics_collector_threads;
-        sniffer_config.threading.total_worker_threads = g_config.threading.total_worker_threads;
 
         // Mapear CPU affinity
         sniffer_config.threading.cpu_affinity.enabled = g_config.threading.cpu_affinity_enabled;
@@ -626,52 +547,24 @@ int main(int argc, char* argv[]) {
         sniffer_config.threading.thread_priorities["zmq_senders"] = g_config.threading.zmq_senders_priority;
 
         // Mapear ZMQ
-        sniffer_config.zmq.worker_threads = g_config.zmq.worker_threads;
         sniffer_config.zmq.io_thread_pools = g_config.zmq.io_thread_pools;
 
         // Mapear socket pools
         sniffer_config.zmq.socket_pools.push_sockets = g_config.zmq.push_sockets;
-        sniffer_config.zmq.socket_pools.load_balancing = g_config.zmq.load_balancing;
-        sniffer_config.zmq.socket_pools.failover_enabled = g_config.zmq.failover_enabled;
 
         // Mapear queue management
-        sniffer_config.zmq.queue_management.internal_queues = g_config.zmq.internal_queues;
-        sniffer_config.zmq.queue_management.queue_size = g_config.zmq.queue_size;
         sniffer_config.zmq.queue_management.queue_timeout_ms = g_config.zmq.queue_timeout_ms;
-        sniffer_config.zmq.queue_management.overflow_policy = g_config.zmq.overflow_policy;
 
         // Mapear connection settings
         sniffer_config.zmq.connection_settings.sndhwm = g_config.zmq.sndhwm;
         sniffer_config.zmq.connection_settings.linger_ms = g_config.zmq.linger_ms;
-        sniffer_config.zmq.connection_settings.send_timeout_ms = g_config.zmq.send_timeout_ms;
-        sniffer_config.zmq.connection_settings.rcvhwm = g_config.zmq.rcvhwm;
-        sniffer_config.zmq.connection_settings.recv_timeout_ms = g_config.zmq.recv_timeout_ms;
         sniffer_config.zmq.connection_settings.tcp_keepalive = g_config.zmq.tcp_keepalive;
         sniffer_config.zmq.connection_settings.sndbuf = g_config.zmq.sndbuf;
-        sniffer_config.zmq.connection_settings.rcvbuf = g_config.zmq.rcvbuf;
-        sniffer_config.zmq.connection_settings.reconnect_interval_ms = g_config.zmq.reconnect_interval_ms;
-        sniffer_config.zmq.connection_settings.max_reconnect_attempts = g_config.zmq.max_reconnect_attempts;
-
-        // Mapear batch processing
-        sniffer_config.zmq.batch_processing.enabled = g_config.zmq.batch_enabled;
-        sniffer_config.zmq.batch_processing.batch_size = g_config.zmq.batch_size;
-        sniffer_config.zmq.batch_processing.batch_timeout_ms = g_config.zmq.batch_timeout_ms;
-        sniffer_config.zmq.batch_processing.max_batches_queued = g_config.zmq.max_batches_queued;
 
         // Mapear network
         sniffer_config.network.output_socket.address = g_config.network_output.address;
         sniffer_config.network.output_socket.port = g_config.network_output.port;
         sniffer_config.network.output_socket.mode = g_config.network_output.mode;
-        sniffer_config.network.output_socket.socket_type = g_config.network_output.socket_type;
-        sniffer_config.network.output_socket.high_water_mark = g_config.network_output.high_water_mark;
-
-        // Mapear transport/compression
-        sniffer_config.transport.compression.enabled = g_config.compression.enabled;
-        sniffer_config.transport.compression.algorithm = g_config.compression.algorithm;
-        sniffer_config.transport.compression.level = g_config.compression.level;
-        sniffer_config.transport.compression.min_compress_size = g_config.compression.min_compress_size;
-        sniffer_config.transport.compression.compression_ratio_threshold = g_config.compression.compression_ratio_threshold;
-        sniffer_config.transport.compression.adaptive_compression = g_config.compression.adaptive_compression;
 
         // [ETCD-CLIENTE-B1-D316] G5: fuera el bloque de la semilla (DAY 29): leía seed.bin para pasárselo a
         // RingBufferConsumer, que lo ignoraba desde DAY98; el cifrado lo hace SeedClient dentro del consumidor (ADR-013).

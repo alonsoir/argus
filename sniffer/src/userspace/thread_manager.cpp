@@ -366,7 +366,7 @@ bool ThreadManager::initialize() {
     initialized_ = true;
     log_thread_configuration();
 
-    std::cout << "[INFO] ThreadManager initialized with " << config_.total_worker_threads
+    std::cout << "[INFO] ThreadManager initialized with " << total_hilos()
               << " total threads" << std::endl;
     return true;
 }
@@ -444,76 +444,15 @@ std::future<void> ThreadManager::submit_stats_work(std::function<void(std::strin
     return statistics_pool_->submit(std::move(task), std::move(stats));
 }
 
-ThreadManager::GlobalStats ThreadManager::get_global_stats() const {
-    std::lock_guard<std::mutex> lock(stats_mutex_);
-
-    GlobalStats global;
-    global.total_threads = config_.total_worker_threads;
-    global.active_threads = 0;
-    global.total_tasks_processed = 0;
-    global.total_tasks_failed = 0;
-    global.average_cpu_usage = 0.0;
-    global.total_queue_size = 0;
-
-    // Aggregate stats from all pools
-    auto aggregate_pool_stats = [&](const auto& pool) {
-        if (!pool) return;
-
-        auto stats = pool->get_thread_stats();
-        for (const auto& stat : stats) {
-            if (stat.active) global.active_threads++;
-            global.total_tasks_processed += stat.tasks_processed;
-            global.total_tasks_failed += stat.tasks_failed;
-            global.average_cpu_usage += stat.cpu_usage_percent;
-        }
-        global.total_queue_size += pool->get_queue_size();
-    };
-
-    aggregate_pool_stats(ring_consumer_pool_);
-    aggregate_pool_stats(feature_processor_pool_);
-    aggregate_pool_stats(zmq_sender_pool_);
-    aggregate_pool_stats(statistics_pool_);
-
-    if (global.total_threads > 0) {
-        global.average_cpu_usage /= global.total_threads;
-    }
-
-    return global;
-}
-
-void ThreadManager::print_stats() const {
-    auto stats = get_global_stats();
-
-    std::cout << "\n=== ThreadManager Statistics ===" << std::endl;
-    std::cout << "Total threads: " << stats.total_threads << std::endl;
-    std::cout << "Active threads: " << stats.active_threads << std::endl;
-    std::cout << "Tasks processed: " << stats.total_tasks_processed << std::endl;
-    std::cout << "Tasks failed: " << stats.total_tasks_failed << std::endl;
-    std::cout << "Average CPU usage: " << std::fixed << std::setprecision(1)
-              << stats.average_cpu_usage << "%" << std::endl;
-    std::cout << "Total queue size: " << stats.total_queue_size << std::endl;
-    std::cout << "===============================" << std::endl;
-}
-
 bool ThreadManager::validate_configuration() const {
-    if (config_.total_worker_threads <= 0) {
+    if (total_hilos() <= 0) {
         std::cerr << "[ERROR] Total worker threads must be > 0" << std::endl;
         return false;
     }
 
-    int calculated_total = config_.ring_consumer_threads +
-                          config_.feature_processor_threads +
-                          config_.zmq_sender_threads +
-                          config_.statistics_collector_threads;
-
-    if (calculated_total != config_.total_worker_threads) {
-        std::cout << "[WARNING] Thread count mismatch: calculated=" << calculated_total
-                  << ", configured=" << config_.total_worker_threads << std::endl;
-    }
-
     int max_cpus = CpuAffinityManager::get_cpu_count();
-    if (config_.total_worker_threads > max_cpus * 2) {
-        std::cout << "[WARNING] Thread count (" << config_.total_worker_threads
+    if (total_hilos() > max_cpus * 2) {
+        std::cout << "[WARNING] Thread count (" << total_hilos()
                   << ") exceeds 2x CPU count (" << max_cpus << ")" << std::endl;
     }
 
@@ -526,7 +465,7 @@ void ThreadManager::log_thread_configuration() const {
     std::cout << "Feature processor threads: " << config_.feature_processor_threads << std::endl;
     std::cout << "ZMQ sender threads: " << config_.zmq_sender_threads << std::endl;
     std::cout << "Statistics threads: " << config_.statistics_collector_threads << std::endl;
-    std::cout << "Total threads: " << config_.total_worker_threads << std::endl;
+    std::cout << "Total threads: " << total_hilos() << std::endl;
 
     if (affinity_manager_->is_enabled()) {
         std::cout << "CPU affinity: ENABLED" << std::endl;

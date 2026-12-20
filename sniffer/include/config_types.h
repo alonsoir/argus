@@ -64,54 +64,16 @@
 struct StrictSnifferConfig {
     // Componente - TODOS REQUERIDOS
     std::string component_name;
-    std::string component_version;
-    std::string component_mode;
-    std::string kernel_version_required;
 
     // Identificación - TODOS REQUERIDOS
     std::string node_id;
     std::string cluster_name;
-    std::string active_profile;
 
-    // Perfil aplicado - TODOS REQUERIDOS
+    // Captura: capture.interface [CONFIG-RETIRADOS-D362] (antes la ponia el perfil activo)
     std::string capture_interface;
-    bool promiscuous_mode;
-    bool af_xdp_enabled;
-    int worker_threads;
-    int compression_level;
-
-    // Captura - TODOS REQUERIDOS
-    std::string kernel_interface;
-    std::string user_interface;
-    std::string capture_mode;
-    std::vector<std::string> xdp_flags;
-    std::string filter_expression;
-    int buffer_size;
-    int min_packet_size;
-    int max_packet_size;
-    std::vector<int> excluded_ports;
-    std::vector<std::string> included_protocols;
-
-    // AF_XDP - TODOS REQUERIDOS
-    struct {
-        bool enabled;
-        int queue_id;
-        int frame_size;
-        int fill_ring_size;
-        int comp_ring_size;
-        int tx_ring_size;
-        int rx_ring_size;
-        int umem_size;
-    } af_xdp;
 
     // Buffers - TODOS REQUERIDOS
     struct {
-        int ring_buffer_entries;
-        int user_processing_queue_depth;
-        int protobuf_serialize_buffer_size;
-        int zmq_send_buffer_size;
-        int flow_state_buffer_entries;
-        int statistics_buffer_entries;
         int batch_processing_size;
     } buffers;
 
@@ -121,7 +83,6 @@ struct StrictSnifferConfig {
         int feature_processor_threads;
         int zmq_sender_threads;
         int statistics_collector_threads;
-        int total_worker_threads;
         bool cpu_affinity_enabled;
         std::vector<int> ring_consumers_affinity;
         std::vector<int> processors_affinity;
@@ -140,13 +101,6 @@ struct StrictSnifferConfig {
         int ddos_kernel_agg_interval_ms = 1000;
         std::string ddos_kernel_agg_csv_path;
         ::argus::ddos::VictimEwmaParams ddos_victim_ewma{};  // [DDOS-HYST-D291]
-        std::string xdp_mode;
-        int ring_buffer_size;
-        int max_flows_in_kernel;
-        std::vector<std::string> kernel_features;
-        int cpu_budget_us_per_packet;
-        int max_instructions_per_program;
-        int map_update_batch_size;
     } kernel_space;
 
     ::argus::timebase::TimebaseParams timebase{};  // [TIMEBASE-D295]
@@ -154,134 +108,35 @@ struct StrictSnifferConfig {
     ::argus::config_log::Registro registro{"sniffer", std::cout};  // [CONFIG-REGISTRO-D359] lo que no sale del JSON
     long long avisos_repetir_segundos = ::argus::config_log::kRepetirDefecto;  // config_avisos.repetir_segundos
 
-    // Time windows - TODOS REQUERIDOS
-    struct {
-        int flow_tracking_window_seconds;
-        int statistics_collection_window_seconds;
-        int feature_aggregation_window_seconds;
-        int cleanup_interval_seconds;
-        int max_flows_per_window;
-        int window_overlap_seconds;
-    } time_windows;
-
     // Network output - TODOS REQUERIDOS
     struct {
         std::string address;
         int port;
         std::string mode;
-        std::string socket_type;
-        int high_water_mark;
     } network_output;
 
     // ZMQ - TODOS REQUERIDOS
     struct {
-        int worker_threads;
         int io_thread_pools;
         int push_sockets;
-        std::string load_balancing;
-        bool failover_enabled;
-        int internal_queues;
-        int queue_size;
         int queue_timeout_ms;
-        std::string overflow_policy;
         int sndhwm;
         int linger_ms;
-        int send_timeout_ms;
-        int rcvhwm;
-        int recv_timeout_ms;
         int tcp_keepalive;
         int sndbuf;
-        int rcvbuf;
-        int reconnect_interval_ms;
-        int max_reconnect_attempts;
-        bool batch_enabled;
-        int batch_size;
-        int batch_timeout_ms;
-        int max_batches_queued;
     } zmq;
-
-    // Compression - TODOS REQUERIDOS
-    struct {
-        bool enabled;
-        std::string algorithm;
-        int level;
-        int min_compress_size;
-        double compression_ratio_threshold;
-        bool adaptive_compression;
-    } compression;
 
     // etcd [ETCD-CLIENTE-D316]: el bloque tal cual; lo lee etcd_client::leer_bloque_etcd() (F1)
     struct {
         std::string bloque_json;
     } etcd;
 
-    // Processing - TODOS REQUERIDOS
-    struct {
-        int feature_extraction_batch_size;
-        bool parallel_processing_enabled;
-        int max_concurrent_flows;
-        std::string flow_timeout_policy;
-        bool enable_flow_state_tracking;
-    } processing;
-
-    // Auto tuner - TODOS REQUERIDOS
-    struct {
-        bool enabled;
-        int evaluation_interval_seconds;
-        int adjustment_threshold_percentage;
-        bool auto_scale_buffers;
-        bool auto_adjust_threads;
-        bool dynamic_compression;
-    } auto_tuner;
-
     // Monitoring - TODOS REQUERIDOS
     struct {
         int stats_interval_seconds;
         int heads_log_interval_seconds = 60;  // [HEADS-SNIFFER-D305] [10, 3600] s
-        std::string metrics_format;
-        bool enable_prometheus;
-        int prometheus_port;
-        std::string log_level;
-        bool enable_debug_logs;
-        std::string alert_webhook_url;
-        int alert_threshold_errors_per_second;
-        int alert_threshold_drops_per_second;
     } monitoring;
 
-    // Protobuf - TODOS REQUERIDOS
-    struct {
-        std::string schema_version;
-        bool deterministic_serialization;
-        int max_message_size_bytes;
-        bool enable_compression;
-    } protobuf;
-
-    // Logging - TODOS REQUERIDOS
-    struct {
-        std::string log_file_path;
-        int max_log_file_size_mb;
-        int log_rotation_count;
-        bool log_to_console;
-        bool log_to_file;
-    } logging;
-
-    // Security - TODOS REQUERIDOS
-    struct {
-        bool encryption_enabled;
-        std::string encryption_algorithm;
-        std::string key_derivation_function;
-        int key_rotation_interval_hours;
-        bool verify_signatures;
-    } security;
-
-    // Backpressure - TODOS REQUERIDOS
-    struct {
-        bool enabled;
-        int threshold_percentage;
-        std::string action_on_threshold;
-        int recovery_time_seconds;
-        bool enable_queue_monitoring;
-    } backpressure;
     // Fast Detector - Day 12 Externalized Thresholds (TODOS REQUERIDOS)
     struct {
         bool enabled = false;  // [HEADS-SNIFFER-D305] ausente o invalido -> APAGADO
@@ -296,27 +151,14 @@ struct StrictSnifferConfig {
             struct {
                 int external_ips_30s;
                 int smb_diversity;
-                double dns_entropy;
-                double failed_dns_ratio;
-                double upload_download_ratio;
-                int burst_connections;
-                int unique_destinations_30s;
             } activation_thresholds;
             int window_interval_seconds = 30;  // [HEADS-SNIFFER-D305] [5, 3600] s
         } ransomware;
 
         struct {
             bool log_activations;
-            bool log_features;
-            bool log_decisions;
-            int log_frequency_seconds;
         } logging;
 
-        struct {
-            int max_latency_us;
-            bool enable_metrics;
-            bool track_activation_rate;
-        } performance;
     } fast_detector;
 
 };
@@ -495,7 +337,6 @@ extern DetailedStats g_stats;
 // Filter configuration structure (v3.2)
 // ============================================================================
 struct FilterConfiguration {
-    std::string mode;  // "blacklist", "whitelist", "hybrid"
     std::vector<uint16_t> excluded_ports;
     std::vector<uint16_t> included_ports;
     std::string default_action;  // "capture" or "drop"
@@ -507,8 +348,7 @@ struct FilterConfiguration {
 
     // Default constructor
     FilterConfiguration()
-        : mode("blacklist")
-        , default_action("capture")
+        : default_action("capture")
     {}
 };
 
@@ -520,4 +360,3 @@ namespace Json {
 }
 
 bool parse_filter_config(const Json::Value& root, FilterConfiguration& filter_config);
-bool validate_filter_mode(const FilterConfiguration& config);
