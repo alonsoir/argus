@@ -111,6 +111,8 @@ public:
     ~RingBufferConsumer();
 
     bool initialize(int ring_fd, std::shared_ptr<ThreadManager> thread_manager);
+    // [ARRANQUE-ERROR-D362] ¿están las claves de cifrado? Si no, una línea [CONFIG-ERROR] motivo=sin_claves y false
+    static bool comprobar_claves(const std::string& ruta_config);
     bool start();
     void stop();
 
@@ -147,9 +149,9 @@ private:
     // [HEADS-SNIFFER-D305] el intervalo de ventanas de ransomware vive en el JSON (fast_detector.ransomware.window_interval_seconds)
 
     // Core functionality
+    bool initialize_crypto();  // [ARRANQUE-ERROR-D362]
     bool initialize_zmq();
     bool initialize_buffers();
-    bool validate_configuration() const;
 
     // Thread loops
     void ring_consumer_loop(int consumer_id);

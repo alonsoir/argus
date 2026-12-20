@@ -6,6 +6,7 @@
 
 #include "argus/ruta_config.hpp"  // [RUTA-CONFIG-D357]
 #include "config_types.h"
+#include "arranque_error.hpp"  // [ARRANQUE-ERROR-D362]
 #include "main.h"
 #include "network_security.pb.h"
 #include "config_manager.hpp"
@@ -230,6 +231,10 @@ int main(int argc, char* argv[]) {
         // [CONFIG-REGISTRO-D359] lo que no sale del JSON, en una linea; el hilo principal la repite mientras espera
         if (!arg_config) g_config.registro.contar_defecto("fichero");
 
+        // [ARRANQUE-ERROR-D362] las claves de cifrado, antes que nada que las use (el cliente etcd y el consumidor):
+        // sin ellas el sniffer no arranca y lo dice una vez
+        if (!sniffer::RingBufferConsumer::comprobar_claves(config_path)) return 1;
+
         // ============================================================================
         // ETCD INTEGRATION - DAY 20 (Encrypted Config Upload)
         // ============================================================================
@@ -298,7 +303,8 @@ int main(int argc, char* argv[]) {
         auto& ebpf_loader = *ebpf_loader_ptr;
 
         if (!ebpf_loader.load_program(g_config.kernel_space.ebpf_program)) {
-            std::cerr << "❌ Failed to load eBPF program: " << g_config.kernel_space.ebpf_program << std::endl;
+            ::sniffer::arranque::no_arranca("kernel_space.ebpf_program", g_config.kernel_space.ebpf_program, "json", "no_carga",
+                "CFG_EBPF_NO_CARGA", "el programa eBPF no se carga (que exista junto al binario y que el kernel lo admita)");
             return 1;
         }
 
@@ -340,6 +346,7 @@ int main(int argc, char* argv[]) {
         // ============================================================================
 
         bool attached = false;
+        std::string sin_enganche;  // [ARRANQUE-ERROR-D362] las interfaces donde no se pudo enganchar
         std::cout << "[INFO] Using SKB mode (TC-based eBPF)" << std::endl;
 
         // Dual-NIC: attach a todas las interfaces configuradas
@@ -351,7 +358,8 @@ int main(int argc, char* argv[]) {
             for (const auto& iface : interfaces) {
                 bool iface_attached = ebpf_loader.attach_skb(iface.name);
                 if (!iface_attached) {
-                    std::cerr << "❌ Failed to attach to interface: " << iface.name << std::endl;
+                    if (!sin_enganche.empty()) sin_enganche += ',';
+                    sin_enganche += iface.name;
                     attached = false;
                 } else {
                     std::cout << "✅ eBPF program attached to interface: " << iface.name << std::endl;
@@ -360,19 +368,22 @@ int main(int argc, char* argv[]) {
         } else {
             // Single-NIC mode
             attached = ebpf_loader.attach_skb(g_config.capture_interface);
+            if (!attached) sin_enganche = g_config.capture_interface;
             if (attached) {
                 std::cout << "✅ eBPF program attached to interface: " << g_config.capture_interface << std::endl;
             }
         }
 
         if (!attached) {
-            std::cerr << "❌ Failed to attach eBPF program" << std::endl;
+            ::sniffer::arranque::no_arranca(dual_mode_enabled ? "deployment" : "capture.interface", sin_enganche, "json", "no_engancha",
+                "CFG_EBPF_NO_ENGANCHA", "el programa eBPF no se engancha a la interfaz (que exista, que esté levantada y permisos)");
             return 1;
         }
 
         int ring_fd = ebpf_loader.get_ringbuf_fd();
         if (ring_fd < 0) {
-            std::cerr << "❌ Failed to get ring buffer FD" << std::endl;
+            ::sniffer::arranque::no_arranca("kernel_space.ebpf_program", g_config.kernel_space.ebpf_program, "json", "sin_ring",
+                "CFG_EBPF_SIN_RING", "el programa eBPF cargado no trae el ring buffer de eventos");
             return 1;
         }
 
@@ -393,11 +404,8 @@ int main(int argc, char* argv[]) {
             filter_config.included_ports,
             filter_config.get_default_action_value()
         )) {
-            std::cerr << "❌ Failed to load filter configuration to BPF maps" << std::endl;
-            std::cerr << "   Ensure the eBPF program defines the required maps:" << std::endl;
-            std::cerr << "   - excluded_ports" << std::endl;
-            std::cerr << "   - included_ports" << std::endl;
-            std::cerr << "   - filter_settings" << std::endl;
+            ::sniffer::arranque::no_arranca("kernel_space.ebpf_program", g_config.kernel_space.ebpf_program, "json", "sin_mapas",
+                "CFG_EBPF_SIN_MAPAS", "el programa eBPF no trae los mapas del filtro (excluded_ports, included_ports, filter_settings)");
             return 1;
         }
 

@@ -1,5 +1,6 @@
 #include "config_manager.hpp"
 #include "argus/config_jsoncpp.hpp"  // [CONFIG-REGISTRO-D359]
+#include "arranque_error.hpp"  // [ARRANQUE-ERROR-D362]
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -268,13 +269,19 @@ int entero_en(const Json::Value& blk, const std::string& clave, const std::strin
 }  // namespace
 
 std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& config_path) {
+    // [ARRANQUE-ERROR-D362] sin fichero no hay configuración: una línea [CONFIG-ERROR] y la excepción llega a
+    // strict_load_json_config, que devuelve false (antes, fail_fast salía del proceso desde aquí con [FATAL])
+    const auto sin_fichero = [&](const char* motivo, const char* id, const std::string& msg) {
+        ::sniffer::arranque::no_arranca("fichero", config_path, "-c", motivo, id, msg);
+        throw ConfigException(std::string("[CONFIG-ERROR] fichero ") + motivo + ": " + config_path);
+    };
     if (!std::filesystem::exists(config_path)) {
-        fail_fast("Configuration file not found: " + config_path);
+        sin_fichero("no_existe", "CFG_FICHERO_NO_EXISTE", "el fichero de configuración no existe");
     }
 
     std::ifstream config_file(config_path);
     if (!config_file.is_open()) {
-        fail_fast("Cannot open configuration file: " + config_path);
+        sin_fichero("no_abre", "CFG_FICHERO_NO_ABRE", "el fichero de configuración no se puede abrir (permisos)");
     }
 
     Json::Value root;
@@ -282,7 +289,9 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     std::string errors;
 
     if (!Json::parseFromStream(builder, config_file, &root, &errors)) {
-        fail_fast("JSON parsing error: " + errors);
+        std::string msg = "el fichero no es un JSON válido: ";
+        msg += ::argus::config_log::acotado(errors, 160);
+        sin_fichero("no_json", "CFG_FICHERO_NO_JSON", msg);
     }
 
     auto config = std::make_unique<SnifferConfig>();
