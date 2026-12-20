@@ -75,7 +75,6 @@ void print_usage(const char* program_name) {
     std::cout << "  -h, --help              Mostrar ayuda\n";
     std::cout << "  -c, --config FILE       JSON de configuración, bajo " << argus::ruta_config::kPrefijo << "\n";
     std::cout << "                          (sin -c, solo para una prueba rápida: " << argus::ruta_config::kSniffer << ")\n";
-    std::cout << "  -i, --interface IFACE   Override interface\n";
     std::cout << "\nFilter Configuration (in JSON):\n";
     std::cout << "  \"filter\": {\n";
     std::cout << "    \"excluded_ports\": [22, 4444, 8080],\n";
@@ -152,7 +151,6 @@ int main(int argc, char* argv[]) {
     // ============================================================================
 
     std::optional<std::string> arg_config;  // [RUTA-CONFIG-D357]
-    std::string override_interface;
 
     // Parse command line arguments
     int opt;
@@ -160,19 +158,15 @@ int main(int argc, char* argv[]) {
 
     static struct option long_options[] = {
         {"config",    required_argument, 0, 'c'},
-        {"interface", required_argument, 0, 'i'},
         {"verbose",   no_argument,       0, 'v'},
         {"help",      no_argument,       0, 'h'},
         {0, 0, 0, 0}
     };
 
-    while ((opt = getopt_long(argc, argv, "c:i:vh", long_options, &option_index)) != -1) {
+    while ((opt = getopt_long(argc, argv, "c:vh", long_options, &option_index)) != -1) {
         switch (opt) {
             case 'c':
                 arg_config = optarg;
-                break;
-            case 'i':
-                override_interface = optarg;
                 break;
             case 'v':
                 // Increment verbosity level

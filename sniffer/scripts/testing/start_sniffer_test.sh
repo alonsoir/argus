@@ -12,8 +12,10 @@ START_TIME=$(date +%s)
 echo "$START_TIME" > /tmp/sniffer_start_time.txt
 
 # Start sniffer with nohup
-cd /vagrant/sniffer/build
-sudo nohup ./sniffer -c /etc/ml-defender/sniffer/sniffer.json -i eth0 -vv \
+# [ARRANQUE-ERROR-D362] el binario del perfil activo (make pipeline-build deja build-active -> build-<PERFIL>); la
+# interfaz sale del JSON (deployment o capture.interface): -i ya no existe
+cd /vagrant/sniffer/build-active
+sudo nohup ./sniffer -c /etc/ml-defender/sniffer/sniffer.json -vv \
     > /tmp/sniffer_test_output.log 2>&1 &
 
 SNIFFER_PID=$!
