@@ -743,35 +743,6 @@ BASHRC_EOF
       echo "✅ /opt/argus/graph listo ($(stat -c '%U:%G %a' /opt/argus/graph))"
     ARGUS_GRAPH
 
-    # ════════════════════════════════════════════════════════════════════════
-    # Provisioning: Auto-configure sniffer.json
-    # ════════════════════════════════════════════════════════════════════════
-    defender.vm.provision "shell", name: "configure-sniffer", run: "always", inline: <<-SNIFFER_CONFIG
-      echo "🔧 Auto-configuring sniffer.json for current network topology..."
-
-      GATEWAY_IFACE=$(ip -o addr show | grep "192.168.100.1" | awk '{print $2}')
-      if [ -z "$GATEWAY_IFACE" ]; then
-        echo "⚠️  Gateway interface not found, defaulting to eth2"
-        GATEWAY_IFACE="eth2"
-      fi
-      echo "✅ Gateway interface detected: $GATEWAY_IFACE"
-
-      if [ -f /vagrant/sniffer/config/sniffer.json ]; then
-        cp /vagrant/sniffer/config/sniffer.json /vagrant/sniffer/config/sniffer.json.auto.backup
-        sed -i "s/\\"interface\\": \\"eth[0-9]\\"/\\"interface\\": \\"$GATEWAY_IFACE\\"/g" /vagrant/sniffer/config/sniffer.json
-        echo "✅ sniffer.json updated with gateway interface: $GATEWAY_IFACE"
-      else
-        echo "⚠️  sniffer.json not found at /vagrant/sniffer/config/sniffer.json"
-      fi
-
-      echo "═══════════════════════════════════════════════════════════"
-      echo "🎯 SNIFFER AUTO-CONFIGURATION COMPLETE"
-      echo "═══════════════════════════════════════════════════════════"
-      echo "WAN interface:     eth1 (192.168.56.20)"
-      echo "Gateway interface: $GATEWAY_IFACE (192.168.100.1)"
-      echo "═══════════════════════════════════════════════════════════"
-    SNIFFER_CONFIG
-
     defender.vm.provision "shell", name: "ntp-sync", run: "always", inline: <<-NTP_SYNC
       echo "⏱️  NTP sync check (ADR-046 P0)..."
 
