@@ -6,7 +6,6 @@
 #include <vector>
 #include <map>
 #include <cstdint>
-#include <json/json.h>
 
 namespace sniffer {
 
@@ -25,9 +24,17 @@ namespace sniffer {
         bool is_wan;                // true=WAN-facing, false=LAN-facing
     };
 
+    // [CONFIG-CAMPOS-D362] deployment ya leído y validado por el cargador (ConfigManager::parse_deployment): el modo y
+    // las interfaces con su papel; el ifindex lo pone initialize(). Sin bloque deployment: host-only sobre
+    // capture.interface.
+    struct DespliegueConfig {
+        std::string modo = "host-only";  // host-only | gateway-only | dual
+        std::vector<InterfaceConfig> interfaces;
+    };
+
     class DualNICManager {
     public:
-        explicit DualNICManager(const Json::Value& config);
+        explicit DualNICManager(const DespliegueConfig& despliegue);
         ~DualNICManager() = default;
 
         // Initialize and configure interfaces
@@ -49,7 +56,7 @@ namespace sniffer {
     private:
         std::string deployment_mode_;  // "host-only", "gateway-only", "dual"
         std::vector<InterfaceConfig> interfaces_;
-        Json::Value config_;
+        DespliegueConfig despliegue_;
 
         // Helpers
         uint32_t get_interface_index(const std::string& iface_name);

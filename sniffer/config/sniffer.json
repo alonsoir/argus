@@ -8,10 +8,12 @@
       "v3.3.1 (2025-12-02): Adapted for Day 8 testing - eth1 (WAN) + eth3 (LAN) mapping",
       "v3.3.2 (2025-12-07): Fixed for Day 11 - eth1 (WAN) + eth2 (LAN) after removing public_network",
       "v3.3.3 (2025-12-08): DAY 12 - Externalized Fast Detector thresholds (Via Appia Quality)",
-      "v3.4 (DAY362): fuera los campos que no usa nadie y los perfiles; capture.interface vuelve a capture (antes la ponia el perfil activo)"
+      "v3.4 (DAY362): fuera los campos que no usa nadie y los perfiles; capture.interface vuelve a capture (antes la ponia el perfil activo)",
+      "v3.5 (DAY362): cada campo con la regla común y su _doc_ (formato, rango y defecto) [CONFIG-CAMPOS-D362]"
     ]
   },
   "component": {
+    "_doc_name": "texto de 1 a 64 caracteres [A-Za-z0-9._-], defecto cpp_evolutionary_sniffer. Distingue sniffers en un mismo despliegue. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "name": "cpp_evolutionary_sniffer"
   },
   "deployment": {
@@ -19,12 +21,12 @@
     "_architecture": "Host-based IDS (WAN eth1) + Gateway IDS (LAN eth2) simultaneous operation",
     "_vagrant_mapping": "eth0=NAT, eth1=192.168.56.20 (WAN), eth2=192.168.100.1 (LAN, Gateway)",
     "_fix_note": "eth2 is gateway after removing public_network bridge (was eth3 in Day 8)",
+    "_doc_mode": "host-only|gateway-only|dual, defecto dual. host_interface se usa en host-only y dual (y en gateway-only si está); gateway_interface en gateway-only y dual. Sin el bloque deployment: host-only sobre capture.interface, con [CONFIG-DEFAULT]. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "mode": "dual",
     "_mode_options": [
       "host-only",
       "gateway-only",
-      "dual",
-      "validation"
+      "dual"
     ],
     "_mode_descriptions": {
       "host-only": "Single NIC - protects only this host (bastion defense)",
@@ -33,13 +35,17 @@
       "validation": "Testing mode - libpcap replay support for PCAP validation"
     },
     "host_interface": {
+      "_doc_name": "nombre de interfaz Linux: de 1 a 15 caracteres, sin '/', ':' ni espacios, ni . ni .., defecto eth1. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "name": "eth1",
+      "_doc_role": "wan|lan, defecto wan. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "role": "wan",
       "_behavior": "Captures packets DESTINED to this host (interface_mode=1)",
       "_day11_test": "Attack from OSX: nmap, hping3 → 192.168.56.20"
     },
     "gateway_interface": {
+      "_doc_name": "nombre de interfaz Linux: de 1 a 15 caracteres, sin '/', ':' ni espacios, ni . ni .., defecto eth2. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "name": "eth2",
+      "_doc_role": "wan|lan, defecto lan. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "role": "lan",
       "_behavior": "Captures ALL transit traffic passing through (interface_mode=2)",
       "_day11_test": "PCAP replay: tcpreplay -i eth1 --mbps=1-10 dataset.pcap from client VM",
@@ -68,58 +74,80 @@
       }
     }
   },
+  "_doc_node_id": "texto de 1 a 64 caracteres [A-Za-z0-9._-], defecto cpp_sniffer_v33_day12. Viaja en cada evento. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
   "node_id": "cpp_sniffer_v33_day12",
+  "_doc_cluster_name": "texto de 1 a 64 caracteres [A-Za-z0-9._-], defecto ml-defender-dual-nic-stable. Distingue sniffers en un mismo despliegue. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
   "cluster_name": "ml-defender-dual-nic-stable",
   "capture": {
     "_comment_filter": "Hybrid filtering system v3.2 - Dynamic BPF Maps",
+    "_doc_interface": "nombre de interfaz Linux: de 1 a 15 caracteres, sin '/', ':' ni espacios, ni . ni .., defecto eth1. La interfaz cuando el JSON no trae el bloque deployment. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "interface": "eth1",
     "filter": {
+      "_doc_excluded_ports": "lista de puertos 1..65535, hasta 1024 (las entradas del mapa BPF), sin repetidos, defecto [22]. Si falta, no es una lista o algún elemento no vale: la lista entera al defecto, con [CONFIG-DEFAULT].",
       "excluded_ports": [
         22
       ],
+      "_doc_included_ports": "lista de puertos 1..65535, hasta 1024, sin repetidos, defecto []. Gana sobre excluded_ports. Si falta, no es una lista o algún elemento no vale: la lista entera al defecto, con [CONFIG-DEFAULT].",
       "included_ports": [],
+      "_doc_default_action": "capture|drop, defecto capture: lo que se hace con un puerto que no está en ninguna lista. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "default_action": "capture"
     }
   },
   "buffers": {
+    "_doc_batch_processing_size": "entero, rango [1, 10000], defecto 4. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "batch_processing_size": 4
   },
   "threading": {
+    "_doc_ring_consumer_threads": "entero, rango [1, 64], defecto 1. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "ring_consumer_threads": 1,
+    "_doc_feature_processor_threads": "entero, rango [1, 64], defecto 1. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "feature_processor_threads": 1,
+    "_doc_zmq_sender_threads": "entero, rango [1, 64], defecto 1. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "zmq_sender_threads": 1,
+    "_doc_statistics_collector_threads": "entero, rango [1, 64], defecto 1. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "statistics_collector_threads": 1,
     "cpu_affinity": {
+      "_doc_enabled": "true|false, defecto false. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "enabled": false,
+      "_doc_ring_consumers": "lista de CPU 0..1023, hasta 1024, defecto [0, 1]. Si falta, no es una lista o algún elemento no vale: la lista entera al defecto, con [CONFIG-DEFAULT].",
       "ring_consumers": [
         0,
         1
       ],
+      "_doc_processors": "lista de CPU 0..1023, hasta 1024, defecto [2, 3, 4, 5]. Si falta, no es una lista o algún elemento no vale: la lista entera al defecto, con [CONFIG-DEFAULT].",
       "processors": [
         2,
         3,
         4,
         5
       ],
+      "_doc_zmq_senders": "lista de CPU 0..1023, hasta 1024, defecto [6, 7]. Si falta, no es una lista o algún elemento no vale: la lista entera al defecto, con [CONFIG-DEFAULT].",
       "zmq_senders": [
         6,
         7
       ],
+      "_doc_statistics": "lista de CPU 0..1023, hasta 1024, defecto [8]. Si falta, no es una lista o algún elemento no vale: la lista entera al defecto, con [CONFIG-DEFAULT].",
       "statistics": [
         8
       ]
     },
     "thread_priorities": {
+      "_doc_ring_consumers": "low|normal|high|realtime, defecto high. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "ring_consumers": "high",
+      "_doc_processors": "low|normal|high|realtime, defecto normal. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "processors": "normal",
+      "_doc_zmq_senders": "low|normal|high|realtime, defecto normal. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "zmq_senders": "normal"
     }
   },
   "kernel_space": {
+    "_doc_ebpf_program": "nombre o ruta de fichero, no vacío, defecto sniffer.bpf.o. Si el programa no carga, el sniffer no arranca. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "ebpf_program": "sniffer.bpf.o",
+    "_doc_ddos_kernel_agg_enabled": "true|false, defecto true. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "ddos_kernel_agg_enabled": true,
     "_doc_ddos_kernel_agg_interval_ms": "entero, rango [100, 60000] ms, defecto 1000. Ventana del lector del agregador DDoS. Si falta, no es entero o esta fuera de rango: defecto con [CONFIG-DEFAULT].",
     "ddos_kernel_agg_interval_ms": 1000,
+    "_doc_ddos_kernel_agg_csv_path": "vacío (sin CSV) o ruta absoluta de fichero (empieza por /, no acaba en /), defecto vacío: el CSV es salida de laboratorio del lector. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "ddos_kernel_agg_csv_path": "/vagrant/logs/lab/ddos_windows.csv",
     "_doc_ddos_victim_ewma": "[DDOS-HYST-D291] EWMA por victima {dst_ip, proto} con histeresis. ratio = pps_ventana / max(EWMA previa, floor_pps). Entra en bajo_presion con ratio >= k_in si la clave lleva >= warm_windows ventanas vistas; sale con ratio < k_out. Fuera del estado la EWMA aprende con alpha; dentro se CONGELA ([DDOS-ETAPA1-D298]: con alfa lento absorbia un ataque sostenido en ~15-25 min, medido DAY297-298). Una clave fria (menos de warm_windows ventanas vistas) entra con pps >= abs_pps. Una ventana sin trafico de la victima cuenta como pps 0 (sale del estado). Si un campo falta, no es numerico o esta fuera de rango, se usa el defecto y el log muestra [CONFIG-DEFAULT]; el sniffer arranca igual. Regla cruzada: k_out < k_in. Defectos medidos DAY291 (offline 18 dias + pilotos 30/60 pps). La linea [DDOS-HYST] del log muestra los valores activos.",
     "_doc_ddos_victim_ewma_alpha": "real, rango [0.001, 1.0], defecto 0.1. Aprendizaje por ventana fuera de bajo_presion.",
@@ -174,23 +202,33 @@
   },
   "network": {
     "output_socket": {
+      "_doc_address": "dirección IPv4 (cuatro números de 0 a 255), defecto 127.0.0.1. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "address": "127.0.0.1",
+      "_doc_port": "entero, rango [1, 65535], defecto 5571. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "port": 5571,
+      "_doc_mode": "bind|connect, defecto bind. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "mode": "bind"
     }
   },
   "zmq": {
+    "_doc_io_thread_pools": "entero, rango [1, 64], defecto 1. Rango provisional. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
     "io_thread_pools": 1,
     "socket_pools": {
+      "_doc_push_sockets": "entero, rango [1, 64], defecto 1. Rango provisional. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "push_sockets": 1
     },
     "queue_management": {
+      "_doc_queue_timeout_ms": "entero (ms), rango [1, 60000], defecto 100. Rango provisional. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "queue_timeout_ms": 100
     },
     "connection_settings": {
+      "_doc_sndhwm": "entero, rango [1, 10000000], defecto 10000. Rango provisional. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "sndhwm": 10000,
+      "_doc_linger_ms": "entero (ms), rango [0, 60000], defecto 100. Rango provisional. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "linger_ms": 100,
+      "_doc_tcp_keepalive": "entero, -1 (el del sistema), 0 o 1, defecto 1. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "tcp_keepalive": 1,
+      "_doc_sndbuf": "entero (bytes), rango [4096, 268435456], defecto 2621440. Rango provisional. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "sndbuf": 2621440
     }
   },
@@ -225,18 +263,24 @@
       "_doc_window_interval_seconds": "[HEADS-SNIFFER-D305] window_interval_seconds: cada cuantos segundos se calcula y emite una ventana de ransomware (capa 2 del fast-path). Entero en [5, 3600]; defecto 30. Si falta, no es entero o esta fuera de rango: 30 con [CONFIG-DEFAULT].",
       "window_interval_seconds": 30,
       "scores": {
+        "_doc_high_threat": "número, rango [0, 1], defecto 0.95. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
         "high_threat": 0.95,
+        "_doc_suspicious": "número, rango [0, 1], defecto 0.7. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
         "suspicious": 0.7,
+        "_doc_alert": "número, rango [0, 1], defecto 0.75. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
         "alert": 0.75
       },
       "activation_thresholds": {
         "_comment": "Conditions that trigger Fast Detector (ANY condition = activation)",
+        "_doc_external_ips_30s": "entero, rango [1, 10000], defecto 15. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
         "external_ips_30s": 15,
+        "_doc_smb_diversity": "entero, rango [1, 10000], defecto 10. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
         "smb_diversity": 10
       }
     },
     "logging": {
       "_comment": "Detailed logging for F1-score validation",
+      "_doc_log_activations": "true|false, defecto true. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
       "log_activations": true,
       "_day12_goal": "Log every detection for precision/recall calculation vs ground truth"
     }

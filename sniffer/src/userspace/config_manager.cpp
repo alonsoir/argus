@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <arpa/inet.h>  // [CONFIG-CAMPOS-D362] inet_pton
+#include <cctype>
+#include <initializer_list>
+#include <unordered_set>
 
 namespace sniffer {
 
@@ -163,6 +167,103 @@ namespace {
 }
 }  // namespace
 
+// [CONFIG-CAMPOS-D362] Formatos de los campos de texto y de las listas (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001, tabla
+// aprobada por Alonso DAY362). Cada uno en el _doc_ de su campo en sniffer.json.
+namespace {
+constexpr const char* kFmtNombre = "texto de 1 a 64 caracteres [A-Za-z0-9._-]";
+constexpr const char* kFmtIface = "nombre de interfaz Linux: de 1 a 15 caracteres, sin '/', ':' ni espacios, ni . ni ..";
+constexpr const char* kFmtPrioridad = "low|normal|high|realtime";
+constexpr const char* kFmtRol = "wan|lan";
+
+bool una_de(const std::string& s, std::initializer_list<const char*> v) {
+    return std::any_of(v.begin(), v.end(), [&](const char* x) { return s == x; });
+}
+
+bool nombre_vale(const std::string& s) {
+    if (s.empty() || s.size() > 64) return false;
+    return std::all_of(s.begin(), s.end(), [](char ch) {
+        const auto c = static_cast<unsigned char>(ch);
+        return std::isalnum(c) != 0 || c == '.' || c == '_' || c == '-';
+    });
+}
+
+// La regla del kernel para un nombre de interfaz (dev_valid_name): IFNAMSIZ 16 con el cero final.
+bool iface_vale(const std::string& s) {
+    if (s.empty() || s.size() > 15 || s == "." || s == "..") return false;
+    return std::none_of(s.begin(), s.end(), [](char ch) {
+        return ch == '/' || ch == ':' || std::isspace(static_cast<unsigned char>(ch)) != 0;
+    });
+}
+
+bool ipv4_vale(const std::string& s) {
+    in_addr a{};
+    return inet_pton(AF_INET, s.c_str(), &a) == 1;
+}
+
+// Vacío (sin fichero) o ruta absoluta de fichero: empieza por / y no acaba en /.
+bool ruta_o_vacio(const std::string& s) { return s.empty() || (s.front() == '/' && s.back() != '/'); }
+
+std::string lista_json(const std::vector<long long>& v) {
+    std::string r = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) r += (i ? "," : "") + std::to_string(v[i]);
+    return r + "]";
+}
+
+// Lista de enteros. Falta, no es una lista o algún elemento no vale (no es entero, fuera de [mn, mx], repetido si no
+// se admiten, más de max_n): la lista entera al defecto, con aviso (decisión de Alonso DAY362, D3). Lineal.
+std::vector<long long> lista_enteros(const Json::Value& blk, const std::string& clave, const std::string& campo,
+                                     const std::vector<long long>& def, long long mn, long long mx, std::size_t max_n,
+                                     bool sin_repetidos, Registro& reg) {
+    std::string f = "lista de enteros en [";
+    f += std::to_string(mn) + ", " + std::to_string(mx) + "], hasta " + std::to_string(max_n);
+    if (sin_repetidos) f += ", sin repetidos";
+    const auto* v = cj::campo(blk, clave);
+    if (v == nullptr) return reg.defecto(campo, lista_json(def), "ausente", f), def;
+    if (!v->isArray()) return reg.defecto(campo, lista_json(def), "tipo", f, cj::crudo(*v)), def;
+    std::vector<long long> r;
+    std::unordered_set<long long> vistos;
+    bool bien = v->size() <= max_n;
+    for (Json::ArrayIndex i = 0; bien && i < v->size(); ++i) {
+        const Json::Value& e = (*v)[i];
+        long long x = 0;
+        if (e.type() == Json::intValue) {
+            x = static_cast<long long>(e.asLargestInt());
+        } else if (e.type() == Json::uintValue && e.asLargestUInt() <= static_cast<Json::LargestUInt>(mx)) {
+            x = static_cast<long long>(e.asLargestUInt());
+        } else {
+            bien = false;
+            break;
+        }
+        bien = x >= mn && x <= mx && (!sin_repetidos || vistos.insert(x).second);
+        r.push_back(x);
+    }
+    if (!bien) return reg.defecto(campo, lista_json(def), "formato", f, cj::crudo(*v)), def;
+    reg.json(campo, cj::crudo(*v));
+    return r;
+}
+
+std::vector<int> a_int(const std::vector<long long>& v) { return {v.begin(), v.end()}; }
+std::vector<uint16_t> a_u16(const std::vector<long long>& v) { return {v.begin(), v.end()}; }
+
+std::string texto_con(const Json::Value& blk, const std::string& clave, const std::string& campo, const std::string& def,
+                      bool (*vale)(const std::string&), const std::string& formato, Registro& reg,
+                      const std::string& detalle = "") {
+    const auto l = cj::texto(blk, clave);
+    return reg.texto(campo, l, def, l.valor && vale(*l.valor), formato, detalle);
+}
+
+std::string enumerado(const Json::Value& blk, const std::string& clave, const std::string& campo, const std::string& def,
+                      std::initializer_list<const char*> v, const std::string& formato, Registro& reg) {
+    const auto l = cj::texto(blk, clave);
+    return reg.texto(campo, l, def, l.valor && una_de(*l.valor, v), formato);
+}
+
+int entero_en(const Json::Value& blk, const std::string& clave, const std::string& campo, long long def, long long mn,
+              long long mx, Registro& reg) {
+    return static_cast<int>(reg.entero(campo, cj::entero(blk, clave), def, mn, mx));
+}
+}  // namespace
+
 std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& config_path) {
     if (!std::filesystem::exists(config_path)) {
         fail_fast("Configuration file not found: " + config_path);
@@ -184,24 +285,25 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     auto config = std::make_unique<SnifferConfig>();
     avisar_obsoletos(root, config->registro);  // [CONFIG-RETIRADOS-D362] antes de leer nada
 
-    // Parse component information
-    auto component = root["component"];
-    config->component_name = component.get("name", "cpp_evolutionary_sniffer").asString();
+    // [CONFIG-CAMPOS-D362] identidad: component.name y cluster_name distinguen sniffers en un mismo despliegue;
+    // node_id viaja en cada evento
+    auto& reg = config->registro;
+    config->component_name = texto_con(cj::bloque(root, "component"), "name", "component.name", "cpp_evolutionary_sniffer",
+                                       nombre_vale, kFmtNombre, reg);
+    config->node_id = texto_con(root, "node_id", "node_id", "cpp_sniffer_v33_day12", nombre_vale, kFmtNombre, reg);
+    config->cluster_name =
+        texto_con(root, "cluster_name", "cluster_name", "ml-defender-dual-nic-stable", nombre_vale, kFmtNombre, reg);
 
-    // Parse basic identifiers
-    config->node_id = root.get("node_id", "cpp_sniffer_v31_001").asString();
-    config->cluster_name = root.get("cluster_name", "default_cluster").asString();
-
-    // Parse all configuration sections
-    config->buffers = parse_buffers(root.get("buffers", Json::Value{}));
-    config->threading = parse_threading(root.get("threading", Json::Value{}));
-    config->capture = parse_capture(root.get("capture", Json::Value{}));
+    config->buffers = parse_buffers(cj::bloque(root, "buffers"), reg);
+    config->threading = parse_threading(cj::bloque(root, "threading"), reg);
+    config->capture = parse_capture(cj::bloque(root, "capture"), reg);
+    config->deployment = parse_deployment(root, config->capture.interface, reg);
     config->kernel_space = parse_kernel_space(cj::bloque(root, "kernel_space"), config->registro);
     config->timebase = parse_timebase(root, config->registro);  // [TIMEBASE-D295]
     config->flow_table = ::argus::flowtable::parse_flow_table(root, config->registro);  // [FLOW-TABLE-D308] un solo sitio, en el log
 
-    config->network = parse_network(root.get("network", Json::Value{}));
-    config->zmq = parse_zmq(root.get("zmq", Json::Value{}));
+    config->network = parse_network(cj::bloque(root, "network"), reg);
+    config->zmq = parse_zmq(cj::bloque(root, "zmq"), reg);
     config->etcd = parse_etcd(root.get("etcd", Json::Value{}));
     config->monitoring = parse_monitoring(cj::bloque(root, "monitoring"), config->registro);
     config->avisos_repetir_segundos = cj::repetir_segundos(root, config->registro);  // [CONFIG-REGISTRO-D359]
@@ -212,40 +314,92 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     return config;
 }
 
-BufferConfig ConfigManager::parse_buffers(const Json::Value& buffers_json) {
+BufferConfig ConfigManager::parse_buffers(const Json::Value& b, Registro& reg) {
     BufferConfig buffers;
-    buffers.batch_processing_size = buffers_json.get("batch_processing_size", 100).asUInt64();
+    buffers.batch_processing_size =
+        static_cast<size_t>(entero_en(b, "batch_processing_size", "buffers.batch_processing_size", 4, 1, 10000, reg));
     return buffers;
 }
 
-ThreadingConfig ConfigManager::parse_threading(const Json::Value& threading_json) {
+ThreadingConfig ConfigManager::parse_threading(const Json::Value& t, Registro& reg) {
     ThreadingConfig threading;
-    threading.ring_consumer_threads = threading_json.get("ring_consumer_threads", 2).asInt();
-    threading.feature_processor_threads = threading_json.get("feature_processor_threads", 4).asInt();
-    threading.zmq_sender_threads = threading_json.get("zmq_sender_threads", 2).asInt();
-    threading.statistics_collector_threads = threading_json.get("statistics_collector_threads", 1).asInt();
+    const auto hilos = [&](const char* clave) {
+        return entero_en(t, clave, std::string("threading.") + clave, 1, 1, 64, reg);
+    };
+    threading.ring_consumer_threads = hilos("ring_consumer_threads");
+    threading.feature_processor_threads = hilos("feature_processor_threads");
+    threading.zmq_sender_threads = hilos("zmq_sender_threads");
+    threading.statistics_collector_threads = hilos("statistics_collector_threads");
 
-    // Parse CPU affinity
-    auto affinity_json = threading_json["cpu_affinity"];
-    threading.cpu_affinity.enabled = affinity_json.get("enabled", false).asBool();
-    threading.cpu_affinity.ring_consumers = parse_int_array(affinity_json["ring_consumers"]);
-    threading.cpu_affinity.processors = parse_int_array(affinity_json["processors"]);
-    threading.cpu_affinity.zmq_senders = parse_int_array(affinity_json["zmq_senders"]);
-    threading.cpu_affinity.statistics = parse_int_array(affinity_json["statistics"]);
+    // CPU 0..1023: CPU_SETSIZE de glibc
+    const Json::Value a = cj::bloque(t, "cpu_affinity");
+    threading.cpu_affinity.enabled =
+        reg.booleano("threading.cpu_affinity.enabled", cj::booleano(a, "enabled"), false);
+    const auto cpus = [&](const char* clave, std::vector<long long> def) {
+        return a_int(lista_enteros(a, clave, std::string("threading.cpu_affinity.") + clave, def, 0, 1023, 1024, false,
+                                   reg));
+    };
+    threading.cpu_affinity.ring_consumers = cpus("ring_consumers", {0, 1});
+    threading.cpu_affinity.processors = cpus("processors", {2, 3, 4, 5});
+    threading.cpu_affinity.zmq_senders = cpus("zmq_senders", {6, 7});
+    threading.cpu_affinity.statistics = cpus("statistics", {8});
 
-    // Parse thread priorities
-    if (threading_json.isMember("thread_priorities")) {
-        threading.thread_priorities = parse_string_map(threading_json["thread_priorities"]);
-    }
-
+    // Antes, un texto que no fuera low, high ni realtime quedaba en normal sin decirlo (string_to_priority)
+    const Json::Value p = cj::bloque(t, "thread_priorities");
+    const auto prioridad = [&](const char* clave, const char* def) {
+        threading.thread_priorities[clave] = enumerado(p, clave, std::string("threading.thread_priorities.") + clave,
+                                                       def, {"low", "normal", "high", "realtime"}, kFmtPrioridad, reg);
+    };
+    prioridad("ring_consumers", "high");
+    prioridad("processors", "normal");
+    prioridad("zmq_senders", "normal");
     return threading;
 }
 
-CaptureConfig ConfigManager::parse_capture(const Json::Value& capture_json) {
+CaptureConfig ConfigManager::parse_capture(const Json::Value& c, Registro& reg) {
     CaptureConfig capture;
-    capture.interface = capture_json.get("interface", "eth0").asString();
+    capture.interface = texto_con(c, "interface", "capture.interface", "eth1", iface_vale, kFmtIface, reg);
 
+    // Puertos: los mapas BPF excluded_ports e included_ports tienen 1024 entradas (sniffer.bpf.c). included gana.
+    const Json::Value f = cj::bloque(c, "filter");
+    capture.filter.excluded_ports =
+        a_u16(lista_enteros(f, "excluded_ports", "capture.filter.excluded_ports", {22}, 1, 65535, 1024, true, reg));
+    capture.filter.included_ports =
+        a_u16(lista_enteros(f, "included_ports", "capture.filter.included_ports", {}, 1, 65535, 1024, true, reg));
+    capture.filter.default_action =
+        enumerado(f, "default_action", "capture.filter.default_action", "capture", {"capture", "drop"}, "capture|drop", reg);
     return capture;
+}
+
+// Sin bloque deployment (o si no es un objeto): host-only sobre capture.interface, dicho con [CONFIG-DEFAULT] (decisión
+// de Alonso DAY362, E2). Con bloque, cada campo por la regla; host_interface en host-only y dual (y en gateway-only si
+// el JSON la trae, como antes), gateway_interface en gateway-only y dual.
+DespliegueConfig ConfigManager::parse_deployment(const Json::Value& root, const std::string& capture_interface,
+                                                 Registro& reg) {
+    DespliegueConfig d;
+    const auto* b = cj::campo(root, "deployment");
+    if (b == nullptr || !b->isObject()) {
+        reg.defecto("deployment", "host-only sobre capture.interface (" + capture_interface + ")",
+                    b == nullptr ? "ausente" : "tipo", "objeto con mode, host_interface y gateway_interface",
+                    b == nullptr ? "" : cj::crudo(*b), "una sola interfaz, la de capture.interface");
+        d.modo = "host-only";
+        d.interfaces.push_back({capture_interface, 0, InterfaceMode::HOST_BASED, true});
+        return d;
+    }
+    d.modo = enumerado(*b, "mode", "deployment.mode", "dual", {"host-only", "gateway-only", "dual"},
+                       "host-only|gateway-only|dual", reg);
+    const auto interfaz = [&](const char* clave, const char* nombre, const char* rol, InterfaceMode modo) {
+        const Json::Value i = cj::bloque(*b, clave);
+        const std::string ctx = std::string("deployment.") + clave;
+        const auto n = texto_con(i, "name", ctx + ".name", nombre, iface_vale, kFmtIface, reg);
+        const auto r = enumerado(i, "role", ctx + ".role", rol, {"wan", "lan"}, kFmtRol, reg);
+        d.interfaces.push_back({n, 0, modo, r == "wan"});
+    };
+    if (d.modo != "gateway-only" || cj::campo(*b, "host_interface") != nullptr) {
+        interfaz("host_interface", "eth1", "wan", InterfaceMode::HOST_BASED);
+    }
+    if (d.modo != "host-only") interfaz("gateway_interface", "eth2", "lan", InterfaceMode::GATEWAY);
+    return d;
 }
 
 // [DDOS-HYST-D291] Parametros de la EWMA por victima; defectos y rangos, en ddos_contract_v2.hpp.
@@ -304,45 +458,50 @@ namespace {
 
 KernelSpaceConfig ConfigManager::parse_kernel_space(const Json::Value& kernel_json, Registro& reg) {
     KernelSpaceConfig kernel;
-    kernel.ebpf_program = kernel_json.get("ebpf_program", "sniffer.bpf.o").asString();
+    kernel.ebpf_program = texto_con(  // [CONFIG-CAMPOS-D362] si no carga, el sniffer no arranca (D4)
+        kernel_json, "ebpf_program", "kernel_space.ebpf_program", "sniffer.bpf.o",
+        [](const std::string& x) { return !x.empty(); }, "nombre o ruta de fichero, no vacío", reg);
     // [DDOS-KREAD-D274:CFG-MGR-CPP] lector del agregador DDoS en-kernel (DAY274)
-    kernel.ddos_kernel_agg_enabled = kernel_json.get("ddos_kernel_agg_enabled", false).asBool();
+    kernel.ddos_kernel_agg_enabled =
+        reg.booleano("kernel_space.ddos_kernel_agg_enabled", cj::booleano(kernel_json, "ddos_kernel_agg_enabled"), true);
     kernel.ddos_kernel_agg_interval_ms = static_cast<int>(reg.entero(  // los limites del lector (ddos_kernel_reader.hpp)
         "kernel_space.ddos_kernel_agg_interval_ms", cj::entero(kernel_json, "ddos_kernel_agg_interval_ms"), 1000, 100, 60000));
-    kernel.ddos_kernel_agg_csv_path = kernel_json.get("ddos_kernel_agg_csv_path", "").asString();
+    // Salida de laboratorio del lector: el defecto es sin CSV, no la ruta del lab (decisión de Alonso DAY362, E1)
+    kernel.ddos_kernel_agg_csv_path =
+        texto_con(kernel_json, "ddos_kernel_agg_csv_path", "kernel_space.ddos_kernel_agg_csv_path", "", ruta_o_vacio,
+                  "vacío (sin CSV) o ruta absoluta de fichero (empieza por /, no acaba en /)", reg, "sin CSV");
     kernel.ddos_victim_ewma = parse_victim_ewma(kernel_json, kernel.ddos_kernel_agg_interval_ms, reg);  // [DDOS-HYST-D291]
 
     return kernel;
 }
 
-NetworkConfig ConfigManager::parse_network(const Json::Value& network_json) {
+NetworkConfig ConfigManager::parse_network(const Json::Value& n, Registro& reg) {
     NetworkConfig network;
-    auto socket_json = network_json["output_socket"];
-    network.output_socket.address = socket_json.get("address", "0.0.0.0").asString();
-    network.output_socket.port = socket_json.get("port", 5571).asInt();
-    network.output_socket.mode = socket_json.get("mode", "bind").asString();
+    const Json::Value o = cj::bloque(n, "output_socket");
+    network.output_socket.address = texto_con(o, "address", "network.output_socket.address", "127.0.0.1", ipv4_vale,
+                                              "dirección IPv4 (cuatro números de 0 a 255)", reg);
+    network.output_socket.port = entero_en(o, "port", "network.output_socket.port", 5571, 1, 65535, reg);
+    network.output_socket.mode =
+        enumerado(o, "mode", "network.output_socket.mode", "bind", {"bind", "connect"}, "bind|connect", reg);
     return network;
 }
 
-ZmqConfig ConfigManager::parse_zmq(const Json::Value& zmq_json) {
+// Rangos de cordura provisionales: los buenos, con el ADR de valores por hardware.
+ZmqConfig ConfigManager::parse_zmq(const Json::Value& z, Registro& reg) {
     ZmqConfig zmq;
-    zmq.io_thread_pools = zmq_json.get("io_thread_pools", 2).asInt();
-
-    // Parse socket pools
-    auto pools_json = zmq_json["socket_pools"];
-    zmq.socket_pools.push_sockets = pools_json.get("push_sockets", 4).asInt();
-
-    // Parse queue management
-    auto queue_json = zmq_json["queue_management"];
-    zmq.queue_management.queue_timeout_ms = queue_json.get("queue_timeout_ms", 100).asInt();
-
-    // Parse connection settings
-    auto conn_json = zmq_json["connection_settings"];
-    zmq.connection_settings.sndhwm = conn_json.get("sndhwm", 10000).asInt();
-    zmq.connection_settings.linger_ms = conn_json.get("linger_ms", 0).asInt();
-    zmq.connection_settings.tcp_keepalive = conn_json.get("tcp_keepalive", 1).asInt();
-    zmq.connection_settings.sndbuf = conn_json.get("sndbuf", 1048576).asUInt64();
-
+    zmq.io_thread_pools = entero_en(z, "io_thread_pools", "zmq.io_thread_pools", 1, 1, 64, reg);
+    zmq.socket_pools.push_sockets =
+        entero_en(cj::bloque(z, "socket_pools"), "push_sockets", "zmq.socket_pools.push_sockets", 1, 1, 64, reg);
+    zmq.queue_management.queue_timeout_ms = entero_en(cj::bloque(z, "queue_management"), "queue_timeout_ms",
+                                                      "zmq.queue_management.queue_timeout_ms", 100, 1, 60000, reg);
+    const Json::Value c = cj::bloque(z, "connection_settings");
+    const auto conexion = [&](const char* clave, long long def, long long mn, long long mx) {
+        return entero_en(c, clave, std::string("zmq.connection_settings.") + clave, def, mn, mx, reg);
+    };
+    zmq.connection_settings.sndhwm = conexion("sndhwm", 10000, 1, 10000000);
+    zmq.connection_settings.linger_ms = conexion("linger_ms", 100, 0, 60000);
+    zmq.connection_settings.tcp_keepalive = conexion("tcp_keepalive", 1, -1, 1);  // los valores de ZMQ_TCP_KEEPALIVE
+    zmq.connection_settings.sndbuf = static_cast<size_t>(conexion("sndbuf", 2621440, 4096, 268435456));
     return zmq;
 }
 
@@ -466,43 +625,6 @@ void ConfigManager::avisar_obsoletos(const Json::Value& root, Registro& reg) {
 
 std::vector<std::string> ConfigManager::campos_retirados() {
     return {std::begin(kRetiradosD362), std::end(kRetiradosD362)};
-}
-
-// Helper functions for parsing arrays and maps
-std::vector<int> ConfigManager::parse_int_array(const Json::Value& array_json) {
-    std::vector<int> result;
-    if (array_json.isArray()) {
-        for (const auto& item : array_json) {
-            if (item.isInt()) {
-                result.push_back(item.asInt());
-            }
-        }
-    }
-    return result;
-}
-
-std::vector<std::string> ConfigManager::parse_string_array(const Json::Value& array_json) {
-    std::vector<std::string> result;
-    if (array_json.isArray()) {
-        for (const auto& item : array_json) {
-            if (item.isString()) {
-                result.push_back(item.asString());
-            }
-        }
-    }
-    return result;
-}
-
-std::unordered_map<std::string, std::string> ConfigManager::parse_string_map(const Json::Value& map_json) {
-    std::unordered_map<std::string, std::string> result;
-    if (map_json.isObject()) {
-        for (const auto& key : map_json.getMemberNames()) {
-            if (map_json[key].isString()) {
-                result[key] = map_json[key].asString();
-            }
-        }
-    }
-    return result;
 }
 
 // SnifferConfig methods

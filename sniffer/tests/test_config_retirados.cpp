@@ -9,7 +9,7 @@
 //     de capture.interface, y los dos se dicen obsoletos;
 //   4 un bloque retirado de otro tipo (un texto, una lista) también se dice;
 //   5 DualNICManager sin bloque deployment toma la interfaz de capture.interface (antes, del perfil activo): con "lo",
-//     una interfaz host-only llamada lo.
+//     una interfaz host-only llamada lo. [CONFIG-CAMPOS-D362] el despliegue lo lee ya el cargador.
 // Sin root: solo lee ficheros temporales y pregunta el índice de "lo". SNIFFER_JSON lo da CMake.
 #include "config_manager.hpp"
 #include "config_types.h"
@@ -148,12 +148,14 @@ int main() {
               "4 un bloque retirado de otro tipo también se dice", std::to_string(cuenta(raros.log, kObs)));
 
     // 5 DualNICManager sin deployment: la interfaz de capture.interface
-    Json::Value sin_deployment = json_del_repo();
-    sin_deployment.removeMember("deployment");
-    sin_deployment["capture"]["interface"] = "lo";
-    sin_deployment["profiles"]["lab"]["capture_interface"] = "eth7";  // un JSON antiguo: no debe contar
-    sin_deployment["profile"] = "lab";
-    sniffer::DualNICManager dn(sin_deployment);
+    const auto sin_deployment = cargar([](Json::Value& r) {
+        r.removeMember("deployment");
+        r["capture"]["interface"] = "lo";
+        r["profiles"]["lab"]["capture_interface"] = "eth7";  // un JSON antiguo: no debe contar
+        r["profile"] = "lab";
+    });
+    comprueba(sin_deployment.ok, "5 sin deployment, carga");
+    sniffer::DualNICManager dn(sin_deployment.c.deployment);
     std::ostringstream log5;
     auto* o5 = std::cout.rdbuf(log5.rdbuf());
     bool ok5 = true;

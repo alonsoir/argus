@@ -11,6 +11,8 @@
 #include "ddos_contract_v2.hpp"  // [DDOS-HYST-D291]
 #include "timebase.hpp"  // [TIMEBASE-D295]
 #include "flow_table_config.hpp"  // [FLOW-TABLE-D308]
+#include "dual_nic_manager.hpp"  // [CONFIG-CAMPOS-D362] DespliegueConfig
+#include <cstdint>
 
 namespace sniffer {
 
@@ -48,6 +50,12 @@ struct ThreadingConfig {
 // Capture configuration
 struct CaptureConfig {
     std::string interface;  // [CONFIG-RETIRADOS-D362] antes la ponia el perfil activo
+    // [CONFIG-CAMPOS-D362] capture.filter, ya validado (antes lo leia main.cpp volviendo a abrir el JSON)
+    struct Filtro {
+        std::vector<uint16_t> excluded_ports{22};
+        std::vector<uint16_t> included_ports;
+        std::string default_action = "capture";
+    } filter;
 };
 
 // Kernel space configuration
@@ -122,6 +130,7 @@ struct SnifferConfig {
     ZmqConfig zmq;
     EtcdConfig etcd;
     MonitoringConfig monitoring;
+    DespliegueConfig deployment;  // [CONFIG-CAMPOS-D362] antes lo leia DualNICManager del JSON
     ::argus::timebase::TimebaseParams timebase{};  // [TIMEBASE-D295]
     ::argus::flowtable::FlowTableParams flow_table{};  // [FLOW-TABLE-D308]
     ::argus::config_log::Registro registro{"sniffer", std::cout};  // [CONFIG-REGISTRO-D359] lo que no sale del JSON
@@ -153,18 +162,18 @@ public:
 
 private:
     // JSON parsing helpers
-    static BufferConfig parse_buffers(const Json::Value& buffers_json);
-    static ThreadingConfig parse_threading(const Json::Value& threading_json);
-    static CaptureConfig parse_capture(const Json::Value& capture_json);
+    // [CONFIG-CAMPOS-D362] cada campo por la regla común: valor del JSON o defecto (el mismo valor que trae el JSON),
+    // y siempre dicho en el log
+    static BufferConfig parse_buffers(const Json::Value& buffers_json, ::argus::config_log::Registro& reg);
+    static ThreadingConfig parse_threading(const Json::Value& threading_json, ::argus::config_log::Registro& reg);
+    static CaptureConfig parse_capture(const Json::Value& capture_json, ::argus::config_log::Registro& reg);
+    static DespliegueConfig parse_deployment(const Json::Value& root, const std::string& capture_interface,
+                                             ::argus::config_log::Registro& reg);
     static KernelSpaceConfig parse_kernel_space(const Json::Value& kernel_json, ::argus::config_log::Registro& reg);
-    static NetworkConfig parse_network(const Json::Value& network_json);
-    static ZmqConfig parse_zmq(const Json::Value& zmq_json);
+    static NetworkConfig parse_network(const Json::Value& network_json, ::argus::config_log::Registro& reg);
+    static ZmqConfig parse_zmq(const Json::Value& zmq_json, ::argus::config_log::Registro& reg);
     static EtcdConfig parse_etcd(const Json::Value& etcd_json);
     static MonitoringConfig parse_monitoring(const Json::Value& monitoring_json, ::argus::config_log::Registro& reg);
-    // Validation helpers
-    static std::vector<int> parse_int_array(const Json::Value& array_json);
-    static std::vector<std::string> parse_string_array(const Json::Value& array_json);
-    static std::unordered_map<std::string, std::string> parse_string_map(const Json::Value& map_json);
 };
 
 } // namespace sniffer

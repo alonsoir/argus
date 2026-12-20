@@ -56,58 +56,6 @@
 FeatureLogger::VerbosityLevel g_verbosity = FeatureLogger::VerbosityLevel::NONE;
 
 // ============================================================================
-// FILTER CONFIGURATION PARSING FUNCTIONS
-// ============================================================================
-
-bool parse_filter_config(const Json::Value& root, FilterConfiguration& filter_config) {
-    if (!root.isMember("capture") || !root["capture"].isMember("filter")) {
-        std::cerr << "⚠️  No filter configuration found in JSON, using defaults" << std::endl;
-        filter_config.default_action = "capture";
-        return true;
-    }
-
-    const Json::Value& filter = root["capture"]["filter"];
-
-    // Parse excluded_ports
-    if (filter.isMember("excluded_ports") && filter["excluded_ports"].isArray()) {
-        for (const auto& port : filter["excluded_ports"]) {
-            if (port.isInt()) {
-                uint16_t port_num = static_cast<uint16_t>(port.asUInt());
-                if (port_num > 0) {  // Quitamos check redundante de <= 65535
-                    filter_config.excluded_ports.push_back(port_num);
-                }
-            }
-        }
-    }
-
-    // Parse included_ports
-    if (filter.isMember("included_ports") && filter["included_ports"].isArray()) {
-        for (const auto& port : filter["included_ports"]) {
-            if (port.isInt()) {
-                uint16_t port_num = static_cast<uint16_t>(port.asUInt());
-                if (port_num > 0) {  // Quitamos check redundante de <= 65535
-                    filter_config.included_ports.push_back(port_num);
-                }
-            }
-        }
-    }
-
-    // Parse default_action
-    if (filter.isMember("default_action")) {
-        filter_config.default_action = filter["default_action"].asString();
-        if (filter_config.default_action != "capture" &&
-            filter_config.default_action != "drop") {
-            std::cerr << "❌ Invalid default_action" << std::endl;
-            return false;
-        }
-    } else {
-        filter_config.default_action = "capture";
-    }
-
-    return true;
-}
-
-// ============================================================================
 // USAGE AND HELP
 // ============================================================================
 
@@ -337,34 +285,8 @@ int main(int argc, char* argv[]) {
 
         std::cout << "✅ Fast Detector configuration extracted" << std::endl;
 
-        // ============================================================================
-        // PARSE FILTER CONFIGURATION (v3.2)
-        // ============================================================================
-        std::cout << "\n[Filter] Parsing filter configuration..." << std::endl;
-
-        // Re-parse JSON to get root object
-        std::ifstream filter_config_file(config_path);
-        if (!filter_config_file.is_open()) {
-            std::cerr << "❌ Failed to re-open config file for filter parsing" << std::endl;
-            return 1;
-        }
-
-        Json::Value json_root;
-        Json::CharReaderBuilder reader_builder;
-        std::string json_errors;
-
-        if (!Json::parseFromStream(reader_builder, filter_config_file, &json_root, &json_errors)) {
-            std::cerr << "❌ Failed to parse JSON for filters: " << json_errors << std::endl;
-            filter_config_file.close();
-            return 1;
-        }
-        filter_config_file.close();
-
-        FilterConfiguration filter_config;
-        if (!parse_filter_config(json_root, filter_config)) {
-            std::cerr << "❌ Failed to parse filter configuration" << std::endl;
-            return 1;
-        }
+        // [CONFIG-CAMPOS-D362] capture.filter ya lo leyó y validó el cargador (antes se volvía a abrir el JSON aquí)
+        const FilterConfiguration& filter_config = g_config.filter;
 
         // Display filter configuration
         std::cout << "\n📋 Filter Configuration:" << std::endl;
@@ -396,7 +318,7 @@ int main(int argc, char* argv[]) {
         bool dual_mode_enabled = false;
 
         try {
-            dual_nic_manager = std::make_unique<sniffer::DualNICManager>(json_root);
+            dual_nic_manager = std::make_unique<sniffer::DualNICManager>(g_config.deployment);
             dual_nic_manager->initialize();
 
             // Configure interface_configs BPF map

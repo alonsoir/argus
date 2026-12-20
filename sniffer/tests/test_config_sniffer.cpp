@@ -155,16 +155,19 @@ void pruebas_cargador() {
     comprueba(bien.c.registro.defectos() == 0 && bien.c.registro.resumen().empty() && !tiene(bien.log, "[CONFIG-DEFAULT]"),
               "sniffer.json del repo: ningun defecto", bien.c.registro.resumen());
     const size_t n = una_linea_por_campo(bien.log, "sniffer.json");
-    // interval_ms, 10 numeros y la ruta de la EWMA (12); timebase 5; flow_table 6; stats, heads, enabled, window y repetir 5
-    comprueba(n == 28, "sniffer.json: 28 campos dichos con [CONFIG]", std::to_string(n));
+    // interval_ms, 10 numeros y la ruta de la EWMA (12); timebase 5; flow_table 6; stats, heads, enabled, window y repetir 5;
+    // y los 44 que se leian en directo (test_config_campos) [CONFIG-CAMPOS-D362]
+    comprueba(n == 72, "sniffer.json: 72 campos dichos con [CONFIG]", std::to_string(n));
     comprueba(bien.c.avisos_repetir_segundos == 3600, "sniffer.json: repetir_segundos");
 
     // sin las secciones: los mismos valores que trae el JSON, y todos dichos
     const auto sin = cargar([](Json::Value& r) {
         for (const char* k : {"kernel_space", "timebase", "flow_table", "monitoring", "fast_detector", "config_avisos"}) r.removeMember(k);
     });
-    comprueba(sin.ok && sin.c.registro.defectos() == n && una_linea_por_campo(sin.log, "sin secciones") == n,
-              "sin secciones: arranca y todos son defectos", std::to_string(sin.c.registro.defectos()));
+    // defectos: los 28 de antes y los 9 de la rama 2 que viven en esas secciones (ebpf_program, ddos_kernel_agg_enabled,
+    // ddos_kernel_agg_csv_path y 6 de fast_detector) [CONFIG-CAMPOS-D362]
+    comprueba(sin.ok && sin.c.registro.defectos() == 37 && una_linea_por_campo(sin.log, "sin secciones") == n,
+              "sin secciones: arranca y los de esas secciones son defectos", std::to_string(sin.c.registro.defectos()));
     const auto& a = bien.c;
     const auto& b = sin.c;
     const auto &ea = a.kernel_space.ddos_victim_ewma, &eb = b.kernel_space.ddos_victim_ewma;
@@ -210,7 +213,7 @@ void pruebas_cargador() {
               "JSON roto: arranca con los defectos");
     comprueba(cuenta(mal.log, " motivo=regla ") == 4 && cuenta(mal.log, " motivo=tipo ") == 1 && cuenta(mal.log, " motivo=formato ") == 1 &&
                   cuenta(mal.log, " motivo=rango ") == 2, "JSON roto: motivos (4 regla, 1 tipo, 1 formato, 2 rango)");
-    comprueba(una_linea_por_campo(mal.log, "JSON roto") == 28, "JSON roto: los mismos 28 campos");
+    comprueba(una_linea_por_campo(mal.log, "JSON roto") == 72, "JSON roto: los mismos 72 campos");
     comprueba(cuenta(mal.log, "[CONFIG-OBSOLETO] comp=sniffer campo=kernel_space.ddos_victim_ewma_tau_s ") == 1, "JSON roto: obsoleto");
     comprueba(m.registro.resumen().rfind(
                   "[CONFIG-RESUMEN] comp=sniffer defectos=8 avisos=0 campos=kernel_space.ddos_kernel_agg_interval_ms,"
