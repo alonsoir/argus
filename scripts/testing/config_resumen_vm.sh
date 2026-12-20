@@ -107,6 +107,8 @@ fi
 if [ "$COMP" = sniffer ]; then
   # [CONFIG-RETIRADOS-D362] su JSON ya no trae nada que el sniffer no lea
   n=$(grep -c "^\[CONFIG-OBSOLETO\] comp=$COMP " "$T/bien.log"); [ "$n" = 0 ]; ver $? "C1 ningún campo obsoleto ($n)"
+  # [CONFIG-CAMPOS-D362] además de los 8 de etcd: los 28 de antes y los 44 que se leían en directo, con la regla común
+  n=$(grep "^\[CONFIG\] comp=$COMP " "$T/bien.log" | grep -vc " campo=etcd\."); [ "$n" = 72 ]; ver $? "C1 sus otros 72 campos, cada uno dicho ($n)"
 fi
 
 preparar "$P/mal.json" "${PREPARAR}d[\"config_avisos\"][\"repetir_segundos\"] = 60; $ROMPER" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
