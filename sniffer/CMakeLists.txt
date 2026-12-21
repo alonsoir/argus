@@ -1095,6 +1095,31 @@ target_link_libraries(test_config_sniffer
 add_test(NAME test_config_sniffer COMMAND test_config_sniffer)
 message(STATUS "🧪 Unit Test: test_config_sniffer configured (DAY 359 - [CONFIG-REGISTRO-D359])")
 
+# [CONFIG-RETIRADOS-D362] los campos del sniffer.json que no usa nadie: [CONFIG-OBSOLETO] si vuelven, la interfaz desde
+# capture.interface (sin perfiles) y DualNICManager sin bloque deployment. Solo Variant A: dual_nic_manager.cpp usa libbpf.
+if(NOT USE_LIBPCAP)
+  add_executable(test_config_retirados
+          tests/test_config_retirados.cpp
+          src/userspace/config_manager.cpp
+          src/userspace/config_types.cpp
+          src/userspace/dual_nic_manager.cpp
+  )
+  target_include_directories(test_config_retirados PRIVATE
+          ${CMAKE_SOURCE_DIR}/include
+          ${JSONCPP_INCLUDE_DIRS}
+          ${LIBBPF_INCLUDE_DIRS}
+  )
+  target_compile_definitions(test_config_retirados PRIVATE SNIFFER_JSON="${CMAKE_SOURCE_DIR}/config/sniffer.json")
+  target_link_directories(test_config_retirados PRIVATE ${JSONCPP_LIBRARY_DIRS} ${LIBBPF_LIBRARY_DIRS})
+  target_link_libraries(test_config_retirados PRIVATE
+          Threads::Threads
+          ${JSONCPP_LIBRARIES}
+          ${LIBBPF_LIBRARIES}
+  )
+  add_test(NAME test_config_retirados COMMAND test_config_retirados)
+  message(STATUS "🧪 Unit Test: test_config_retirados configured (DAY 362 - [CONFIG-RETIRADOS-D362])")
+endif()
+
 # ============================================================================
 # DDOS-KAGG-D273:CMAKE  Agregador DDoS en-kernel: lector userspace (DAY 273)
 # Parte pura (compute_delta, ip_to_string): ctest, sin root ni kernel.

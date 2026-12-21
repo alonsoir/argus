@@ -2208,7 +2208,7 @@ verify-encryption:
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@echo ""
 	@echo "1️⃣  Sniffer config:"
-	@vagrant ssh -c "jq '.transport.encryption.enabled, .transport.compression.enabled' /vagrant/sniffer/config/sniffer.json 2>/dev/null || echo '   ⚠️  Config not found'"
+	@echo "   ChaCha20-Poly1305 + LZ4 siempre (CryptoTransport, ADR-013): no es configurable [CONFIG-RETIRADOS-D362]"
 	@echo ""
 	@echo "2️⃣  ML Detector config:"
 	@echo "   ChaCha20-Poly1305 + LZ4 siempre (CryptoTransport, ADR-013): no es configurable [CONFIG-RETIRADOS-D360]"

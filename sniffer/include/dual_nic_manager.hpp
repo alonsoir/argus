@@ -23,8 +23,6 @@ namespace sniffer {
         uint32_t ifindex;           // Network interface index
         InterfaceMode mode;         // Host-based or Gateway
         bool is_wan;                // true=WAN-facing, false=LAN-facing
-        std::string role;           // "wan" or "lan"
-        std::string description;
     };
 
     class DualNICManager {
@@ -44,7 +42,6 @@ namespace sniffer {
 
         // Network setup (optional - for gateway mode)
         void enable_ip_forwarding();
-        void setup_nat_rules();
 
         // Validation
         bool validate_interfaces();

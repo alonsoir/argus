@@ -14,6 +14,129 @@ namespace sniffer {
 namespace cj = ::argus::config_jsoncpp;
 using ::argus::config_log::Registro;
 
+namespace {
+// [CONFIG-RETIRADOS-D362] Campos y bloques del JSON que ningún código del sniffer usaba (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001,
+// medido DAY362: traza de cada lectura de la configuración con un jsoncpp instrumentado y los miembros marcados
+// [[deprecated]] en las 23 fuentes del binario), los que solo salían en el log o solo se validaban (decisión de Alonso
+// DAY362; se quedan component.name y cluster_name, que distinguen sniffers en un mismo despliegue), el mecanismo de
+// perfiles entero (profiles, profile: la interfaz va en capture.interface) y las claves que el cargador buscaba aunque el
+// JSON de referencia no las traía. Si un JSON los trae, cada uno se dice una vez con [CONFIG-OBSOLETO] y el sniffer
+// arranca igual (decisión de Alonso DAY360). Un bloque retirado entero es una entrada.
+constexpr const char* kRetiradosD362[] = {
+    "auto_tuner",
+    "backpressure",
+    "buffers.flow_state_buffer_entries",
+    "buffers.protobuf_serialize_buffer_size",
+    "buffers.ring_buffer_entries",
+    "buffers.statistics_buffer_entries",
+    "buffers.user_processing_queue_depth",
+    "buffers.zmq_send_buffer_size",
+    "capture.af_xdp",
+    "capture.buffer_size",
+    "capture.excluded_ports",
+    "capture.filter.mode",
+    "capture.filter.version",
+    "capture.filter_expression",
+    "capture.included_protocols",
+    "capture.kernel_interface",
+    "capture.max_packet_size",
+    "capture.min_packet_size",
+    "capture.mode",
+    "capture.promiscuous_mode",
+    "capture.user_interface",
+    "capture.xdp_flags",
+    "component.kernel_version_required",
+    "component.mode",
+    "component.version",
+    "deployment.detection",
+    "deployment.gateway_interface.capture_direction",
+    "deployment.gateway_interface.description",
+    "deployment.gateway_interface.mode",
+    "deployment.gateway_interface.promiscuous",
+    "deployment.gateway_interface.xdp_mode",
+    "deployment.host_interface.capture_direction",
+    "deployment.host_interface.description",
+    "deployment.host_interface.mode",
+    "deployment.host_interface.promiscuous",
+    "deployment.host_interface.xdp_mode",
+    "deployment.network_settings",
+    "deployment.performance",
+    "deployment.validation_mode",
+    "fast_detector.logging.log_decisions",
+    "fast_detector.logging.log_features",
+    "fast_detector.logging.log_frequency_seconds",
+    "fast_detector.performance",
+    "fast_detector.ransomware.activation_thresholds.burst_connections",
+    "fast_detector.ransomware.activation_thresholds.dns_entropy",
+    "fast_detector.ransomware.activation_thresholds.failed_dns_ratio",
+    "fast_detector.ransomware.activation_thresholds.unique_destinations_30s",
+    "fast_detector.ransomware.activation_thresholds.upload_download_ratio",
+    "fast_detector.ransomware.classification",
+    "identity.private_key",
+    "identity.public_key",
+    "identity.seed_bin",
+    "kernel_space.kernel_features",
+    "kernel_space.max_flows_in_kernel",
+    "kernel_space.performance",
+    "kernel_space.ring_buffer_size",
+    "kernel_space.xdp_mode",
+    "logging",
+    "monitoring.alerts",
+    "monitoring.kernel_metrics",
+    "monitoring.performance_tracking",
+    "monitoring.user_metrics",
+    "network.output_socket.high_water_mark",
+    "network.output_socket.socket_type",
+    "processing",
+    "profile",
+    "profiles",
+    "protobuf",
+    "security",
+    "sniffer_time_windows",
+    "threading.total_worker_threads",
+    "transport",
+    "zmq.batch_processing",
+    "zmq.connection_settings.max_reconnect_attempts",
+    "zmq.connection_settings.rcvbuf",
+    "zmq.connection_settings.rcvhwm",
+    "zmq.connection_settings.reconnect_interval_ms",
+    "zmq.connection_settings.recv_timeout_ms",
+    "zmq.connection_settings.send_timeout_ms",
+    "zmq.queue_management.internal_queues",
+    "zmq.queue_management.overflow_policy",
+    "zmq.queue_management.queue_size",
+    "zmq.socket_pools.failover_enabled",
+    "zmq.socket_pools.load_balancing",
+    "zmq.worker_threads",
+};
+
+constexpr const char* kMsgRetirado =
+    "ningún código lo usa (medido DAY362) y ya no está en el JSON de referencia: es candidato inmediato a ser borrado. "
+    "Quítalo de este JSON y, por favor, abre una PR para que desaparezca también de la plantilla de la que sale";
+
+// Las rutas concretas de 'ruta' ("a.b.c", "*" = cualquier clave) que trae el JSON, en orden. Lineal en lo que recorre.
+// Copia de la del firewall (DAY361); a common/, con DEBT-CONFIG-RETIRADOS-COMUN-001.
+void presentes(const Json::Value& n, const std::string& ruta, std::size_t i, const std::string& hecho,
+               std::vector<std::string>& out) {
+    if (!n.isObject()) return;
+    const auto p = ruta.find('.', i);
+    const std::string clave = ruta.substr(i, p == std::string::npos ? std::string::npos : p - i);
+    const auto seguir = [&](const std::string& k) {
+        const std::string r = hecho.empty() ? k : hecho + "." + k;
+        if (p == std::string::npos) {
+            out.push_back(r);
+        } else {
+            presentes(n[k], ruta, p + 1, r, out);
+        }
+    };
+    if (clave == "*") {
+        for (const auto& k : n.getMemberNames()) seguir(k);
+    } else if (n.isMember(clave)) {
+        seguir(clave);
+    }
+}
+}  // namespace
+
 // [TIMEBASE-D295] Seccion "timebase" del JSON (contrato temporal v1); defectos y rangos, en timebase.hpp.
 namespace {
 ::argus::timebase::TimebaseParams parse_timebase(const Json::Value& root, Registro& reg) {
@@ -59,27 +182,15 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     }
 
     auto config = std::make_unique<SnifferConfig>();
+    avisar_obsoletos(root, config->registro);  // [CONFIG-RETIRADOS-D362] antes de leer nada
 
     // Parse component information
     auto component = root["component"];
     config->component_name = component.get("name", "cpp_evolutionary_sniffer").asString();
-    config->version = component.get("version", "3.1.0").asString();
-    config->mode = component.get("mode", "kernel_user_hybrid").asString();
-    config->kernel_version_required = component.get("kernel_version_required", "6.12.0").asString();
 
     // Parse basic identifiers
     config->node_id = root.get("node_id", "cpp_sniffer_v31_001").asString();
     config->cluster_name = root.get("cluster_name", "default_cluster").asString();
-
-    // Parse profiles
-    if (root.isMember("profiles")) {
-        for (const auto& profile_name : root["profiles"].getMemberNames()) {
-            config->profiles[profile_name] = parse_profile(root["profiles"][profile_name]);
-        }
-    }
-
-    // Parse active profile
-    config->active_profile = root.get("profile", "lab").asString();
 
     // Parse all configuration sections
     config->buffers = parse_buffers(root.get("buffers", Json::Value{}));
@@ -89,22 +200,11 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     config->timebase = parse_timebase(root, config->registro);  // [TIMEBASE-D295]
     config->flow_table = ::argus::flowtable::parse_flow_table(root, config->registro);  // [FLOW-TABLE-D308] un solo sitio, en el log
 
-    config->sniffer_time_windows = parse_time_windows(root.get("sniffer_time_windows", Json::Value{}));
     config->network = parse_network(root.get("network", Json::Value{}));
     config->zmq = parse_zmq(root.get("zmq", Json::Value{}));
-    config->transport = parse_transport(root.get("transport", Json::Value{}));
     config->etcd = parse_etcd(root.get("etcd", Json::Value{}));
-    config->processing = parse_processing(root.get("processing", Json::Value{}));
-    config->auto_tuner = parse_auto_tuner(root.get("auto_tuner", Json::Value{}));
     config->monitoring = parse_monitoring(cj::bloque(root, "monitoring"), config->registro);
-    config->logging = parse_logging(root.get("logging", Json::Value{}));
-    config->protobuf = parse_protobuf(root.get("protobuf", Json::Value{}));
-    config->security = parse_security(root.get("security", Json::Value{}));
-    config->backpressure = parse_backpressure(root.get("backpressure", Json::Value{}));
     config->avisos_repetir_segundos = cj::repetir_segundos(root, config->registro);  // [CONFIG-REGISTRO-D359]
-
-    // Apply profile overrides
-    config->apply_profile_overrides();
 
     std::cout << "[INFO] Enhanced configuration loaded successfully from: " << config_path << std::endl;
     log_config_summary(*config);
@@ -112,25 +212,8 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     return config;
 }
 
-ProfileConfig ConfigManager::parse_profile(const Json::Value& profile_json) {
-    ProfileConfig profile;
-    profile.capture_interface = profile_json.get("capture_interface", "eth0").asString();
-    profile.promiscuous_mode = profile_json.get("promiscuous_mode", true).asBool();
-    profile.af_xdp_enabled = profile_json.get("af_xdp_enabled", true).asBool();
-    profile.worker_threads = profile_json.get("worker_threads", 4).asInt();
-    profile.compression_level = profile_json.get("compression_level", 1).asInt();
-    profile.cpu_affinity_enabled = profile_json.get("cpu_affinity_enabled", false).asBool();
-    return profile;
-}
-
 BufferConfig ConfigManager::parse_buffers(const Json::Value& buffers_json) {
     BufferConfig buffers;
-    buffers.ring_buffer_entries = buffers_json.get("ring_buffer_entries", 1048576).asUInt64();
-    buffers.user_processing_queue_depth = buffers_json.get("user_processing_queue_depth", 10000).asUInt64();
-    buffers.protobuf_serialize_buffer_size = buffers_json.get("protobuf_serialize_buffer_size", 65536).asUInt64();
-    buffers.zmq_send_buffer_size = buffers_json.get("zmq_send_buffer_size", 1048576).asUInt64();
-    buffers.flow_state_buffer_entries = buffers_json.get("flow_state_buffer_entries", 1000000).asUInt64();
-    buffers.statistics_buffer_entries = buffers_json.get("statistics_buffer_entries", 100000).asUInt64();
     buffers.batch_processing_size = buffers_json.get("batch_processing_size", 100).asUInt64();
     return buffers;
 }
@@ -141,7 +224,6 @@ ThreadingConfig ConfigManager::parse_threading(const Json::Value& threading_json
     threading.feature_processor_threads = threading_json.get("feature_processor_threads", 4).asInt();
     threading.zmq_sender_threads = threading_json.get("zmq_sender_threads", 2).asInt();
     threading.statistics_collector_threads = threading_json.get("statistics_collector_threads", 1).asInt();
-    threading.total_worker_threads = threading_json.get("total_worker_threads", 8).asInt();
 
     // Parse CPU affinity
     auto affinity_json = threading_json["cpu_affinity"];
@@ -162,28 +244,6 @@ ThreadingConfig ConfigManager::parse_threading(const Json::Value& threading_json
 CaptureConfig ConfigManager::parse_capture(const Json::Value& capture_json) {
     CaptureConfig capture;
     capture.interface = capture_json.get("interface", "eth0").asString();
-    capture.kernel_interface = capture_json.get("kernel_interface", "").asString();
-    capture.user_interface = capture_json.get("user_interface", "").asString();
-    capture.mode = capture_json.get("mode", "ebpf_xdp").asString();
-    capture.xdp_flags = parse_string_array(capture_json["xdp_flags"]);
-    capture.promiscuous_mode = capture_json.get("promiscuous_mode", true).asBool();
-    capture.filter_expression = capture_json.get("filter_expression", "").asString();
-    capture.buffer_size = capture_json.get("buffer_size", 65536).asUInt64();
-    capture.min_packet_size = capture_json.get("min_packet_size", 20).asUInt64();
-    capture.max_packet_size = capture_json.get("max_packet_size", 65536).asUInt64();
-    capture.excluded_ports = parse_int_array(capture_json["excluded_ports"]);
-    capture.included_protocols = parse_string_array(capture_json["included_protocols"]);
-
-    // Parse AF_XDP configuration
-    auto af_xdp_json = capture_json["af_xdp"];
-    capture.af_xdp.enabled = af_xdp_json.get("enabled", true).asBool();
-    capture.af_xdp.queue_id = af_xdp_json.get("queue_id", 0).asInt();
-    capture.af_xdp.frame_size = af_xdp_json.get("frame_size", 2048).asUInt64();
-    capture.af_xdp.fill_ring_size = af_xdp_json.get("fill_ring_size", 2048).asUInt64();
-    capture.af_xdp.comp_ring_size = af_xdp_json.get("comp_ring_size", 2048).asUInt64();
-    capture.af_xdp.tx_ring_size = af_xdp_json.get("tx_ring_size", 2048).asUInt64();
-    capture.af_xdp.rx_ring_size = af_xdp_json.get("rx_ring_size", 2048).asUInt64();
-    capture.af_xdp.umem_size = af_xdp_json.get("umem_size", 16777216).asUInt64();
 
     return capture;
 }
@@ -251,29 +311,8 @@ KernelSpaceConfig ConfigManager::parse_kernel_space(const Json::Value& kernel_js
         "kernel_space.ddos_kernel_agg_interval_ms", cj::entero(kernel_json, "ddos_kernel_agg_interval_ms"), 1000, 100, 60000));
     kernel.ddos_kernel_agg_csv_path = kernel_json.get("ddos_kernel_agg_csv_path", "").asString();
     kernel.ddos_victim_ewma = parse_victim_ewma(kernel_json, kernel.ddos_kernel_agg_interval_ms, reg);  // [DDOS-HYST-D291]
-    kernel.xdp_mode = kernel_json.get("xdp_mode", "native").asString();
-    kernel.ring_buffer_size = kernel_json.get("ring_buffer_size", 1048576).asUInt64();
-    kernel.max_flows_in_kernel = kernel_json.get("max_flows_in_kernel", 100000).asUInt64();
-    kernel.kernel_features = parse_string_array(kernel_json["kernel_features"]);
-
-    // Parse performance settings
-    auto perf_json = kernel_json["performance"];
-    kernel.performance.cpu_budget_us_per_packet = perf_json.get("cpu_budget_us_per_packet", 50).asInt();
-    kernel.performance.max_instructions_per_program = perf_json.get("max_instructions_per_program", 1000000).asUInt64();
-    kernel.performance.map_update_batch_size = perf_json.get("map_update_batch_size", 100).asUInt64();
 
     return kernel;
-}
-
-TimeWindowsConfig ConfigManager::parse_time_windows(const Json::Value& windows_json) {
-    TimeWindowsConfig windows;
-    windows.flow_tracking_window_seconds = windows_json.get("flow_tracking_window_seconds", 300).asInt();
-    windows.statistics_collection_window_seconds = windows_json.get("statistics_collection_window_seconds", 60).asInt();
-    windows.feature_aggregation_window_seconds = windows_json.get("feature_aggregation_window_seconds", 30).asInt();
-    windows.cleanup_interval_seconds = windows_json.get("cleanup_interval_seconds", 30).asInt();
-    windows.max_flows_per_window = windows_json.get("max_flows_per_window", 100000).asUInt64();
-    windows.window_overlap_seconds = windows_json.get("window_overlap_seconds", 10).asInt();
-    return windows;
 }
 
 NetworkConfig ConfigManager::parse_network(const Json::Value& network_json) {
@@ -282,87 +321,29 @@ NetworkConfig ConfigManager::parse_network(const Json::Value& network_json) {
     network.output_socket.address = socket_json.get("address", "0.0.0.0").asString();
     network.output_socket.port = socket_json.get("port", 5571).asInt();
     network.output_socket.mode = socket_json.get("mode", "bind").asString();
-    network.output_socket.socket_type = socket_json.get("socket_type", "PUSH").asString();
-    network.output_socket.high_water_mark = socket_json.get("high_water_mark", 2000).asInt();
     return network;
 }
 
 ZmqConfig ConfigManager::parse_zmq(const Json::Value& zmq_json) {
     ZmqConfig zmq;
-    zmq.worker_threads = zmq_json.get("worker_threads", 4).asInt();
     zmq.io_thread_pools = zmq_json.get("io_thread_pools", 2).asInt();
 
     // Parse socket pools
     auto pools_json = zmq_json["socket_pools"];
     zmq.socket_pools.push_sockets = pools_json.get("push_sockets", 4).asInt();
-    zmq.socket_pools.load_balancing = pools_json.get("load_balancing", "round_robin").asString();
-    zmq.socket_pools.failover_enabled = pools_json.get("failover_enabled", true).asBool();
 
     // Parse queue management
     auto queue_json = zmq_json["queue_management"];
-    zmq.queue_management.internal_queues = queue_json.get("internal_queues", 4).asInt();
-    zmq.queue_management.queue_size = queue_json.get("queue_size", 10000).asInt();
     zmq.queue_management.queue_timeout_ms = queue_json.get("queue_timeout_ms", 100).asInt();
-    zmq.queue_management.overflow_policy = queue_json.get("overflow_policy", "drop_oldest").asString();
 
     // Parse connection settings
     auto conn_json = zmq_json["connection_settings"];
     zmq.connection_settings.sndhwm = conn_json.get("sndhwm", 10000).asInt();
     zmq.connection_settings.linger_ms = conn_json.get("linger_ms", 0).asInt();
-    zmq.connection_settings.send_timeout_ms = conn_json.get("send_timeout_ms", 100).asInt();
-    zmq.connection_settings.rcvhwm = conn_json.get("rcvhwm", 10000).asInt();
-    zmq.connection_settings.recv_timeout_ms = conn_json.get("recv_timeout_ms", 100).asInt();
     zmq.connection_settings.tcp_keepalive = conn_json.get("tcp_keepalive", 1).asInt();
     zmq.connection_settings.sndbuf = conn_json.get("sndbuf", 1048576).asUInt64();
-    zmq.connection_settings.rcvbuf = conn_json.get("rcvbuf", 1048576).asUInt64();
-    zmq.connection_settings.reconnect_interval_ms = conn_json.get("reconnect_interval_ms", 1000).asInt();
-    zmq.connection_settings.max_reconnect_attempts = conn_json.get("max_reconnect_attempts", 10).asInt();
-
-    // Parse batch processing
-    auto batch_json = zmq_json["batch_processing"];
-    zmq.batch_processing.enabled = batch_json.get("enabled", true).asBool();
-    zmq.batch_processing.batch_size = batch_json.get("batch_size", 50).asInt();
-    zmq.batch_processing.batch_timeout_ms = batch_json.get("batch_timeout_ms", 10).asInt();
-    zmq.batch_processing.max_batches_queued = batch_json.get("max_batches_queued", 100).asInt();
 
     return zmq;
-}
-
-TransportConfig ConfigManager::parse_transport(const Json::Value& transport_json) {
-    TransportConfig transport;
-
-    // Parse compression
-    auto comp_json = transport_json["compression"];
-    transport.compression.enabled = comp_json.get("enabled", true).asBool();
-    transport.compression.algorithm = comp_json.get("algorithm", "lz4").asString();
-    transport.compression.level = comp_json.get("level", 1).asInt();
-// esto es un bug, si en el campo transport.compression.min_compress_size vale 0, el parser lo convierte en basura!
-//    transport.compression.min_compress_size = comp_json.get("min_compress_size", 1024).asUInt64();
-    //std::cerr << "[DEBUG] Raw min_compress_size JSON: " << comp_json["min_compress_size"] << std::endl;
-    transport.compression.min_compress_size = comp_json.isMember("min_compress_size")
-    ? static_cast<uint64_t>(
-          comp_json["min_compress_size"].isString()
-              ? std::stoull(comp_json["min_compress_size"].asString())
-              : comp_json["min_compress_size"].asInt64()
-      )
-    : 0;
-
-    transport.compression.compression_ratio_threshold = comp_json.get("compression_ratio_threshold", 0.8).asDouble();
-    transport.compression.adaptive_compression = comp_json.get("adaptive_compression", false).asBool();
-
-    // Parse encryption
-    auto enc_json = transport_json["encryption"];
-    transport.encryption.enabled = enc_json.get("enabled", false).asBool();
-    transport.encryption.etcd_token_required = enc_json.get("etcd_token_required", true).asBool();
-    transport.encryption.algorithm = enc_json.get("algorithm", "chacha20-poly1305").asString();
-    transport.encryption.key_size = enc_json.get("key_size", 256).asInt();
-    transport.encryption.key_rotation_hours = enc_json.get("key_rotation_hours", 24).asInt();
-    transport.encryption.fallback_mode = enc_json.get("fallback_mode", "compression_only").asString();
-    transport.encryption.zmq_curve_enabled = enc_json.get("zmq_curve_enabled", true).asBool();
-    transport.encryption.curve_server_key = enc_json.get("curve_server_key", "").asString();
-    transport.encryption.curve_secret_key = enc_json.get("curve_secret_key", "").asString();
-
-    return transport;
 }
 
 EtcdConfig ConfigManager::parse_etcd(const Json::Value& etcd_json) {
@@ -377,155 +358,12 @@ EtcdConfig ConfigManager::parse_etcd(const Json::Value& etcd_json) {
     return etcd;
 }
 
-ProcessingConfig ConfigManager::parse_processing(const Json::Value& processing_json) {
-    ProcessingConfig processing;
-
-    // Parse kernel processing
-    auto kernel_json = processing_json["kernel_processing"];
-    processing.kernel_processing.max_map_entries = kernel_json.get("max_map_entries", 1000000).asUInt64();
-    processing.kernel_processing.flow_hash_table_size = kernel_json.get("flow_hash_table_size", 1000000).asUInt64();
-    processing.kernel_processing.counter_map_size = kernel_json.get("counter_map_size", 100000).asUInt64();
-    processing.kernel_processing.stats_collection_interval_ms = kernel_json.get("stats_collection_interval_ms", 1000).asInt();
-
-    // Parse user processing
-    auto user_json = processing_json["user_processing"];
-    processing.user_processing.internal_queue_size = user_json.get("internal_queue_size", 10000).asUInt64();
-    processing.user_processing.queue_timeout_seconds = user_json.get("queue_timeout_seconds", 1).asInt();
-    processing.user_processing.batch_size = user_json.get("batch_size", 100).asInt();
-    processing.user_processing.lockfree_queues = user_json.get("lockfree_queues", true).asBool();
-    processing.user_processing.numa_aware_allocation = user_json.get("numa_aware_allocation", true).asBool();
-    processing.user_processing.memory_prefaulting = user_json.get("memory_prefaulting", true).asBool();
-
-    // Parse feature extraction
-    auto feature_json = processing_json["feature_extraction"];
-    processing.feature_extraction.enabled = feature_json.get("enabled", true).asBool();
-    processing.feature_extraction.extract_all_features = feature_json.get("extract_all_features", true).asBool();
-    processing.feature_extraction.cache_flow_states = feature_json.get("cache_flow_states", true).asBool();
-    processing.feature_extraction.max_concurrent_flows = feature_json.get("max_concurrent_flows", 1000000).asUInt64();
-    processing.feature_extraction.statistics_engine = feature_json.get("statistics_engine", "high_performance_cpp").asString();
-    processing.feature_extraction.simd_optimization = feature_json.get("simd_optimization", true).asBool();
-
-    return processing;
-}
-
 MonitoringConfig ConfigManager::parse_monitoring(const Json::Value& monitoring_json, Registro& reg) {
     MonitoringConfig monitoring;
     monitoring.stats_interval_seconds = static_cast<int>(reg.entero(  // [PARADA-INMEDIATA-D300]
         "monitoring.stats_interval_seconds", cj::entero(monitoring_json, "stats_interval_seconds"), 30, 1, 3600));
-    monitoring.performance_tracking = monitoring_json.get("performance_tracking", true).asBool();
-
-    // Parse kernel metrics
-    auto kernel_metrics = monitoring_json["kernel_metrics"];
-    monitoring.kernel_metrics.ebpf_program_stats = kernel_metrics.get("ebpf_program_stats", true).asBool();
-    monitoring.kernel_metrics.map_utilization = kernel_metrics.get("map_utilization", true).asBool();
-    monitoring.kernel_metrics.instruction_count = kernel_metrics.get("instruction_count", true).asBool();
-    monitoring.kernel_metrics.processing_time_per_packet = kernel_metrics.get("processing_time_per_packet", true).asBool();
-
-    // Parse user metrics
-    auto user_metrics = monitoring_json["user_metrics"];
-    monitoring.user_metrics.feature_extraction_rate = user_metrics.get("feature_extraction_rate", true).asBool();
-    monitoring.user_metrics.queue_depth = user_metrics.get("queue_depth", true).asBool();
-    monitoring.user_metrics.memory_usage = user_metrics.get("memory_usage", true).asBool();
-    monitoring.user_metrics.thread_utilization = user_metrics.get("thread_utilization", true).asBool();
-    monitoring.user_metrics.compression_ratio = user_metrics.get("compression_ratio", true).asBool();
-    monitoring.user_metrics.zmq_throughput = user_metrics.get("zmq_throughput", true).asBool();
-
-    // Parse alerts
-    auto alerts = monitoring_json["alerts"];
-    monitoring.alerts.max_drop_rate_percent = alerts.get("max_drop_rate_percent", 1.0).asDouble();
-    monitoring.alerts.max_queue_usage_percent = alerts.get("max_queue_usage_percent", 85).asInt();
-    monitoring.alerts.max_memory_usage_mb = alerts.get("max_memory_usage_mb", 4096).asUInt64();
-    monitoring.alerts.max_cpu_usage_percent = alerts.get("max_cpu_usage_percent", 80).asInt();
-    monitoring.alerts.max_processing_latency_us = alerts.get("max_processing_latency_us", 100).asInt();
-    monitoring.alerts.min_compression_ratio = alerts.get("min_compression_ratio", 0.3).asDouble();
 
     return monitoring;
-}
-
-LoggingConfig ConfigManager::parse_logging(const Json::Value& logging_json) {
-    LoggingConfig logging;
-    logging.level = logging_json.get("level", "INFO").asString();
-    logging.file = logging_json.get("file", "logs/cpp_evolutionary_sniffer_v31.log").asString();
-    logging.max_file_size_mb = logging_json.get("max_file_size_mb", 200).asInt();
-    logging.backup_count = logging_json.get("backup_count", 10).asInt();
-    logging.include_performance_logs = logging_json.get("include_performance_logs", true).asBool();
-    logging.include_compression_stats = logging_json.get("include_compression_stats", true).asBool();
-    logging.include_thread_stats = logging_json.get("include_thread_stats", true).asBool();
-    return logging;
-}
-
-ProtobufConfig ConfigManager::parse_protobuf(const Json::Value& protobuf_json) {
-    ProtobufConfig protobuf;
-    protobuf.schema_version = protobuf_json.get("schema_version", "v3.1.0").asString();
-    protobuf.validate_before_send = protobuf_json.get("validate_before_send", true).asBool();
-    protobuf.max_event_size_bytes = protobuf_json.get("max_event_size_bytes", 100000).asUInt64();
-    protobuf.serialization_timeout_ms = protobuf_json.get("serialization_timeout_ms", 50).asInt();
-    protobuf.pool_size = protobuf_json.get("pool_size", 1000).asInt();
-    protobuf.reuse_objects = protobuf_json.get("reuse_objects", true).asBool();
-    return protobuf;
-}
-
-SecurityConfig ConfigManager::parse_security(const Json::Value& security_json) {
-    SecurityConfig security;
-    auto input_validation = security_json["input_validation"];
-    security.input_validation.enabled = input_validation.get("enabled", true).asBool();
-    security.input_validation.max_packet_size_bytes = input_validation.get("max_packet_size_bytes", 65536).asUInt64();
-    security.input_validation.validate_ip_addresses = input_validation.get("validate_ip_addresses", true).asBool();
-    security.input_validation.validate_ports = input_validation.get("validate_ports", true).asBool();
-    security.input_validation.sanitize_inputs = input_validation.get("sanitize_inputs", true).asBool();
-    return security;
-}
-
-BackpressureConfig ConfigManager::parse_backpressure(const Json::Value& backpressure_json) {
-    BackpressureConfig backpressure;
-    backpressure.enabled = backpressure_json.get("enabled", true).asBool();
-
-    auto kernel_bp = backpressure_json["kernel_backpressure"];
-    backpressure.kernel_backpressure.ring_buffer_full_action = kernel_bp.get("ring_buffer_full_action", "drop_oldest").asString();
-
-    auto user_bp = backpressure_json["user_backpressure"];
-    backpressure.user_backpressure.max_drops_per_second = user_bp.get("max_drops_per_second", 1000).asInt();
-    backpressure.user_backpressure.adaptive_rate_limiting = user_bp.get("adaptive_rate_limiting", true).asBool();
-
-    auto circuit_breaker = backpressure_json["circuit_breaker"];
-    backpressure.circuit_breaker.enabled = circuit_breaker.get("enabled", true).asBool();
-    backpressure.circuit_breaker.failure_threshold = circuit_breaker.get("failure_threshold", 50).asInt();
-    backpressure.circuit_breaker.recovery_timeout = circuit_breaker.get("recovery_timeout", 30).asInt();
-
-    return backpressure;
-}
-
-AutoTunerConfig ConfigManager::parse_auto_tuner(const Json::Value& auto_tuner_json) {
-    AutoTunerConfig auto_tuner;
-    auto_tuner.enabled = auto_tuner_json.get("enabled", false).asBool();
-    auto_tuner.calibration_on_startup = auto_tuner_json.get("calibration_on_startup", true).asBool();
-    auto_tuner.benchmark_iterations = auto_tuner_json.get("benchmark_iterations", 100000).asInt();
-    auto_tuner.recalibration_interval_hours = auto_tuner_json.get("recalibration_interval_hours", 24).asInt();
-    auto_tuner.safety_margin_factor = auto_tuner_json.get("safety_margin_factor", 1.2).asDouble();
-    auto_tuner.feature_placement_strategy = auto_tuner_json.get("feature_placement_strategy", "cost_benefit_optimization").asString();
-    return auto_tuner;
-}
-
-void ConfigManager::apply_profile(SnifferConfig& config, const std::string& profile_name) {
-    auto it = config.profiles.find(profile_name);
-    if (it == config.profiles.end()) {
-        std::cerr << "[WARNING] Profile '" << profile_name << "' not found, using defaults" << std::endl;
-        return;
-    }
-
-    const ProfileConfig& profile = it->second;
-
-    // Apply profile overrides
-    if (!profile.capture_interface.empty()) {
-        config.capture.interface = profile.capture_interface;
-    }
-    config.capture.promiscuous_mode = profile.promiscuous_mode;
-    config.capture.af_xdp.enabled = profile.af_xdp_enabled;
-    config.threading.total_worker_threads = profile.worker_threads;
-    config.transport.compression.level = profile.compression_level;
-    config.threading.cpu_affinity.enabled = profile.cpu_affinity_enabled;
-
-    std::cout << "[INFO] Applied profile: " << profile_name << std::endl;
 }
 
 void ConfigManager::validate_config(const SnifferConfig& config) {
@@ -548,16 +386,10 @@ void ConfigManager::validate_config(const SnifferConfig& config) {
     // Validate threading configuration
     validate_threading_config(config.threading);
     validate_zmq_config(config.zmq);
-    validate_transport_config(config.transport);
 
     // Validate interface
     if (config.capture.interface.empty()) {
         errors.push_back("Capture interface cannot be empty");
-    }
-
-    // Validate buffer sizes
-    if (config.buffers.ring_buffer_entries == 0) {
-        errors.push_back("Ring buffer entries must be > 0");
     }
 
     if (!errors.empty()) {
@@ -581,40 +413,14 @@ void ConfigManager::validate_threading_config(const ThreadingConfig& threading) 
     if (threading.zmq_sender_threads <= 0) {
         fail_fast("ZMQ sender threads must be > 0");
     }
-    if (threading.total_worker_threads !=
-        (threading.ring_consumer_threads + threading.feature_processor_threads +
-         threading.zmq_sender_threads + threading.statistics_collector_threads)) {
-        std::cout << "[WARNING] Total worker threads mismatch with individual thread counts" << std::endl;
-    }
 }
 
 void ConfigManager::validate_zmq_config(const ZmqConfig& zmq) {
-    if (zmq.worker_threads <= 0) {
-        fail_fast("ZMQ worker threads must be > 0");
-    }
     if (zmq.socket_pools.push_sockets <= 0) {
         fail_fast("ZMQ push sockets must be > 0");
     }
     if (zmq.connection_settings.sndhwm <= 0) {
         fail_fast("ZMQ send high water mark must be > 0");
-    }
-}
-
-void ConfigManager::validate_transport_config(const TransportConfig& transport) {
-    // Validate compression algorithm
-    std::vector<std::string> valid_compression = {"lz4", "zstd", "snappy", "lzo", "gzip", "brotli"};
-    if (std::find(valid_compression.begin(), valid_compression.end(),
-                  transport.compression.algorithm) == valid_compression.end()) {
-        fail_fast("Invalid compression algorithm: " + transport.compression.algorithm);
-    }
-
-    // Validate encryption algorithm
-    if (transport.encryption.enabled) {
-        std::vector<std::string> valid_encryption = {"chacha20-poly1305", "aes256-gcm", "xchacha20-poly1305", "aes128-gcm"};
-        if (std::find(valid_encryption.begin(), valid_encryption.end(),
-                      transport.encryption.algorithm) == valid_encryption.end()) {
-            fail_fast("Invalid encryption algorithm: " + transport.encryption.algorithm);
-        }
     }
 }
 
@@ -625,38 +431,41 @@ void ConfigManager::fail_fast(const std::string& error_message) {
 
 void ConfigManager::log_config_summary(const SnifferConfig& config) {
     std::cout << "\n=== Enhanced Configuration Summary ===" << std::endl;
-    std::cout << "Component: " << config.component_name << " v" << config.version << std::endl;
-    std::cout << "Mode: " << config.mode << std::endl;
+    std::cout << "Component: " << config.component_name << std::endl;
     std::cout << "Node ID: " << config.node_id << std::endl;
     std::cout << "Cluster: " << config.cluster_name << std::endl;
-    std::cout << "Active Profile: " << config.active_profile << std::endl;
 
     // Threading info
-    std::cout << "Threading: " << config.threading.total_worker_threads << " total workers" << std::endl;
+    std::cout << "Threading:" << std::endl;
     std::cout << "  - Ring consumers: " << config.threading.ring_consumer_threads << std::endl;
     std::cout << "  - Feature processors: " << config.threading.feature_processor_threads << std::endl;
     std::cout << "  - ZMQ senders: " << config.threading.zmq_sender_threads << std::endl;
 
     // Capture info
-    std::cout << "Capture: " << config.capture.interface << " (" << config.capture.mode << ")" << std::endl;
+    std::cout << "Capture: " << config.capture.interface << std::endl;
 
     // Network info
     std::cout << "Output: " << config.network.output_socket.address
-              << ":" << config.network.output_socket.port
-              << " (" << config.network.output_socket.socket_type << ")" << std::endl;
-
-    // Transport info
-    std::cout << "Compression: " << config.transport.compression.algorithm
-              << " level " << config.transport.compression.level
-              << " (" << (config.transport.compression.enabled ? "enabled" : "disabled") << ")" << std::endl;
-    std::cout << "Encryption: " << config.transport.encryption.algorithm
-              << " (" << (config.transport.encryption.enabled ? "enabled" : "disabled") << ")" << std::endl;
+              << ":" << config.network.output_socket.port << std::endl;
 
     // etcd info [ETCD-CLIENTE-D316]: el bloque lo valida y lo registra campo a campo la librería al arrancar
     std::cout << "etcd: " << (config.etcd.bloque_json.empty() ? "sin bloque en el JSON" : "bloque presente")
               << " (lo valida etcd_client::leer_bloque_etcd)" << std::endl;
 
     std::cout << "=========================================\n" << std::endl;
+}
+
+// [CONFIG-RETIRADOS-D362] lo que el sniffer ya no lee (ver config_manager.hpp)
+void ConfigManager::avisar_obsoletos(const Json::Value& root, Registro& reg) {
+    for (const char* campo : kRetiradosD362) {
+        std::vector<std::string> hay;
+        presentes(root, campo, 0, "", hay);
+        for (const auto& c : hay) reg.obsoleto(c, kMsgRetirado);
+    }
+}
+
+std::vector<std::string> ConfigManager::campos_retirados() {
+    return {std::begin(kRetiradosD362), std::end(kRetiradosD362)};
 }
 
 // Helper functions for parsing arrays and maps
@@ -708,22 +517,6 @@ std::vector<std::string> SnifferConfig::validate() const {
     if (capture.interface.empty()) errors.push_back("Capture interface required");
     if (network.output_socket.port <= 0) errors.push_back("Valid network port required");
     return errors;
-}
-
-const ProfileConfig& SnifferConfig::get_active_profile() const {
-    auto it = profiles.find(active_profile);
-    if (it != profiles.end()) {
-        return it->second;
-    }
-    // Return a default profile if active profile not found
-    static ProfileConfig default_profile = {
-        "eth0", true, true, 4, 1, false
-    };
-    return default_profile;
-}
-
-void SnifferConfig::apply_profile_overrides() {
-    ConfigManager::apply_profile(*this, active_profile);
 }
 
 } // namespace sniffer

@@ -212,18 +212,11 @@ public:
     std::future<void> submit_zmq_work(std::function<void(std::vector<uint8_t>&)> task, std::vector<uint8_t> data);
     std::future<void> submit_stats_work(std::function<void(std::string&)> task, std::string stats);
 
-    // Statistics and monitoring
-    struct GlobalStats {
-        size_t total_threads;
-        size_t active_threads;
-        uint64_t total_tasks_processed;
-        uint64_t total_tasks_failed;
-        double average_cpu_usage;
-        size_t total_queue_size;
-    };
-
-    GlobalStats get_global_stats() const;
-    void print_stats() const;
+    // [CONFIG-RETIRADOS-D362] hilos en total: la suma de los cuatro grupos (fuera threading.total_worker_threads)
+    int total_hilos() const {
+        return config_.ring_consumer_threads + config_.feature_processor_threads + config_.zmq_sender_threads +
+               config_.statistics_collector_threads;
+    }
 
     // Configuration access
     const ThreadingConfig& get_config() const { return config_; }
