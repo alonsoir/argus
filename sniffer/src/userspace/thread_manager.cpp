@@ -445,11 +445,7 @@ std::future<void> ThreadManager::submit_stats_work(std::function<void(std::strin
 }
 
 bool ThreadManager::validate_configuration() const {
-    if (total_hilos() <= 0) {
-        std::cerr << "[ERROR] Total worker threads must be > 0" << std::endl;
-        return false;
-    }
-
+    // [ARRANQUE-ERROR-D362] cada grupo trae ya de 1 a 64 hilos (rama 2): total_hilos() <= 0 no puede darse
     int max_cpus = CpuAffinityManager::get_cpu_count();
     if (total_hilos() > max_cpus * 2) {
         std::cout << "[WARNING] Thread count (" << total_hilos()

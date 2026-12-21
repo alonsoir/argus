@@ -179,11 +179,12 @@ Edit `config/sniffer.json`:
 
 ### Run
 ```bash
-# Test run with verbose output (requires root for eBPF)
-sudo ./sniffer -c ../config/sniffer.json -i eth0 -vv
+# Test run with verbose output (requires root for eBPF). La interfaz sale del JSON
+# (deployment o capture.interface) y el JSON tiene que estar bajo /etc/ml-defender/
+sudo ./sniffer -c /etc/ml-defender/sniffer/sniffer.json -vv
 
 # Production run
-sudo ./sniffer -c ../config/sniffer.json
+sudo ./sniffer -c /etc/ml-defender/sniffer/sniffer.json
 
 # Output shows real-time detection:
 # [Payload] Suspicious: entropy=7.85 PE=1 patterns=2

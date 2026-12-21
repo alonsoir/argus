@@ -4,7 +4,9 @@
 #   C2 con un JSON con tres defectos puestos a propósito (y, en el firewall, sin un campo que no tiene defecto) arranca igual,
 #      los dice y escribe un [CONFIG-RESUMEN] que los nombra;
 #   C3 lo repite a los config_avisos.repetir_segundos (aquí 60), igual;
-#   C4 (sniffer) mientras lo repite, SIGTERM lo sigue parando de forma ordenada: es el mismo hilo el que hace las dos cosas.
+#   C4 (sniffer) mientras lo repite, SIGTERM lo sigue parando de forma ordenada: es el mismo hilo el que hace las dos cosas;
+#   C5 y C6 (sniffer) [ARRANQUE-ERROR-D362] sin claves de cifrado, o con el puerto de salida ya ocupado, no arranca y lo dice
+#      en una sola línea [CONFIG-ERROR] (motivo sin_claves / bind).
 # El JSON de prueba va en un directorio propio bajo /etc/ml-defender/ y con etcd.endpoints en un puerto local cerrado: así lee
 # el bloque etcd entero, pero no se registra en el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos
 # 100 s por componente. El sniffer se engancha a sus interfaces como siempre y las suelta al parar; su CSV va apagado y su
@@ -128,6 +130,25 @@ parar; orden=$?
 if [ "$COMP" = sniffer ]; then
   ver $orden "C4 SIGTERM lo para sin SIGKILL"
   grep -q 'recibida: parada ordenada' "$T/mal.log" && grep -q 'All components stopped cleanly' "$T/mal.log"; ver $? "C4 y la parada es la ordenada"
+
+  # [ARRANQUE-ERROR-D362] no arranca(json, log, motivo, campo, caso): sale solo en 30 s como mucho y lo dice una vez
+  no_arranca() {
+    arrancar "$1" "$2"
+    for _ in $(seq 60); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
+    if kill -0 "$PID" 2>/dev/null; then ver 1 "$5 no arranca (sigue en marcha a los 30 s)"; parar; else ver 0 "$5 no arranca"; PID=""; fi
+    n=$(grep -c "^\[CONFIG-ERROR\] comp=sniffer campo=$4 .* motivo=$3 " "$2"); [ "$n" = 1 ]; ver $? "$5 y lo dice en una línea [CONFIG-ERROR] motivo=$3 ($n)"
+    n=$(grep -c "^\[CONFIG-ERROR\] " "$2"); [ "$n" = 1 ]; ver $? "$5 sin otros [CONFIG-ERROR] ($n)"
+  }
+  mkdir -p "$P/sin-claves"
+  preparar "$P/sin_claves.json" "${PREPARAR}d[\"identity\"][\"keys_dir\"] = \"$P/sin-claves\"" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
+  no_arranca "$P/sin_claves.json" "$T/sin_claves.log" sin_claves identity C5
+  # el puerto de salida, ocupado por otro proceso antes de arrancar
+  python3 -I -c 'import socket,time; s=socket.socket(); s.bind(("127.0.0.1", 45571)); s.listen(); time.sleep(60)' &
+  BLOQUEO=$!
+  sleep 1
+  preparar "$P/ocupado.json" "${PREPARAR}d[\"network\"][\"output_socket\"][\"port\"] = 45571" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
+  no_arranca "$P/ocupado.json" "$T/ocupado.log" bind network.output_socket C6
+  kill "$BLOQUEO" 2>/dev/null; wait "$BLOQUEO" 2>/dev/null
 fi
 grep -E '^\[CONFIG-(DEFAULT|AVISO|RESUMEN)\]' "$T/mal.log" | sort -u | sed 's/^/      /'
 if [ "$fallos" = 0 ]; then echo "[CONFIG-RESUMEN-TEST] $COMP: RESULTADO PASA"; exit 0; fi

@@ -1095,6 +1095,26 @@ target_link_libraries(test_config_sniffer
 add_test(NAME test_config_sniffer COMMAND test_config_sniffer)
 message(STATUS "🧪 Unit Test: test_config_sniffer configured (DAY 359 - [CONFIG-REGISTRO-D359])")
 
+# [ARRANQUE-ERROR-D362] cuando el sniffer no puede arrancar lo dice en una sola línea [CONFIG-ERROR]: el formato y los tres
+# casos del fichero (no existe, no es JSON, sin permiso) con el cargador de verdad. Claves y bind: config_resumen_vm.sh.
+add_executable(test_config_arranque_error
+        tests/test_config_arranque_error.cpp
+        src/userspace/config_manager.cpp
+        src/userspace/config_types.cpp
+)
+target_include_directories(test_config_arranque_error PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${JSONCPP_INCLUDE_DIRS}
+)
+target_compile_definitions(test_config_arranque_error PRIVATE SNIFFER_JSON="${CMAKE_SOURCE_DIR}/config/sniffer.json")
+target_link_directories(test_config_arranque_error PRIVATE ${JSONCPP_LIBRARY_DIRS})
+target_link_libraries(test_config_arranque_error
+        Threads::Threads
+        ${JSONCPP_LIBRARIES}
+)
+add_test(NAME test_config_arranque_error COMMAND test_config_arranque_error)
+message(STATUS "🧪 Unit Test: test_config_arranque_error configured (DAY 362 - [ARRANQUE-ERROR-D362])")
+
 # [CONFIG-RETIRADOS-D362] los campos del sniffer.json que no usa nadie: [CONFIG-OBSOLETO] si vuelven, la interfaz desde
 # capture.interface (sin perfiles) y DualNICManager sin bloque deployment. Solo Variant A: dual_nic_manager.cpp usa libbpf.
 if(NOT USE_LIBPCAP)

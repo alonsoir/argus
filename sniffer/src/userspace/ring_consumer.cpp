@@ -3,6 +3,7 @@
 #include "compression_handler.hpp"
 #include <crypto_transport/contexts.hpp>
 #include "ring_consumer.hpp"
+#include "arranque_error.hpp"  // [ARRANQUE-ERROR-D362]
 #include "fast_detector.hpp"
 #include "ddos_contract_v2.hpp"  // [DDOS-V2-D286]
 #include <reason_codes.hpp>
@@ -165,11 +166,6 @@ bool RingBufferConsumer::initialize(int ring_fd, std::shared_ptr<ThreadManager> 
         return false;
     }
 
-    if (!validate_configuration()) {
-        std::cerr << "[ERROR] Invalid configuration" << std::endl;
-        return false;
-    }
-
     ring_fd_ = ring_fd;
     thread_manager_ = thread_manager;
 
@@ -180,11 +176,10 @@ bool RingBufferConsumer::initialize(int ring_fd, std::shared_ptr<ThreadManager> 
         return false;
     }
 
-    // Initialize ZeroMQ
-    if (!initialize_zmq()) {
-        std::cerr << "[ERROR] Failed to initialize ZeroMQ" << std::endl;
-        return false;
-    }
+    // [ARRANQUE-ERROR-D362] primero las claves: sin ellas no se cifra y nunca se envía en claro. Cada uno dice su
+    // [CONFIG-ERROR] (antes, sin claves salía "Failed to initialize ZeroMQ")
+    if (!initialize_crypto()) return false;
+    if (!initialize_zmq()) return false;
 
     // Initialize buffers
     if (!initialize_buffers()) {
@@ -350,7 +345,51 @@ bool RingBufferConsumer::start() {
     std::cout << "[INFO] Enhanced RingBufferConsumer stopped" << std::endl;
 }
 
+// [ARRANQUE-ERROR-D362] ADR-013 PHASE 2 — DAY 98: CryptoTransport via SeedClient. Las claves las crea Jenkins y las guarda
+// en Vault; sin ellas, el sniffer no arranca (decisión de Alonso DAY362: enviar en claro es un error).
+namespace {
+void sin_claves(const std::string& ruta_config, const char* detalle) {
+    std::string msg = "sin las claves de cifrado del componente no se cifra, y el sniffer nunca envía en claro: "
+                      "regenera su semilla en Vault (la crea y la guarda Jenkins) y vuelve a arrancarlo. Detalle: ";
+    msg += detalle;
+    ::sniffer::arranque::no_arranca("identity", ruta_config, "-c", "sin_claves", "CFG_SIN_CLAVES", msg);
+}
+}  // namespace
+
+// Lo llama main antes que nada que use la semilla (el cliente etcd también la usa y, sin ella, lanzaba antes de llegar aquí).
+bool RingBufferConsumer::comprobar_claves(const std::string& ruta_config) {
+    try {
+        ml_defender::SeedClient sc(ruta_config);
+        sc.load();
+        return true;
+    } catch (const std::exception& e) {
+        sin_claves(ruta_config, e.what());
+        return false;
+    }
+}
+
+bool RingBufferConsumer::initialize_crypto() {
+    try {
+        seed_client_ = std::make_unique<ml_defender::SeedClient>(ruta_config_);  // [RUTA-CONFIG-D357]
+        seed_client_->load();
+        tx_ = std::make_unique<crypto_transport::CryptoTransport>(
+            *seed_client_, ml_defender::crypto::CTX_SNIFFER_TO_ML);
+        std::cout << "[INFO] ✅ CryptoTransport inicializado (HKDF-SHA256 + ChaCha20-Poly1305)" << std::endl;
+        return true;
+    } catch (const std::exception& e) {
+        sin_claves(ruta_config_, e.what());
+        return false;
+    }
+}
+
+// [ARRANQUE-ERROR-D362] un bind que falla (puerto ocupado, IP que no es de esta máquina) es un error de configuración
+// del despliegue: no se reintenta, se dice y el sniffer no arranca. Los reintentos por la red física van en
+// DEBT-ZMQ-REINTENTO-COMUN-001.
 bool RingBufferConsumer::initialize_zmq() {
+    std::string endpoint = "tcp://";
+    endpoint += config_.network.output_socket.address;
+    endpoint += ':';
+    endpoint += std::to_string(config_.network.output_socket.port);
     try {
         // Create ZeroMQ context with optimal IO threads
         int io_threads = config_.zmq.io_thread_pools;
@@ -359,9 +398,6 @@ bool RingBufferConsumer::initialize_zmq() {
         // Create socket pool
         int socket_count = config_.zmq.socket_pools.push_sockets;
         zmq_sockets_.reserve(socket_count);
-
-        std::string endpoint = "tcp://" + config_.network.output_socket.address + ":" +
-                              std::to_string(config_.network.output_socket.port);
 
         for (int i = 0; i < socket_count; ++i) {
             auto socket = std::make_unique<zmq::socket_t>(*zmq_context_, ZMQ_PUSH);
@@ -385,23 +421,19 @@ bool RingBufferConsumer::initialize_zmq() {
 
         std::cout << "[INFO] ZeroMQ initialized with " << socket_count
                   << " sockets to " << endpoint << std::endl;
-
-        // ADR-013 PHASE 2 — DAY 98: CryptoTransport via SeedClient
-        try {
-            seed_client_ = std::make_unique<ml_defender::SeedClient>(ruta_config_);  // [RUTA-CONFIG-D357]
-            seed_client_->load();
-            tx_ = std::make_unique<crypto_transport::CryptoTransport>(
-                *seed_client_, ml_defender::crypto::CTX_SNIFFER_TO_ML);
-            std::cout << "[INFO] ✅ CryptoTransport inicializado (HKDF-SHA256 + ChaCha20-Poly1305)" << std::endl;
-        } catch (const std::exception& e) {
-            std::cerr << "[ERROR] CryptoTransport init failed: " << e.what() << std::endl;
-            return false;
-        }
-
         return true;
 
     } catch (const zmq::error_t& e) {
-        std::cerr << "[ERROR] ZeroMQ initialization failed: " << e.what() << std::endl;
+        std::string msg = config_.network.output_socket.mode;
+        msg += " a ";
+        msg += endpoint;
+        msg += " falla: ";
+        msg += e.what();
+        msg += " (errno ";
+        msg += std::to_string(e.num());
+        msg += "); es configuración del despliegue: revisa la salida ZeroMQ en el fichero de valores";
+        ::sniffer::arranque::no_arranca("network.output_socket", endpoint, "json", config_.network.output_socket.mode,
+                                        "CFG_ZMQ_SALIDA", msg);
         return false;
     }
 }
@@ -414,25 +446,6 @@ bool RingBufferConsumer::initialize_buffers() {
     ip_buffers_dst_.resize(thread_count);
 
     std::cout << "[INFO] Initialized " << thread_count << " buffer sets for consumer threads" << std::endl;
-    return true;
-}
-
-bool RingBufferConsumer::validate_configuration() const {
-    if (config_.threading.ring_consumer_threads <= 0) {
-        std::cerr << "[ERROR] Ring consumer threads must be > 0" << std::endl;
-        return false;
-    }
-
-    if (config_.buffers.batch_processing_size == 0) {
-        std::cerr << "[ERROR] Batch processing size must be > 0" << std::endl;
-        return false;
-    }
-
-    if (config_.zmq.socket_pools.push_sockets <= 0) {
-        std::cerr << "[ERROR] ZMQ socket count must be > 0" << std::endl;
-        return false;
-    }
-
     return true;
 }
 
