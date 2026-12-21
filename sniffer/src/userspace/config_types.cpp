@@ -32,6 +32,11 @@ bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig
 
         // [CONFIG-RETIRADOS-D362] la interfaz sale de capture.interface (antes la ponia el perfil activo)
         config.capture_interface = sniffer_config->capture.interface;
+        // [CONFIG-CAMPOS-D362] el filtro y el despliegue, ya validados por el cargador
+        config.filter.excluded_ports = sniffer_config->capture.filter.excluded_ports;
+        config.filter.included_ports = sniffer_config->capture.filter.included_ports;
+        config.filter.default_action = sniffer_config->capture.filter.default_action;
+        config.deployment = sniffer_config->deployment;
 
         // Buffers
         config.buffers.batch_processing_size = sniffer_config->buffers.batch_processing_size;
@@ -105,40 +110,34 @@ bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig
                 cj::bloque(fd, "ransomware"), "window_interval_seconds", "fast_detector.ransomware", 30, 5, 3600,
                 config.registro);
 
-            if (root.isMember("fast_detector")) {
+            // [CONFIG-CAMPOS-D362] siempre, cada campo por la regla común (antes, sin el bloque o sin uno de sus
+            // sub-bloques, esos valores no se leían y quedaban a cero en g_config, sin decirlo)
+            const Json::Value rw = cj::bloque(fd, "ransomware");
+            const Json::Value sc = cj::bloque(rw, "scores");
+            auto& reg = config.registro;
+            auto& r = config.fast_detector.ransomware;
+            const auto score = [&](const char* clave, double def) {
+                return reg.real(std::string("fast_detector.ransomware.scores.") + clave, cj::real(sc, clave), def, 0.0, 1.0);
+            };
+            r.scores.high_threat = score("high_threat", 0.95);
+            r.scores.suspicious = score("suspicious", 0.70);
+            r.scores.alert = score("alert", 0.75);
+            const Json::Value th = cj::bloque(rw, "activation_thresholds");
+            const auto umbral = [&](const char* clave, long long def) {
+                return static_cast<int>(reg.entero(std::string("fast_detector.ransomware.activation_thresholds.") + clave,
+                                                   cj::entero(th, clave), def, 1, 10000));
+            };
+            r.activation_thresholds.external_ips_30s = umbral("external_ips_30s", 15);
+            r.activation_thresholds.smb_diversity = umbral("smb_diversity", 10);
+            config.fast_detector.logging.log_activations = reg.booleano(
+                "fast_detector.logging.log_activations", cj::booleano(cj::bloque(fd, "logging"), "log_activations"), true);
 
-                // Ransomware scores
-                if (fd.isMember("ransomware") && fd["ransomware"].isMember("scores")) {
-                    const auto& scores = fd["ransomware"]["scores"];
-                    config.fast_detector.ransomware.scores.high_threat = scores.get("high_threat", 0.95).asDouble();
-                    config.fast_detector.ransomware.scores.suspicious = scores.get("suspicious", 0.70).asDouble();
-                    config.fast_detector.ransomware.scores.alert = scores.get("alert", 0.75).asDouble();
-                }
-
-                // Ransomware thresholds
-                if (fd.isMember("ransomware") && fd["ransomware"].isMember("activation_thresholds")) {
-                    const auto& thresholds = fd["ransomware"]["activation_thresholds"];
-                    config.fast_detector.ransomware.activation_thresholds.external_ips_30s =
-                        thresholds.get("external_ips_30s", 15).asInt();
-                    config.fast_detector.ransomware.activation_thresholds.smb_diversity =
-                        thresholds.get("smb_diversity", 10).asInt();
-                }
-
-                // Logging
-                if (fd.isMember("logging")) {
-                    const auto& logging = fd["logging"];
-                    config.fast_detector.logging.log_activations = logging.get("log_activations", true).asBool();
-                }
-
-
-
-                if (verbose) {
-                    std::cout << "✅ Fast Detector configuration loaded:" << std::endl;
-                    std::cout << "   - Enabled: " << (config.fast_detector.enabled ? "YES" : "NO") << std::endl;
-                    std::cout << "   - High threat score: " << config.fast_detector.ransomware.scores.high_threat << std::endl;
-                    std::cout << "   - ExtIPs threshold: " << config.fast_detector.ransomware.activation_thresholds.external_ips_30s << std::endl;
-                    std::cout << "   - SMB diversity threshold: " << config.fast_detector.ransomware.activation_thresholds.smb_diversity << std::endl;
-                }
+            if (verbose) {
+                std::cout << "✅ Fast Detector configuration loaded:" << std::endl;
+                std::cout << "   - Enabled: " << (config.fast_detector.enabled ? "YES" : "NO") << std::endl;
+                std::cout << "   - High threat score: " << config.fast_detector.ransomware.scores.high_threat << std::endl;
+                std::cout << "   - ExtIPs threshold: " << config.fast_detector.ransomware.activation_thresholds.external_ips_30s << std::endl;
+                std::cout << "   - SMB diversity threshold: " << config.fast_detector.ransomware.activation_thresholds.smb_diversity << std::endl;
             }
             std::cout << "[Config] [HEADS] efectivo: fast_detector.enabled="  // [HEADS-SNIFFER-D305]
                       << (config.fast_detector.enabled ? "true" : "false")

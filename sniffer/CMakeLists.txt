@@ -1118,6 +1118,29 @@ if(NOT USE_LIBPCAP)
   )
   add_test(NAME test_config_retirados COMMAND test_config_retirados)
   message(STATUS "🧪 Unit Test: test_config_retirados configured (DAY 362 - [CONFIG-RETIRADOS-D362])")
+
+  # [CONFIG-CAMPOS-D362] los 44 campos que se leían en directo, por la regla común: uno por uno, ausente, de otro tipo,
+  # fuera de rango o de formato y válidos; deployment ausente = host-only sobre capture.interface.
+  add_executable(test_config_campos
+          tests/test_config_campos.cpp
+          src/userspace/config_manager.cpp
+          src/userspace/config_types.cpp
+          src/userspace/dual_nic_manager.cpp
+  )
+  target_include_directories(test_config_campos PRIVATE
+          ${CMAKE_SOURCE_DIR}/include
+          ${JSONCPP_INCLUDE_DIRS}
+          ${LIBBPF_INCLUDE_DIRS}
+  )
+  target_compile_definitions(test_config_campos PRIVATE SNIFFER_JSON="${CMAKE_SOURCE_DIR}/config/sniffer.json")
+  target_link_directories(test_config_campos PRIVATE ${JSONCPP_LIBRARY_DIRS} ${LIBBPF_LIBRARY_DIRS})
+  target_link_libraries(test_config_campos PRIVATE
+          Threads::Threads
+          ${JSONCPP_LIBRARIES}
+          ${LIBBPF_LIBRARIES}
+  )
+  add_test(NAME test_config_campos COMMAND test_config_campos)
+  message(STATUS "🧪 Unit Test: test_config_campos configured (DAY 362 - [CONFIG-CAMPOS-D362])")
 endif()
 
 # ============================================================================

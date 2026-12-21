@@ -17,9 +17,9 @@ struct bpf_interface_config {
     uint8_t reserved[2];
 };
 
-DualNICManager::DualNICManager(const Json::Value& config)
-    : deployment_mode_("host-only")
-    , config_(config) {
+DualNICManager::DualNICManager(const DespliegueConfig& despliegue)
+    : deployment_mode_(despliegue.modo)
+    , despliegue_(despliegue) {
 }
 
 void DualNICManager::initialize() {
@@ -32,57 +32,11 @@ void DualNICManager::initialize() {
     std::cout << "[DualNICManager] ✅ Initialized successfully" << std::endl;
 }
 
+// [CONFIG-CAMPOS-D362] el JSON ya lo leyó y validó el cargador: aquí solo se resuelve el ifindex de cada interfaz.
 void DualNICManager::parse_deployment_config() {
-    if (!config_.isMember("deployment")) {
-        std::cout << "[DualNICManager] No deployment config, using legacy single-interface mode" << std::endl;
-
-        // [CONFIG-RETIRADOS-D362] la interfaz sale de capture.interface (antes del perfil activo, ya retirado)
-        if (config_.isMember("capture") && config_["capture"].isMember("interface")) {
-            std::string iface = config_["capture"]["interface"].asString();
-
-            InterfaceConfig ic;
-            ic.name = iface;
-            ic.ifindex = get_interface_index(iface);
-            ic.mode = InterfaceMode::HOST_BASED;
-            ic.is_wan = true;
-
-            interfaces_.push_back(ic);
-            deployment_mode_ = "host-only";
-        }
-        return;
-    }
-
-    auto& deployment = config_["deployment"];
-
-    if (deployment.isMember("mode")) {
-        deployment_mode_ = deployment["mode"].asString();
-    }
-
     std::cout << "[DualNICManager] Deployment mode: " << deployment_mode_ << std::endl;
-
-    if (deployment.isMember("host_interface")) {
-        auto& host_if = deployment["host_interface"];
-
-        InterfaceConfig ic;
-        ic.name = host_if["name"].asString();
+    for (auto ic : despliegue_.interfaces) {
         ic.ifindex = get_interface_index(ic.name);
-        ic.mode = InterfaceMode::HOST_BASED;
-        ic.is_wan = (host_if["role"].asString() == "wan");
-
-        interfaces_.push_back(ic);
-    }
-
-    if ((deployment_mode_ == "dual" || deployment_mode_ == "gateway-only") &&
-        deployment.isMember("gateway_interface")) {
-
-        auto& gateway_if = deployment["gateway_interface"];
-
-        InterfaceConfig ic;
-        ic.name = gateway_if["name"].asString();
-        ic.ifindex = get_interface_index(ic.name);
-        ic.mode = InterfaceMode::GATEWAY;
-        ic.is_wan = (gateway_if["role"].asString() == "wan");
-
         interfaces_.push_back(ic);
     }
 }

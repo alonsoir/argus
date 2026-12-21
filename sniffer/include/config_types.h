@@ -22,6 +22,7 @@
 #include "timebase.hpp"  // [TIMEBASE-D295]
 #include "flow_table_config.hpp"  // [FLOW-TABLE-D308]
 #include "argus/config_registro.hpp"  // [CONFIG-REGISTRO-D359]
+#include "dual_nic_manager.hpp"  // [CONFIG-CAMPOS-D362] DespliegueConfig
 
 // ============================================================================
 // MACROS DE VALIDACIÓN ESTRICTA JSON
@@ -61,6 +62,25 @@
 // ESTRUCTURAS DE CONFIGURACIÓN
 // ============================================================================
 
+// ============================================================================
+// Filter configuration structure (v3.2). [CONFIG-CAMPOS-D362] capture.filter, ya validado por el cargador
+// ============================================================================
+struct FilterConfiguration {
+    std::vector<uint16_t> excluded_ports;
+    std::vector<uint16_t> included_ports;
+    std::string default_action;  // "capture" or "drop"
+
+    // Convert string action to uint8_t for BPF
+    uint8_t get_default_action_value() const {
+        return (default_action == "capture") ? 1 : 0;
+    }
+
+    // Default constructor
+    FilterConfiguration()
+        : default_action("capture")
+    {}
+};
+
 struct StrictSnifferConfig {
     // Componente - TODOS REQUERIDOS
     std::string component_name;
@@ -71,6 +91,8 @@ struct StrictSnifferConfig {
 
     // Captura: capture.interface [CONFIG-RETIRADOS-D362] (antes la ponia el perfil activo)
     std::string capture_interface;
+    FilterConfiguration filter;  // [CONFIG-CAMPOS-D362] capture.filter (antes main.cpp volvia a abrir el JSON)
+    sniffer::DespliegueConfig deployment;  // [CONFIG-CAMPOS-D362] deployment (antes lo leia DualNICManager)
 
     // Buffers - TODOS REQUERIDOS
     struct {
@@ -332,31 +354,3 @@ void print_final_statistics(const StrictSnifferConfig& config, const DetailedSta
 extern std::atomic<bool> g_running;
 extern StrictSnifferConfig g_config;
 extern DetailedStats g_stats;
-
-// ============================================================================
-// Filter configuration structure (v3.2)
-// ============================================================================
-struct FilterConfiguration {
-    std::vector<uint16_t> excluded_ports;
-    std::vector<uint16_t> included_ports;
-    std::string default_action;  // "capture" or "drop"
-
-    // Convert string action to uint8_t for BPF
-    uint8_t get_default_action_value() const {
-        return (default_action == "capture") ? 1 : 0;
-    }
-
-    // Default constructor
-    FilterConfiguration()
-        : default_action("capture")
-    {}
-};
-
-// ============================================================================
-// Filter parsing functions declarations
-// ============================================================================
-namespace Json {
-    class Value;
-}
-
-bool parse_filter_config(const Json::Value& root, FilterConfiguration& filter_config);
