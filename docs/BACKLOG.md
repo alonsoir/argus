@@ -12727,3 +12727,89 @@ Cuatro PR apilados (#287-#290, ramas `fix/d361-fw-retirados-1` a `-4`) con un EM
   una lista con comillas sale escapada.
 - **Un defecto del código distinto del valor del JSON no se ve con el JSON del lab**: `zmq.topic` lo destapó la regla
   DAY308 al leer los defectos uno a uno.
+
+## DAY362 — DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 en el sniffer: fuera lo que no se usa, ninguna lectura en silencio y solo cuatro casos impiden arrancar [CONFIG-RETIRADOS-D362] [CONFIG-CAMPOS-D362] [ARRANQUE-ERROR-D362] [ENGANCHE-D362]
+
+Cuatro PR apilados (#292-#295, ramas `fix/d362-snf-retirados-1`, `fix/d362-snf-campos-2`, `fix/d362-snf-arranque-3` y
+`fix/d362-snf-validacion-4`); main en `0aa3c1da` (merge del #295). Con esto, la deuda queda HECHA en ml-detector (DAY360),
+firewall (DAY361) y sniffer (DAY362).
+
+### EMECAS+++
+- 1.er intento (18:51, 20-dic): no arrancó, `anfitrion-recursos` FALLA por swap usado 4747.75 MB (máximo 4096). Tras cerrar
+  aplicaciones, 1253.25 MB y PASA; no se tocó el umbral.
+- 2.º (`logs/lab/emecas/20261220T185555_emecas+++`, sobre `65b050e0`, rama 4 sin el último commit): pasos 1-72 en verde;
+  paró en el 73, `emecas-config-resumen`, a las 00:30 (5h34m): «C1 sus otros 72 campos, cada uno dicho (73)». Fallo del
+  test, no del sniffer: contaba también la línea `[CONFIG] campo=fichero origen=-c` que escribe `main` al resolver el `-c`
+  (`argus/ruta_config.hpp`, DAY357). El 72 se había medido solo con el cargador, sin el binario entero.
+- Arreglo en la rama 4 (`66711a3c`, decisión de Alonso: un solo commit en la punta; entre el merge de la rama 2 y el de la
+  4, `test-config-resumen` estuvo en rojo en main): C1 cuenta solo las líneas `origen=json`. Con el lab tal cual, a mano:
+  `emecas-config-resumen` (los 4 componentes PASA; sniffer 80 `origen=json`, 8 de etcd, 72 del JSON, C5 y C6 PASA) y
+  `mitre-check` (VEREDICTO PASA: argus 14460, suricata 32 y zeek 1251 eventos; filas del ataque 1260/32/1069; invariante
+  0; 1226 flujos corroborados). Decisión de Alonso: esta corrida, con los dos últimos pasos repetidos, es la puerta.
+- En `logs/lab/sniffer.log`, los 4 arranques de la corrida: `enganche en 2 interfaz(es), las de deployment (dual)`, eth1 y
+  eth2. ZeroMQ igual que antes: `127.0.0.1:5571` bind, `push_sockets` 1, `io_thread_pools` 1, `sndhwm` 10000,
+  `linger_ms` 100, `tcp_keepalive` 1, `sndbuf` 2621440, `queue_timeout_ms` 100, todo `origen=json`.
+
+### Decisiones de Alonso (DAY362)
+- D1 `cluster_name` y `component.name` se quedan (distinguir sniffers en un mismo hospital); fuera lo que solo sale en el
+  log o solo se valida. D2 fuera los umbrales de ransomware sin uso. D3 una lista con un tipo o un elemento malo va entera
+  al defecto con aviso. D5 fuera los perfiles. D6 la configuración copiada tres veces, a deuda propia.
+- D4: solo impiden arrancar el fichero, el eBPF y las claves de cifrado (enviar en claro es un error; Jenkins crea las
+  claves y las guarda en Vault). E1 `ddos_kernel_agg_csv_path` por defecto `""`. E2 sin bloque `deployment`, host-only sobre
+  `capture.interface` con `[CONFIG-DEFAULT]`. Fuera `-i`.
+- Los componentes no validan combinaciones (configuración lógica): las valida el despliegue (Jenkins + Jinja2 + Ansible),
+  que falla diciendo qué tocar en los ficheros de valores. Un `bind` que falla es configuración lógica: sin reintento,
+  `[CONFIG-ERROR]` y no arranca. Los reintentos de ZeroMQ son solo para la red física. Punto ideal: el despliegue valida todo
+  (lógica, rangos y tipos) y los componentes aplican.
+- Los JSON desplegados: solo lectura, modificables solo por el usuario `jenkins`, vigilados por Falco y con una cabecera
+  que avise. Makefile y JSON, la fuente de la verdad; la calculadora Jinja2 de DAY161 queda aparcada hasta el primer cliente.
+- `victim_ewma_params_ok` se queda (la usan los tests de la cabeza DDoS).
+
+### Hecho
+- **Rama 1** (#292): fuera del `sniffer.json` y del código lo que no usa nadie y los perfiles; `kRetiradosD362` (85
+  entradas) con `[CONFIG-OBSOLETO]`; `test_config_retirados`; C1 sin obsoletos en el EMECAS; fuera la provisión
+  `configure-sniffer` (reescribía con sed el JSON del repo) y `verify-encryption` sin configuración (cifrado y compresión,
+  siempre). `sniffer.json`: 564 líneas antes, 297 en main con `wc -l` (con los `_doc_` de la rama 2).
+- **Rama 2** (#293): los 44 campos que se leían en directo, por la regla común; `capture.filter` y `deployment`, en el
+  cargador (DualNICManager solo resuelve el ifindex); `_doc_` por campo; `test_config_campos` (736 comprobaciones); 14
+  mutaciones, las 14 detectadas. El build de la VM (GCC 12.2 con `-flto`) dio un `-Wstringop-overflow` falso en
+  `lista_json`; arreglado construyendo con `+=` (commit 4). La comprobación se hizo después con los flags leídos del
+  Makefile y enlace LTO parcial.
+- **Rama 3** (#294): una línea `[CONFIG-ERROR]` por cada caso que impide arrancar (fichero, eBPF, claves, bind de la
+  salida); las claves, antes del cliente etcd (el cliente lanza sin semilla); fuera `-i`; `test_config_arranque_error`; C5
+  (sin claves) y C6 (puerto ocupado) en el EMECAS. Medido en libzmq 4.3.5: dos binds al mismo endpoint, EADDRINUSE; bind a
+  una IP no local, EADDRNOTAVAIL; connect a un puerto cerrado, sin error.
+- **Rama 4** (#295): fuera la validación muerta (`validate_config`, `fail_fast`, `is_valid`/`validate`, las 20
+  `validate_*_section` vacías, macros `REQUIRE_*`) y 22 declaraciones sin definición, `get_interface_by_name` y
+  `get_optimal_consumer_count` (medido compilando sin ellas). **DEBT-SNIFFER-VALIDACION-MUERTA-001, CERRADA.** Arreglo:
+  en host-only y gateway-only el eBPF se enganchaba en `capture.interface` aunque `deployment` dijera otra cosa; ahora en
+  las de `deployment` en cualquier modo (`interfaces_a_enganchar`), y en `capture.interface` solo si el despliegue no quedó
+  configurado. `test_enganche_despliegue` (26 comprobaciones; 3 mutaciones, las 3 detectadas). Sniffer 29/29 en ctest.
+
+### Abierto
+- **DEBT-SNIFFER-IP-FORWARD-001 — NUEVA DAY362**: en `gateway-only` el sniffer no activa el reenvío IP (`main` solo llama a
+  `enable_ip_forwarding()` en dual), y en dual lo activa con `system("sysctl -w ...")`, lo que obliga a una excepción en
+  Falco (`argus_lab_hijo_permitido`). El Vagrantfile (bloque `defender`) ya lo activa y persiste. Decisión de Alonso: lo
+  hace el despliegue (script de provisión de `/proc/sys/net/`, luego Ansible con `/etc/sysctl.d/`); el sniffer solo lee
+  `/proc/sys/net/ipv4/ip_forward` y avisa si su modo es de pasarela y está apagado; fuera el `system()` y la excepción de
+  Falco. Con pruebas de integración de cada modo de despliegue en el lab (hoy el EMECAS solo prueba dual).
+- **DEBT-ZMQ-REINTENTO-COMUN-001 — NUEVA DAY362**: reintentos de ZeroMQ comunes a todos los componentes, solo para la red
+  física (reconexión del connect, envíos, monitor del socket), nunca para errores de configuración lógica.
+- **DEBT-SNIFFER-CONFIG-UNA-COPIA-001 — NUEVA DAY362 (D6)**: la configuración del sniffer se copia tres veces (JSON →
+  `SnifferConfig` → `g_config` → los structs de `main.cpp`); una sola copia.
+- **DEBT-CONFIG-RETIRADOS-COMUN-001 — NUEVA DAY362**: la lista de retirados con `[CONFIG-OBSOLETO]` está en cada
+  componente (`kRetiradosD360` en ml-detector, `kRetiradosD361` en el firewall, `kRetiradosD362` en el sniffer); a `common/`.
+- **Mantenimiento de `deploy-configs` — lo primero de DAY363 (decisión de Alonso)**: comprobar que se generan los binarios
+  y se despliega un lab de prueba con los JSON adelgazados (`make deploy-configs`). Medido DAY362: las plantillas Jinja2 del
+  sniffer y ml-detector se borraron en DAY315 (`fbd42be4`); `deploy_configs.yml` solo adapta el JSON de etcd-server;
+  `docs/debt/DEBT-CONFIG-JINJA2-PIPELINE-001.md` describe ficheros que no existen. Añadir: la validación de combinaciones en
+  el despliegue (primer caso: `bind` con `push_sockets` > 1) y los JSON de solo lectura, del usuario `jenkins` y vigilados.
+  Después, la issue del despliegue «a la manera Ericsson».
+- Sigue: DEBT-SNIFFER-LIBPCAP-CAMPOS-001. Para después: CVE-2026-98432 (comprobar `uname -r` de las VMs contra el tracker de
+  Debian bookworm).
+
+### Lecciones DAY362
+- **Un conteo del log se mide con el binario entero, no con el cargador**: `main` escribe líneas `[CONFIG]` propias.
+- **Las opciones de compilación salen del Makefile**: una comprobación con flags puestos a mano no vio el aviso de GCC 12.2
+  con LTO.
+- **Un número del EMECAS no se deduce**: el 72 de C1 era una predicción mía mal medida; la corrida la cazó.

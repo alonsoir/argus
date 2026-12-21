@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY362 (sigue de DAY361)
+# aRGus NDR — prompt de continuidad DAY363 (sigue de DAY362)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -12,6 +12,18 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY362** (detalle en `docs/BACKLOG.md`, sección «DAY362 — DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 en el sniffer»): main en
+  el merge del PR de docs; antes, `0aa3c1da` (merge del #295). Cuatro PR apilados (#292-#295). **DEBT-CONFIG-CAMPOS-
+  OBLIGATORIOS-001, HECHA en el sniffer** (y con ello en los tres componentes): fuera lo que no se usa (`kRetiradosD362`, 85
+  entradas, y los perfiles); los 44 campos leídos en directo, a la regla común; solo impiden arrancar el fichero, el eBPF,
+  las claves y el bind de la salida, cada uno con una línea `[CONFIG-ERROR]`; fuera `-i` y la validación muerta
+  (DEBT-SNIFFER-VALIDACION-MUERTA-001, CERRADA); el eBPF se engancha en las interfaces de `deployment` en cualquier modo.
+  - EMECAS+++: pasos 1-72 en verde; el 73 falló por un conteo mal medido del test (C1, 73 en vez de 72); arreglado en la
+    rama 4 y repetidos a mano `emecas-config-resumen` y `mitre-check`, los dos PASA (decisión de Alonso: es la puerta).
+  - Nuevas: DEBT-SNIFFER-IP-FORWARD-001, DEBT-ZMQ-REINTENTO-COMUN-001, DEBT-SNIFFER-CONFIG-UNA-COPIA-001 y
+    DEBT-CONFIG-RETIRADOS-COMUN-001.
+  - Ramas mergeadas (borrar en local): `fix/d362-snf-retirados-1`, `-campos-2`, `-arranque-3`, `-validacion-4`. Archivo:
+    `archivo/parcheadores-d362`. Lab: el del EMECAS de `65b050e0`, con los dos pasos repetidos.
 - **DAY361** (detalle en `docs/BACKLOG.md`, sección «DAY361 — DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 en el firewall»): main en
   el merge del PR de docs; antes, `48813adea` (merge del #290). Cuatro PR apilados (#287-#290) con un EMECAS+++ **VERDE en
   6h02m55s** sobre `8d998a4fe` (74 pasos). **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001, HECHA en el firewall**: fuera lo que no
@@ -266,13 +278,13 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Lab al cerrar DAY346: el del EMECAS verde de `bc3c56a51`.
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
-## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY361)
-0. **DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 (grave; ml-detector HECHO DAY360, firewall HECHO DAY361)**: el sniffer, con el
-   mismo método, las mismas reglas y su propio EMECAS (decisión de Alonso DAY361). La primera pasada del recuento está medida
-   (sección DAY361 del BACKLOG: la configuración copiada tres veces, 78 de 166 miembros de `g_config` sin uso, 41 de 77
-   copias a nadie, valores que se pisan y lo que impide arrancar). Antes de proponer: la tabla campo a campo con script, los
-   usos que solo salen en el log y el test de un tipo equivocado. Su validación muerta (DEBT-SNIFFER-VALIDACION-MUERTA-001)
-   va con él. Mirar también las rutas de `identity`.
+## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY362)
+0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362: lo primero de DAY363)**: comprobar que se generan los
+   binarios y se despliega un lab de prueba con los JSON adelgazados de los tres componentes (`make deploy-configs`). Medido
+   DAY362: las plantillas Jinja2 del sniffer y ml-detector se borraron en DAY315 (`fbd42be4`), `deploy_configs.yml` solo
+   adapta el JSON de etcd-server y `docs/debt/DEBT-CONFIG-JINJA2-PIPELINE-001.md` describe ficheros que no existen. Con la
+   validación de combinaciones en el despliegue (primer caso: `bind` con `push_sockets` > 1) y los JSON de solo lectura, del
+   usuario `jenkins`, vigilados por Falco y con cabecera. DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001: HECHA en los tres (DAY360-362).
    **Después**: DEBT-SNIFFER-LIBPCAP-CAMPOS-001 (la variante libpcap, su propio EMECAS); la limpieza de la raíz
    (DEBT-PAPER-EVIDENCIA-DDOS-V2-001, con su README, decisión de Alonso DAY360); y, **después y no antes**, el ADR nuevo para
    calcular los valores optimizados según el hardware de destino (Jenkins/Jinja/Ansible, no el código); juntará ADR-041,
