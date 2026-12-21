@@ -1115,6 +1115,26 @@ target_link_libraries(test_config_arranque_error
 add_test(NAME test_config_arranque_error COMMAND test_config_arranque_error)
 message(STATUS "🧪 Unit Test: test_config_arranque_error configured (DAY 362 - [ARRANQUE-ERROR-D362])")
 
+# [ENGANCHE-D362] dónde se engancha el eBPF según deployment: el cargador de verdad + interfaces_a_enganchar (en la
+# cabecera, sin libbpf), así que vale en las dos variantes
+add_executable(test_enganche_despliegue
+        tests/test_enganche_despliegue.cpp
+        src/userspace/config_manager.cpp
+        src/userspace/config_types.cpp
+)
+target_include_directories(test_enganche_despliegue PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${JSONCPP_INCLUDE_DIRS}
+)
+target_compile_definitions(test_enganche_despliegue PRIVATE SNIFFER_JSON="${CMAKE_SOURCE_DIR}/config/sniffer.json")
+target_link_directories(test_enganche_despliegue PRIVATE ${JSONCPP_LIBRARY_DIRS})
+target_link_libraries(test_enganche_despliegue
+        Threads::Threads
+        ${JSONCPP_LIBRARIES}
+)
+add_test(NAME test_enganche_despliegue COMMAND test_enganche_despliegue)
+message(STATUS "🧪 Unit Test: test_enganche_despliegue configured (DAY 362 - [ENGANCHE-D362])")
+
 # [CONFIG-RETIRADOS-D362] los campos del sniffer.json que no usa nadie: [CONFIG-OBSOLETO] si vuelven, la interfaz desde
 # capture.interface (sin perfiles) y DualNICManager sin bloque deployment. Solo Variant A: dual_nic_manager.cpp usa libbpf.
 if(NOT USE_LIBPCAP)

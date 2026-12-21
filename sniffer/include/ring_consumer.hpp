@@ -184,7 +184,6 @@ private:
 
     // Configuration helpers
     size_t get_optimal_batch_size() const;
-    int get_optimal_consumer_count() const;
     std::chrono::milliseconds get_processing_timeout() const;
 
     // Error handling

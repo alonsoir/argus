@@ -315,7 +315,7 @@ int main(int argc, char* argv[]) {
 
         // ✅ Declarar FUERA del try-catch
         std::unique_ptr<sniffer::DualNICManager> dual_nic_manager;
-        bool dual_mode_enabled = false;
+        bool despliegue_ok = false;  // [ENGANCHE-D362] el mapa iface_configs quedó con las interfaces de deployment
 
         try {
             dual_nic_manager = std::make_unique<sniffer::DualNICManager>(g_config.deployment);
@@ -325,11 +325,11 @@ int main(int argc, char* argv[]) {
             int interface_configs_fd = ebpf_loader.get_interface_configs_fd();
             if (interface_configs_fd >= 0) {
                 dual_nic_manager->configure_bpf_map(interface_configs_fd);
+                despliegue_ok = true;
 
                 // Setup network if needed (gateway mode)
                 if (dual_nic_manager->is_dual_mode()) {
                     dual_nic_manager->enable_ip_forwarding();
-                    dual_mode_enabled = true;
                 }
             } else {
                 std::cout << "[WARNING] interface_configs map not found - using legacy single-interface mode" << std::endl;
@@ -349,33 +349,30 @@ int main(int argc, char* argv[]) {
         std::string sin_enganche;  // [ARRANQUE-ERROR-D362] las interfaces donde no se pudo enganchar
         std::cout << "[INFO] Using SKB mode (TC-based eBPF)" << std::endl;
 
-        // Dual-NIC: attach a todas las interfaces configuradas
-        if (dual_nic_manager && dual_mode_enabled) {
-            std::cout << "[INFO] Dual-NIC mode: attaching to multiple interfaces" << std::endl;
-            const auto& interfaces = dual_nic_manager->get_interfaces();
-            attached = true;
-
-            for (const auto& iface : interfaces) {
-                bool iface_attached = ebpf_loader.attach_skb(iface.name);
-                if (!iface_attached) {
-                    if (!sin_enganche.empty()) sin_enganche += ',';
-                    sin_enganche += iface.name;
-                    attached = false;
-                } else {
-                    std::cout << "✅ eBPF program attached to interface: " << iface.name << std::endl;
-                }
-            }
+        // [ENGANCHE-D362] las interfaces de deployment en cualquier modo; capture.interface si el despliegue no quedó
+        // configurado
+        static const std::vector<sniffer::InterfaceConfig> kSinDespliegue;
+        const auto destinos = sniffer::interfaces_a_enganchar(
+            despliegue_ok, despliegue_ok ? dual_nic_manager->get_interfaces() : kSinDespliegue, g_config.capture_interface);
+        std::cout << "[INFO] eBPF: enganche en " << destinos.size() << " interfaz(es), ";
+        if (despliegue_ok) {
+            std::cout << "las de deployment (" << g_config.deployment.modo << ")" << std::endl;
         } else {
-            // Single-NIC mode
-            attached = ebpf_loader.attach_skb(g_config.capture_interface);
-            if (!attached) sin_enganche = g_config.capture_interface;
-            if (attached) {
-                std::cout << "✅ eBPF program attached to interface: " << g_config.capture_interface << std::endl;
+            std::cout << "capture.interface" << std::endl;
+        }
+        attached = true;
+        for (const auto& iface : destinos) {
+            if (ebpf_loader.attach_skb(iface)) {
+                std::cout << "✅ eBPF program attached to interface: " << iface << std::endl;
+            } else {
+                if (!sin_enganche.empty()) sin_enganche += ',';
+                sin_enganche += iface;
+                attached = false;
             }
         }
 
         if (!attached) {
-            ::sniffer::arranque::no_arranca(dual_mode_enabled ? "deployment" : "capture.interface", sin_enganche, "json", "no_engancha",
+            ::sniffer::arranque::no_arranca(despliegue_ok ? "deployment" : "capture.interface", sin_enganche, "json", "no_engancha",
                 "CFG_EBPF_NO_ENGANCHA", "el programa eBPF no se engancha a la interfaz (que exista, que esté levantada y permisos)");
             return 1;
         }

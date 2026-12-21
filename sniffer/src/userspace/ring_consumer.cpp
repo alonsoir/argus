@@ -1299,10 +1299,6 @@ size_t RingBufferConsumer::get_optimal_batch_size() const {
     return config_.buffers.batch_processing_size;
 }
 
-int RingBufferConsumer::get_optimal_consumer_count() const {
-    return config_.threading.ring_consumer_threads;
-}
-
 std::chrono::milliseconds RingBufferConsumer::get_processing_timeout() const {
     return std::chrono::milliseconds(config_.zmq.queue_management.queue_timeout_ms);
 }

@@ -537,69 +537,6 @@ MonitoringConfig ConfigManager::parse_monitoring(const Json::Value& monitoring_j
     return monitoring;
 }
 
-void ConfigManager::validate_config(const SnifferConfig& config) {
-    std::vector<std::string> errors;
-
-    // Validate basic configuration
-    if (config.component_name.empty()) {
-        errors.push_back("Component name cannot be empty");
-    }
-
-    if (config.node_id.empty()) {
-        errors.push_back("Node ID cannot be empty");
-    }
-
-    // Validate network configuration
-    if (config.network.output_socket.port <= 0 || config.network.output_socket.port > 65535) {
-        errors.push_back("Invalid port number: " + std::to_string(config.network.output_socket.port));
-    }
-
-    // Validate threading configuration
-    validate_threading_config(config.threading);
-    validate_zmq_config(config.zmq);
-
-    // Validate interface
-    if (config.capture.interface.empty()) {
-        errors.push_back("Capture interface cannot be empty");
-    }
-
-    if (!errors.empty()) {
-        std::string error_msg = "Configuration validation failed:\n";
-        for (const auto& error : errors) {
-            error_msg += "  - " + error + "\n";
-        }
-        fail_fast(error_msg);
-    }
-
-    std::cout << "[INFO] Enhanced configuration validation passed" << std::endl;
-}
-
-void ConfigManager::validate_threading_config(const ThreadingConfig& threading) {
-    if (threading.ring_consumer_threads <= 0) {
-        fail_fast("Ring consumer threads must be > 0");
-    }
-    if (threading.feature_processor_threads <= 0) {
-        fail_fast("Feature processor threads must be > 0");
-    }
-    if (threading.zmq_sender_threads <= 0) {
-        fail_fast("ZMQ sender threads must be > 0");
-    }
-}
-
-void ConfigManager::validate_zmq_config(const ZmqConfig& zmq) {
-    if (zmq.socket_pools.push_sockets <= 0) {
-        fail_fast("ZMQ push sockets must be > 0");
-    }
-    if (zmq.connection_settings.sndhwm <= 0) {
-        fail_fast("ZMQ send high water mark must be > 0");
-    }
-}
-
-void ConfigManager::fail_fast(const std::string& error_message) {
-    std::cerr << "[FATAL] " << error_message << std::endl;
-    std::exit(1);
-}
-
 void ConfigManager::log_config_summary(const SnifferConfig& config) {
     std::cout << "\n=== Enhanced Configuration Summary ===" << std::endl;
     std::cout << "Component: " << config.component_name << std::endl;
@@ -637,20 +574,6 @@ void ConfigManager::avisar_obsoletos(const Json::Value& root, Registro& reg) {
 
 std::vector<std::string> ConfigManager::campos_retirados() {
     return {std::begin(kRetiradosD362), std::end(kRetiradosD362)};
-}
-
-// SnifferConfig methods
-bool SnifferConfig::is_valid() const {
-    return !component_name.empty() && !node_id.empty() && !capture.interface.empty();
-}
-
-std::vector<std::string> SnifferConfig::validate() const {
-    std::vector<std::string> errors;
-    if (component_name.empty()) errors.push_back("Component name required");
-    if (node_id.empty()) errors.push_back("Node ID required");
-    if (capture.interface.empty()) errors.push_back("Capture interface required");
-    if (network.output_socket.port <= 0) errors.push_back("Valid network port required");
-    return errors;
 }
 
 } // namespace sniffer

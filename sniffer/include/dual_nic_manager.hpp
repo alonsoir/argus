@@ -32,6 +32,19 @@ namespace sniffer {
         std::vector<InterfaceConfig> interfaces;
     };
 
+    // [ENGANCHE-D362] dónde se engancha el eBPF: en las interfaces de deployment, sea cual sea el modo, si el despliegue
+    // quedó configurado en el mapa iface_configs del kernel; si no (DualNICManager falló o el programa no trae el mapa),
+    // en capture.interface. Antes solo el modo dual usaba deployment: host-only y gateway-only caían a capture.interface.
+    inline std::vector<std::string> interfaces_a_enganchar(bool despliegue_ok, const std::vector<InterfaceConfig>& ifs,
+                                                           const std::string& capture_interface) {
+        std::vector<std::string> r;
+        if (despliegue_ok) {
+            for (const auto& i : ifs) r.push_back(i.name);
+        }
+        if (r.empty()) r.push_back(capture_interface);
+        return r;
+    }
+
     class DualNICManager {
     public:
         explicit DualNICManager(const DespliegueConfig& despliegue);
@@ -43,7 +56,6 @@ namespace sniffer {
 
         // Getters
         const std::vector<InterfaceConfig>& get_interfaces() const { return interfaces_; }
-        InterfaceConfig get_interface_by_name(const std::string& name) const;
         bool is_dual_mode() const { return deployment_mode_ == "dual"; }
         std::string get_deployment_mode() const { return deployment_mode_; }
 
