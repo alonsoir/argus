@@ -7,9 +7,12 @@
 #   C4 (sniffer) mientras lo repite, SIGTERM lo sigue parando de forma ordenada: es el mismo hilo el que hace las dos cosas;
 #   C5 y C6 (sniffer) [ARRANQUE-ERROR-D362] sin claves de cifrado, o con el puerto de salida ya ocupado, no arranca y lo dice
 #      en una sola línea [CONFIG-ERROR] (motivo sin_claves / bind);
-#   C7-C10 (sniffer) [CONFIG-CHECK-D363] --check-config no arranca nada (ni plugins ni eBPF) y dice en una línea si el JSON
-#      se puede desplegar: con su JSON, 0 y resultado=ok; con los tres campos mal, 1 y con_defectos; un JSON fuera de
-#      /etc/ml-defender/ (el temporal que valida Ansible), 0; un fichero que no existe, 1 e ilegible.
+#   C7-C10 (sniffer y ml-detector) [CONFIG-CHECK-D363] --check-config no arranca nada (ni plugins, ni eBPF, ni modelos) y
+#      dice en una línea si el JSON se puede desplegar: con su JSON, 0 y resultado=ok; con los tres campos mal, 1 y
+#      con_defectos; un JSON fuera de /etc/ml-defender/ (el temporal que valida Ansible), 0; un fichero que no existe, 1,
+#      ilegible y su línea [CONFIG-ERROR] motivo=no_existe;
+#   C11 (ml-detector) sin ninguna cabeza (modo solo captura, decisión de Alonso DAY363): 0, resultado=ok y su línea
+#      CFG_SOLO_CAPTURA.
 # El JSON de prueba va en un directorio propio bajo /etc/ml-defender/ y con etcd.endpoints en un puerto local cerrado: así lee
 # el bloque etcd entero, pero no se registra en el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos
 # 100 s por componente. El sniffer se engancha a sus interfaces como siempre y las suelta al parar; su CSV va apagado y su
@@ -154,14 +157,15 @@ if [ "$COMP" = sniffer ]; then
   preparar "$P/ocupado.json" "${PREPARAR}d[\"network\"][\"output_socket\"][\"port\"] = 45571" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
   no_arranca "$P/ocupado.json" "$T/ocupado.log" bind network.output_socket C6
   kill "$BLOQUEO" 2>/dev/null; wait "$BLOQUEO" 2>/dev/null
-
+fi
+if [ "$COMP" = sniffer ] || [ "$COMP" = ml-detector ]; then
   # [CONFIG-CHECK-D363] chequear(json, log): el código de salida de --check-config (timeout: 124 si no sale solo en 30 s)
   chequear() { (cd "$DIR" && exec timeout 30 env LD_LIBRARY_PATH=/usr/local/lib "./$COMP" --check-config -c "$1") > "$2" 2>&1 < /dev/null; }
-  linea_check() { grep -c "^\[CONFIG-CHECK\] comp=sniffer fichero=$1 resultado=$2 " "$3"; }
+  linea_check() { grep -c "^\[CONFIG-CHECK\] comp=$COMP fichero=$1 resultado=$2 " "$3"; }
   chequear "$P/bien.json" "$T/check_bien.log"; rc=$?
   [ "$rc" = 0 ]; ver $? "C7 --check-config con su JSON sale con 0 ($rc)"
   n=$(linea_check "$P/bien.json" "ok defectos=0 avisos=0 etcd_fatales=0 id=CFG_CHECK_OK" "$T/check_bien.log"); [ "$n" = 1 ]; ver $? "C7 y lo dice en una línea resultado=ok ($n)"
-  n=$(grep -cE 'Loading and attaching eBPF|\[plugin-loader\]' "$T/check_bien.log"); [ "$n" = 0 ]; ver $? "C7 sin cargar plugins ni eBPF ($n)"
+  n=$(grep -cE 'Loading and attaching eBPF|\[plugin-loader\]|Loading .*model' "$T/check_bien.log"); [ "$n" = 0 ]; ver $? "C7 sin cargar plugins, eBPF ni modelos ($n)"
   chequear "$P/mal.json" "$T/check_mal.log"; rc=$?
   [ "$rc" = 1 ]; ver $? "C8 con los tres campos mal sale con 1 ($rc)"
   n=$(linea_check "$P/mal.json" "con_defectos defectos=3 avisos=0 etcd_fatales=0 id=CFG_CHECK_DEFECTOS" "$T/check_mal.log"); [ "$n" = 1 ]; ver $? "C8 y lo dice en una línea resultado=con_defectos ($n)"
@@ -171,6 +175,14 @@ if [ "$COMP" = sniffer ]; then
   chequear "$P/no-existe.json" "$T/check_no.log"; rc=$?
   [ "$rc" = 1 ]; ver $? "C10 un fichero que no existe sale con 1 ($rc)"
   n=$(linea_check "$P/no-existe.json" "ilegible id=CFG_CHECK_ILEGIBLE" "$T/check_no.log"); [ "$n" = 1 ]; ver $? "C10 y lo dice en una línea resultado=ilegible ($n)"
+  n=$(grep -c "^\[CONFIG-ERROR\] comp=$COMP campo=fichero .* motivo=no_existe " "$T/check_no.log"); [ "$n" = 1 ]; ver $? "C10 con su línea [CONFIG-ERROR] motivo=no_existe ($n)"
+fi
+if [ "$COMP" = ml-detector ]; then
+  preparar "$P/solo_captura.json" "${PREPARAR}d[\"config_avisos\"][\"repetir_segundos\"] = 60; [d[\"ml\"].pop(k, None) for k in (\"ddos_v2\", \"level1\", \"level2\", \"level3\")]" || { echo "❌ no se pudo preparar el JSON"; exit 1; }
+  chequear "$P/solo_captura.json" "$T/check_solo.log"; rc=$?
+  [ "$rc" = 0 ]; ver $? "C11 sin ninguna cabeza (modo solo captura) sale con 0 ($rc)"
+  n=$(linea_check "$P/solo_captura.json" "ok defectos=0 avisos=0 etcd_fatales=0 id=CFG_CHECK_OK" "$T/check_solo.log"); [ "$n" = 1 ]; ver $? "C11 y lo dice en una línea resultado=ok ($n)"
+  n=$(grep -c "^\[CONFIG\] comp=ml-detector campo=ml valor=ninguna_cabeza origen=json id=CFG_SOLO_CAPTURA " "$T/check_solo.log"); [ "$n" = 1 ]; ver $? "C11 con su línea CFG_SOLO_CAPTURA ($n)"
 fi
 grep -E '^\[CONFIG-(DEFAULT|AVISO|RESUMEN)\]' "$T/mal.log" | sort -u | sed 's/^/      /'
 if [ "$fallos" = 0 ]; then echo "[CONFIG-RESUMEN-TEST] $COMP: RESULTADO PASA"; exit 0; fi
