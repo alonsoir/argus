@@ -413,7 +413,18 @@ DetectorConfig ConfigLoader::load() {
 
         if (!config.ml.ddos_v2.enabled && !config.ml.level1.enabled && !config.ml.level2.ransomware.enabled &&
             !config.ml.level3.web.enabled && !config.ml.level3.internal.enabled) {
-            registro_.aviso("ml", "sin_cabezas", "ninguna cabeza activa: el ml-detector arranca, pero no clasifica nada");
+            // [CONFIG-CHECK-D363] un modo elegido, no un aviso (decisión de Alonso DAY363): sin clasificación, el bronce
+            // se sigue escribiendo con final_decision=ALLOW y Suricata y Zeek llegan al grafo por sus adapters. No cuenta
+            // para el resumen, así que --check-config lo deja desplegar; [HEADS] ... TODAS APAGADAS lo repite en el log
+            argus::config_log::Campo c;
+            c.comp = "ml-detector";
+            c.campo = "ml";
+            c.valor = "ninguna_cabeza";
+            c.origen = "json";
+            c.id = "CFG_SOLO_CAPTURA";
+            c.msg = "ninguna cabeza activa: modo solo captura; el bronce se escribe sin clasificar (final_decision=ALLOW) "
+                    "y el ml-detector no pide bloqueos al firewall";
+            argus::config_log::escribir(std::cerr, c);
         }
     }
     
