@@ -7,6 +7,7 @@
 #include "argus/ruta_config.hpp"  // [RUTA-CONFIG-D357]
 #include "config_types.h"
 #include "arranque_error.hpp"  // [ARRANQUE-ERROR-D362]
+#include "comprobar_config.hpp"  // [CONFIG-CHECK-D363]
 #include "main.h"
 #include "network_security.pb.h"
 #include "config_manager.hpp"
@@ -76,6 +77,9 @@ void print_usage(const char* program_name) {
     std::cout << "  -h, --help              Mostrar ayuda\n";
     std::cout << "  -c, --config FILE       JSON de configuración, bajo " << argus::ruta_config::kPrefijo << "\n";
     std::cout << "                          (sin -c, solo para una prueba rápida: " << argus::ruta_config::kSniffer << ")\n";
+    std::cout << "      --check-config      Leer y validar el JSON de -c y salir sin arrancar nada: 0 si se puede desplegar\n";
+    std::cout << "                          (cada campo sale del JSON), 1 si no; acepta cualquier ruta (el despliegue valida\n";
+    std::cout << "                          el temporal antes de escribirlo)\n";
     std::cout << "\nFilter Configuration (in JSON):\n";
     std::cout << "  \"filter\": {\n";
     std::cout << "    \"excluded_ports\": [22, 4444, 8080],\n";
@@ -152,6 +156,7 @@ int main(int argc, char* argv[]) {
     // ============================================================================
 
     std::optional<std::string> arg_config;  // [RUTA-CONFIG-D357]
+    bool check_only = false;                // [CONFIG-CHECK-D363]
 
     // Parse command line arguments
     int opt;
@@ -161,6 +166,7 @@ int main(int argc, char* argv[]) {
         {"config",    required_argument, 0, 'c'},
         {"verbose",   no_argument,       0, 'v'},
         {"help",      no_argument,       0, 'h'},
+        {"check-config", no_argument,    0, 'K'},  // [CONFIG-CHECK-D363] sin forma corta
         {0, 0, 0, 0}
     };
 
@@ -182,10 +188,20 @@ int main(int argc, char* argv[]) {
             case 'h':
                 print_usage(argv[0]);
                 return 0;
+            case 'K':
+                check_only = true;
+                break;
             default:
                 print_usage(argv[0]);
                 return 1;
         }
+    }
+
+    // [CONFIG-CHECK-D363] --check-config: lee el JSON, dice si se puede desplegar y sale, sin arrancar nada (ni plugins,
+    // ni eBPF, ni ZeroMQ, ni claves). Sin la regla del prefijo, como el etcd-server: Ansible valida el temporal antes de
+    // escribirlo en /etc/ml-defender/ (deploy_configs.yml)
+    if (check_only) {
+        return sniffer::comprobar_config::ejecutar(arg_config.value_or(argus::ruta_config::kSniffer), std::cout);
     }
 
     // [RUTA-CONFIG-D357] una sola ruta para todo el proceso: la reciben el cargador, el plugin-loader, los filtros, el
