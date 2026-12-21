@@ -249,6 +249,7 @@ set(SOURCES
         src/model_loader.cpp
         src/onnx_model.cpp
         src/config_loader.cpp
+        src/comprobar_config.cpp  # [CONFIG-CHECK-D363] --check-config
         src/logger.cpp
         src/stats_collector.cpp
         src/ransomware_detector.cpp

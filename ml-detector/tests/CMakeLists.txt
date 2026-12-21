@@ -409,3 +409,26 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_campos.cpp")
     ml_link_nlohmann(test_config_campos)
     add_test(NAME test_config_campos COMMAND test_config_campos)
 endif()
+
+# ── test_config_check — DAY363 [CONFIG-CHECK-D363] ml-detector --check-config: el cargador y el lector del bloque etcd de
+# verdad (la misma libetcd_client.so que el binario) y la línea [CONFIG-CHECK] de common/include/argus/config_check.hpp.
+# Sin root ──
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_check.cpp")
+    add_executable(test_config_check
+            unit/test_config_check.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../src/comprobar_config.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../src/config_loader.cpp
+    )
+    target_include_directories(test_config_check PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include
+            ${ETCD_CLIENT_INCLUDE_DIR}
+    )
+    target_compile_features(test_config_check PRIVATE cxx_std_20)
+    target_compile_options(test_config_check PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+    target_compile_definitions(test_config_check PRIVATE
+            ARGUS_ML_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../config/ml_detector_config.json")
+    target_link_libraries(test_config_check PRIVATE ${ETCD_CLIENT_LIB} Threads::Threads)
+    ml_link_nlohmann(test_config_check)
+    add_test(NAME test_config_check COMMAND test_config_check)
+endif()

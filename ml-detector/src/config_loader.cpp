@@ -1,5 +1,7 @@
 #include "config_loader.hpp"
+#include <filesystem>
 #include <fstream>
+#include <system_error>
 #include <stdexcept>
 #include <cctype>
 #include <iostream>
@@ -246,24 +248,40 @@ ConfigLoader::ConfigLoader(const std::string& config_path)
 // [HEADS-SWITCH-D305] [HEADS-DEFAULT-OFF-D305] [HEADS-TESTS-D305] la regla de 'enabled' vive en heads_config.hpp (probada en
 // tests/unit/test_heads_config.cpp). El estado EFECTIVO de cada cabeza se registra con [HEADS] (zmq_handler).
 DetectorConfig ConfigLoader::load() {
-    // Abrir archivo JSON
+    // [CONFIG-CHECK-D363] sin fichero no hay configuración: una línea [CONFIG-ERROR] (como el sniffer, DAY362) y la
+    // excepción, que main convierte en salida 1 y --check-config en resultado=ilegible
+    const auto sin_fichero = [&](const char* motivo, const char* id, const std::string& msg) {
+        argus::config_log::Campo c;
+        c.nivel = argus::config_log::Nivel::error;
+        c.comp = "ml-detector";
+        c.campo = "fichero";
+        c.valor = config_path_;
+        c.origen = "-c";
+        c.motivo = motivo;
+        c.id = id;
+        c.msg = msg;
+        argus::config_log::escribir(std::cerr, c);  // el mismo flujo que el registro
+        std::string e = "[CONFIG-ERROR] fichero ";
+        e += motivo;
+        e += ": ";
+        e += config_path_;
+        throw std::runtime_error(e);
+    };
+    std::error_code ec;
+    if (!std::filesystem::exists(config_path_, ec)) {
+        sin_fichero("no_existe", "CFG_FICHERO_NO_EXISTE", "el fichero de configuración no existe");
+    }
     std::ifstream file(config_path_);
     if (!file.is_open()) {
-        throw std::runtime_error(
-            "❌ CANNOT OPEN CONFIG FILE: " + config_path_ + "\n"
-            "   Check that the file exists and has read permissions"
-        );
+        sin_fichero("no_abre", "CFG_FICHERO_NO_ABRE", "el fichero de configuración no se puede abrir (permisos)");
     }
-    
-    // Parsear JSON
     try {
         file >> json_;
     } catch (const nlohmann::json::exception& e) {
-        throw std::runtime_error(
-            "❌ INVALID JSON in " + config_path_ + "\n"
-            "   Parse error: " + std::string(e.what()) + "\n"
-            "   Fix the JSON syntax and restart"
-        );
+        // con += y no con const char* + std::string (GCC 12.2 con -O3 -flto, lección DAY355)
+        std::string msg = "el fichero no es un JSON válido: ";
+        msg += argus::config_log::acotado(e.what(), 160);
+        sin_fichero("no_json", "CFG_FICHERO_NO_JSON", msg);
     }
     
     DetectorConfig config;
