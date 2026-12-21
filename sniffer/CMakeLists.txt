@@ -270,6 +270,7 @@ set(SNIFFER_SOURCES
         src/userspace/main.cpp
         src/userspace/config_manager.cpp
         src/userspace/config_types.cpp
+        src/userspace/comprobar_config.cpp  # [CONFIG-CHECK-D363] --check-config
         src/userspace/ebpf_loader.cpp
         src/userspace/ring_consumer.cpp
         src/userspace/zmq_pool_manager.cpp
@@ -1181,6 +1182,29 @@ if(NOT USE_LIBPCAP)
   )
   add_test(NAME test_config_campos COMMAND test_config_campos)
   message(STATUS "🧪 Unit Test: test_config_campos configured (DAY 362 - [CONFIG-CAMPOS-D362])")
+
+  # [CONFIG-CHECK-D363] sniffer --check-config: el cargador y el lector del bloque etcd de verdad (la misma
+  # libetcd_client.so que el binario) y la línea [CONFIG-CHECK] de common/include/argus/config_check.hpp. Sin root.
+  add_executable(test_config_check
+          tests/test_config_check.cpp
+          src/userspace/comprobar_config.cpp
+          src/userspace/config_manager.cpp
+          src/userspace/config_types.cpp
+  )
+  target_include_directories(test_config_check PRIVATE
+          ${CMAKE_SOURCE_DIR}/include
+          ${JSONCPP_INCLUDE_DIRS}
+          ${ETCD_CLIENT_INCLUDE_DIR}
+  )
+  target_compile_definitions(test_config_check PRIVATE SNIFFER_JSON="${CMAKE_SOURCE_DIR}/config/sniffer.json")
+  target_link_directories(test_config_check PRIVATE ${JSONCPP_LIBRARY_DIRS})
+  target_link_libraries(test_config_check PRIVATE
+          Threads::Threads
+          ${JSONCPP_LIBRARIES}
+          ${ETCD_CLIENT_LIB}
+  )
+  add_test(NAME test_config_check COMMAND test_config_check)
+  message(STATUS "🧪 Unit Test: test_config_check configured (DAY 363 - [CONFIG-CHECK-D363])")
 endif()
 
 # ============================================================================
