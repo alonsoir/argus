@@ -24,8 +24,8 @@ cp "$T/uno" "$CD_ARCHIVOS/$UNO"; cp "$T/dos" "$CD_ARCHIVOS/$DOS"; cp "$T/tres" "
 printf '%s\n' "$CD_ARCHIVOS/$UNO" "$CD_ARCHIVOS/$DOS" "$CD_ARCHIVOS/$TRES" | bash "$S" comprobar "$C" > /dev/null; ver $? "recién bajados y buenos: se instala"
 cmp -s "$T/uno" "$C/$UNO" && cmp -s "$T/dos" "$C/$DOS"; ver $? "y los de Debian quedan en la caché"
 [ ! -e "$C/$TRES" ]; ver $? "el de otro repositorio no"
-rm -f "${CD_ARCHIVOS:?}"/*.deb; bash "$S" indice "$C" > /dev/null
-[ -L "$CD_ARCHIVOS/$UNO" ] && [ -L "$CD_ARCHIVOS/$DOS" ]; ver $? "otra VM: enlazados para que apt no los baje"
+rm -f "${CD_ARCHIVOS:?}"/*.deb; rmdir "$CD_ARCHIVOS"; bash "$S" indice "$C" > /dev/null
+[ -L "$CD_ARCHIVOS/$UNO" ] && [ -L "$CD_ARCHIVOS/$DOS" ]; ver $? "otra VM, recién creada y sin el directorio de apt: enlazados para que no los baje"
 printf '%s\n' "$CD_ARCHIVOS/$UNO" | bash "$S" comprobar "$C" > /dev/null; ver $? "y buenos: se instala"
 printf 'paquete unO' > "$C/$UNO"
 printf '%s\n' "$CD_ARCHIVOS/$UNO" "$CD_ARCHIVOS/$DOS" | no bash "$S" comprobar "$C" > "$T/log"; ver $? "un byte cambiado, mismo tamaño: no se instala"

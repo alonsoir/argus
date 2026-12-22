@@ -48,6 +48,8 @@ indice() {
     /^$/ { fin(); next }
     /^Package: / { p = $2 } /^Version: / { v = $2 } /^Architecture: / { a = $2 } /^Size: / { z = $2 } /^SHA256: / { s = $2 }
     END { fin() }' > "$nuevo" && mv "$nuevo" "$INDICE" || { rm -f "$nuevo"; return 0; }
+  # la caja recién creada no trae /var/cache/apt/archives: lo crea apt en la primera instalación, tarde para los enlaces
+  mkdir -p "$ARCHIVOS" || { echo "$TAG ⚠️  no se puede crear $ARCHIVOS: apt lo bajará todo"; return 0; }
   # nombre y tamaño de lo que hay en la caché, contra el índice
   n=0
   while IFS= read -r f; do
