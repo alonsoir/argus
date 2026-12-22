@@ -196,6 +196,7 @@ set(FIREWALL_CORE_SOURCES
         src/core/iptables_wrapper.cpp
         src/core/batch_processor.cpp
         src/core/config_loader.cpp
+        src/core/comprobar_config.cpp    # [CONFIG-CHECK-D364] --check-config
         src/core/etcd_client.cpp
         src/core/autonomy_reactor.cpp
         src/core/autonomy_subscriber.cpp
@@ -549,6 +550,17 @@ if(BUILD_TESTS)
             FIREWALL_JSON="${CMAKE_CURRENT_SOURCE_DIR}/config/firewall.json")
     target_link_libraries(test_config_arranque PRIVATE firewall_core)
     add_test(NAME test_config_arranque COMMAND test_config_arranque)
+
+    # test_config_check - DAY364 [CONFIG-CHECK-D364] firewall-acl-agent --check-config: el cargador, el isolate.json y el
+    # bloque etcd de verdad, y la línea [CONFIG-CHECK] de common/include/argus/config_check.hpp. Sin root
+    add_executable(test_config_check
+            tests/unit/test_config_check.cpp
+    )
+    target_compile_definitions(test_config_check PRIVATE
+            ARGUS_ISOLATE_JSON="${CMAKE_CURRENT_SOURCE_DIR}/../tools/argus-network-isolate/config/isolate.json"
+            FIREWALL_JSON="${CMAKE_CURRENT_SOURCE_DIR}/config/firewall.json")
+    target_link_libraries(test_config_check PRIVATE firewall_core)
+    add_test(NAME test_config_check COMMAND test_config_check)
 
 # ── Test A: Autonomy E2E DAY 156 ─────────────────────────────────────────────
 add_executable(test_autonomy_e2e

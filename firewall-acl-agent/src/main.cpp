@@ -19,6 +19,7 @@
 
 #include "firewall/avisos_config.hpp"  // [CONFIG-REGISTRO-D359]
 #include "firewall/config_loader.hpp"
+#include "firewall/comprobar_config.hpp"  // [CONFIG-CHECK-D364]
 #include "firewall/ipset_wrapper.hpp"
 #include "firewall/iptables_wrapper.hpp"
 #include "firewall/batch_processor.hpp"
@@ -191,9 +192,11 @@ void print_usage(const char* program_name) {
               << "Day 52: Config-driven, ipsets-only (no singleton)\n\n"
               << "Usage: " << program_name << " [options]\n\n"
               << "Options:\n"
-              << "  -c, --config <file>    Configuration file (required)\n"
-              << "  -d, --daemonize        Run as daemon\n"
-              << "  -t, --test-config      Test configuration and exit\n"
+              << "  -c, --config <file>    JSON de configuración, bajo " << mldefender::firewall::kPrefijoConfig << "\n"
+              << "                         (sin -c, solo para una prueba rápida: " << mldefender::firewall::kRutaConfigDefecto << ")\n"
+              << "      --check-config     Leer y validar el JSON de -c (y su isolate.json) y salir sin arrancar nada: 0 si se\n"
+              << "                         puede desplegar (cada campo sale del JSON), 1 si no; acepta cualquier ruta (el\n"
+              << "                         despliegue valida el temporal antes de escribirlo)\n"
               << "  --verbose              Enable verbose logging (DEBUG level)\n"
               << "  --quiet                Quiet mode (ERROR level only)\n"
               << "  -v, --version          Show version\n"
@@ -642,7 +645,7 @@ int main(int argc, char** argv) {
     // Parse command line arguments
     // [RUTA-CONFIG-D356] el JSON de -c manda; el defecto (config_loader.hpp), solo si no llega -c
     std::optional<std::string> arg_config;
-    bool test_config = false;
+    bool check_only = false;  // [CONFIG-CHECK-D364]
     bool verbose = false;
     bool quiet = false;
 
@@ -662,13 +665,28 @@ int main(int argc, char** argv) {
                 std::cerr << "[ERROR] --config requires a file path" << std::endl;
                 return 1;
             }
-        } else if (arg == "-t" || arg == "--test-config") {
-            test_config = true;
+        } else if (arg == "--check-config") {  // [CONFIG-CHECK-D364]
+            check_only = true;
         } else if (arg == "--verbose") {
             verbose = true;
         } else if (arg == "--quiet") {
             quiet = true;
+        } else {
+            // [CONFIG-CHECK-D364] antes se ignoraba en silencio y el agente arrancaba: una errata en --check-config
+            // habría puesto en marcha el firewall en vez de validar
+            std::cerr << "[ERROR] argumento desconocido: " << arg << std::endl;
+            print_usage(argv[0]);
+            return 1;
         }
+    }
+
+    // [CONFIG-CHECK-D364] --check-config: lee el JSON, dice si se puede desplegar y sale, sin arrancar nada. Sin la regla
+    // del prefijo, como el etcd-server, el sniffer y el ml-detector: Ansible valida el temporal antes de escribirlo en
+    // /etc/ml-defender/. Sustituye a -t/--test-config, que daba por bueno un JSON con defectos y antes de salir abría el
+    // log, cargaba los plugins, se registraba en etcd y arrancaba la autonomía
+    if (check_only) {
+        return mldefender::firewall::comprobar_config::ejecutar(
+            arg_config.value_or(mldefender::firewall::kRutaConfigDefecto), std::cout);
     }
 
     // [RUTA-CONFIG-D356] una sola ruta para todo el proceso: absoluta y normalizada, dicha en el log; la reciben el
@@ -902,13 +920,6 @@ int main(int argc, char** argv) {
         "endpoint", config.autonomy.zmq_endpoint);
 
 
-
-    // Test config mode
-    if (test_config) {
-        FIREWALL_LOG_INFO("Configuration test mode - exiting");
-        std::cout << "[INFO] Configuration test passed ✓" << std::endl;
-        return 0;
-    }
 
     // Permission check
     if (getuid() != 0 && !config.operation.dry_run) {
