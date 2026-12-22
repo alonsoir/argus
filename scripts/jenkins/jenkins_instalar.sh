@@ -23,11 +23,24 @@ TAG="[JENKINS-INSTALAR]"
 instalado() { dpkg-query -W -f='${Status}' jenkins 2>/dev/null | grep -q 'install ok installed'; }
 retirar() {
   rm -f /etc/apt/sources.list.d/jenkins.list /usr/share/keyrings/jenkins.gpg /usr/share/keyrings/jenkins-keyring.gpg
+  instalado || rm -f "$DROPIN"
   echo "❌ $TAG Jenkins NO instalado: $1. El lab sigue sin Jenkins (EMECAS no lo usa); repositorio retirado para no romper los apt-get update siguientes."
   exit 3
 }
 
+# [JENKINS-SIN-ROOT-D364] Jenkins corre con el usuario jenkins de su paquete, nunca como root (decisión de Alonso DAY363).
+# El drop-in solo pone el Java, y se escribe ANTES de instalar: el paquete arranca Jenkins en su postinst y así ya lo lee.
+# Medido DAY364: escrito después, con User=root y un start que no hacía nada (ya estaba en marcha), Jenkins corría como
+# jenkins hasta el siguiente arranque de la VM, y desde ahí como root (DAY363: root, pid 615).
+DROPIN=/etc/systemd/system/jenkins.service.d/java21.conf
+escribir_dropin() {
+  mkdir -p "$(dirname "$DROPIN")" &&
+  printf '[Service]\nEnvironment="JAVA_HOME=%s"\nEnvironment="PATH=%s/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"\n' \
+    "$JAVA_DIR" "$JAVA_DIR" > "$DROPIN" && systemctl daemon-reload
+}
+
 if instalado; then
+  escribir_dropin || { echo "❌ $TAG $DROPIN"; exit 1; }
   echo "✅ $TAG Jenkins ya instalado ($(dpkg-query -W -f='${Version}' jenkins)) — asegurando arranque..."
   systemctl start jenkins 2>/dev/null || true
   exit 0
@@ -44,18 +57,14 @@ bash "$RAIZ/scripts/terceros/temurin_instalar.sh" || retirar "Temurin (Java en $
 . "$RAIZ/scripts/vigilancia/lib_apt_oficial.sh"
 repo_oficial jenkins "$URL_CLAVE" "$CLAVE" "$URL_REPO" "binary/" || retirar "la clave de $URL_CLAVE no se pudo comprobar con $CLAVE"
 actualizar_indices || retirar "apt-get update falló con el repositorio de Jenkins"
+escribir_dropin || retirar "no se pudo escribir $DROPIN"
 # Nunca una pregunta de dpkg (DEBIAN_FRONTEND solo cubre debconf): confdef/confold y sin terminal
 DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
   jenkins < /dev/null || retirar "apt-get install jenkins falló"
 instalado || retirar "dpkg no lo da por instalado"
 
-# Fix DAY 160: Jenkins como root en dev, con el Java 21 de Temurin ($JAVA_DIR)
+# el Java 21 de Temurin ($JAVA_DIR), también para quien lea /etc/default/jenkins
 { echo "JAVA_HOME=$JAVA_DIR"; echo "JAVA=$JAVA_DIR/bin/java"; } >> /etc/default/jenkins || { echo "❌ $TAG /etc/default/jenkins"; exit 1; }
-sed -i 's/^JENKINS_USER=.*/JENKINS_USER=root/; s/^JENKINS_GROUP=.*/JENKINS_GROUP=root/' /etc/default/jenkins
-mkdir -p /etc/systemd/system/jenkins.service.d
-printf '[Service]\nUser=root\nGroup=root\nEnvironment="JAVA_HOME=%s"\nEnvironment="PATH=%s/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"\n' \
-  "$JAVA_DIR" "$JAVA_DIR" > /etc/systemd/system/jenkins.service.d/java21.conf
-systemctl daemon-reload
 systemctl enable jenkins || { echo "❌ $TAG systemctl enable jenkins"; exit 1; }
 systemctl start jenkins || { echo "❌ $TAG systemctl start jenkins"; exit 1; }
 echo "✅ $TAG Jenkins $(dpkg-query -W -f='${Version}' jenkins) instalado (puerto 8080)"
