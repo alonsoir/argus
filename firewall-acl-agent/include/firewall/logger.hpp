@@ -181,6 +181,7 @@ private:
     // Async processing
     std::thread worker_thread_;
     std::atomic<bool> running_{false};
+    std::atomic<bool> terminado_{false};  ///< [PARADA-ORDENADA-D364] worker_loop ha acabado
 
     // Event queue
     std::queue<BlockedEvent> event_queue_;

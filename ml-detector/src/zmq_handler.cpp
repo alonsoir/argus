@@ -216,6 +216,38 @@ void ZMQHandler::run() {
     auto summary_delta = [](uint64_t cur, uint64_t prev) -> uint64_t {
         return cur >= prev ? cur - prev : cur;  // reset_stats(): sin desbordar
     };
+    // [PARADA-ORDENADA-D364] al vencer kSummaryInterval y una vez mas al parar: lo contado desde el ultimo no se pierde
+    auto escribir_resumenes = [&](std::chrono::steady_clock::time_point now) {
+        const auto s = get_stats();
+        const auto secs = std::chrono::duration_cast<std::chrono::seconds>(now - summary_last).count();
+        const uint64_t d_drop = summary_delta(s.send_failures, summary_prev.send_failures);
+        const uint64_t d_rw   = summary_delta(s.detections_ransomware, summary_prev.detections_ransomware);
+        const uint64_t d_int  = summary_delta(s.detections_internal, summary_prev.detections_internal);
+        const uint64_t d_v2p  = summary_delta(s.ddos_v2_presion, summary_prev.ddos_v2_presion);  // [DDOS-V2-D293]
+        const uint64_t d_v2a  = summary_delta(s.ddos_v2_ataque, summary_prev.ddos_v2_ataque);
+        const uint64_t d_v2s  = summary_delta(s.ddos_v2_sin_estado, summary_prev.ddos_v2_sin_estado);  // [DDOS-ETAPA1-D298]
+        if (d_drop > 0) {
+            logger_->warn("[ZMQ-DROP-OUT] descartados={} en los últimos {} s (total={})",
+                          d_drop, secs, s.send_failures);
+        }
+        if (d_rw + d_int > 0) {  // [DDOS-V1-RETIRE-D306] sin ddos v1; ddos_v2 tiene su resumen [DDOS-V2]
+            logger_->warn("[DETECCIONES] ransomware={} internal={} en los últimos {} s",
+                          d_rw, d_int, secs);
+        }
+        if (d_v2p > 0) {  // [DDOS-V2-D293]
+            logger_->warn("[DDOS-V2] bajo_presion={} ataque={} en los últimos {} s (k_ratio={})",
+                          d_v2p, d_v2a, secs, config_.ml.ddos_v2.k_ratio);
+        }
+        if (d_v2s > 0) {  // [DDOS-ETAPA1-D298]
+            logger_->warn("[DDOS-V2-ANOMALIA] estado_victima_ausente={} en los últimos {} s: eventos sin "
+                          "victim_state (campo 16); la cabeza DDoS no puede marcar ataques en ellos. Causas: "
+                          "agregador del kernel apagado o sin foto, o sniffer sin el campo 16. Qué hacer: "
+                          "docs/operaciones/GUIA_OPERACIONES.md §DDOS-V2-ANOMALIA",
+                          d_v2s, secs);  // [DDOS-ESTADO-ARRANQUE-D299]
+        }
+        summary_prev = s;
+        summary_last = now;
+    };
 
     while (running_.load()) {
         try {
@@ -291,35 +323,7 @@ void ZMQHandler::run() {
 
             // [SUMMARY-D285] solo se imprime si hay algo que contar
             if (now - summary_last >= kSummaryInterval) {
-                const auto s = get_stats();
-                const auto secs = std::chrono::duration_cast<std::chrono::seconds>(now - summary_last).count();
-                const uint64_t d_drop = summary_delta(s.send_failures, summary_prev.send_failures);
-                const uint64_t d_rw   = summary_delta(s.detections_ransomware, summary_prev.detections_ransomware);
-                const uint64_t d_int  = summary_delta(s.detections_internal, summary_prev.detections_internal);
-                const uint64_t d_v2p  = summary_delta(s.ddos_v2_presion, summary_prev.ddos_v2_presion);  // [DDOS-V2-D293]
-                const uint64_t d_v2a  = summary_delta(s.ddos_v2_ataque, summary_prev.ddos_v2_ataque);
-                const uint64_t d_v2s  = summary_delta(s.ddos_v2_sin_estado, summary_prev.ddos_v2_sin_estado);  // [DDOS-ETAPA1-D298]
-                if (d_drop > 0) {
-                    logger_->warn("[ZMQ-DROP-OUT] descartados={} en los últimos {} s (total={})",
-                                  d_drop, secs, s.send_failures);
-                }
-                if (d_rw + d_int > 0) {  // [DDOS-V1-RETIRE-D306] sin ddos v1; ddos_v2 tiene su resumen [DDOS-V2]
-                    logger_->warn("[DETECCIONES] ransomware={} internal={} en los últimos {} s",
-                                  d_rw, d_int, secs);
-                }
-                if (d_v2p > 0) {  // [DDOS-V2-D293]
-                    logger_->warn("[DDOS-V2] bajo_presion={} ataque={} en los últimos {} s (k_ratio={})",
-                                  d_v2p, d_v2a, secs, config_.ml.ddos_v2.k_ratio);
-                }
-                if (d_v2s > 0) {  // [DDOS-ETAPA1-D298]
-                    logger_->warn("[DDOS-V2-ANOMALIA] estado_victima_ausente={} en los últimos {} s: eventos sin "
-                                  "victim_state (campo 16); la cabeza DDoS no puede marcar ataques en ellos. Causas: "
-                                  "agregador del kernel apagado o sin foto, o sniffer sin el campo 16. Qué hacer: "
-                                  "docs/operaciones/GUIA_OPERACIONES.md §DDOS-V2-ANOMALIA",
-                                  d_v2s, secs);  // [DDOS-ESTADO-ARRANQUE-D299]
-                }
-                summary_prev = s;
-                summary_last = now;
+                escribir_resumenes(now);
             }
 
         } catch (const zmq::error_t& e) {
@@ -332,6 +336,7 @@ void ZMQHandler::run() {
         }
     }
 
+    escribir_resumenes(std::chrono::steady_clock::now());
     logger_->info("📥 ZMQ Handler loop stopped");
 }
 

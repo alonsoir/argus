@@ -67,19 +67,30 @@ namespace mldefender::firewall::diagnostics {
 //===----------------------------------------------------------------------===//
 
 std::atomic<bool> g_running{true};
+std::atomic<int> g_senal{0};
 
+// [PARADA-ORDENADA-D364] solo atomicos: escribir en el log o reservar memoria aqui puede bloquear el proceso si la
+// senal interrumpe a quien ya tiene ese cerrojo. El log de la parada lo escribe main al salir del bucle.
 void signal_handler(int signum) {
-    FIREWALL_LOG_INFO("Shutdown signal received", "signal", signum);
-
-    // Stop processing loop
-    if (mldefender::firewall::diagnostics::g_system_state) {
-        mldefender::firewall::diagnostics::g_system_state->is_running.store(false);
-    }
+    g_senal.store(signum);
     g_running.store(false);
-
-    // Dump final state
-    DUMP_STATE_ON_ERROR("graceful_shutdown");
 }
+
+// [PARADA-ORDENADA-D364] el hilo que recibe: se para y se ESPERA antes de destruir el subscriber (antes iba suelto,
+// con detach, y main podia cerrar el socket y salir con el hilo dentro)
+struct HiloZmq {
+    mldefender::firewall::ZMQSubscriber& sub;
+    std::thread hilo;
+    explicit HiloZmq(mldefender::firewall::ZMQSubscriber& s) : sub(s), hilo([&s]() { s.run(); }) {}
+    ~HiloZmq() { parar(); }
+    HiloZmq(const HiloZmq&) = delete;
+    HiloZmq& operator=(const HiloZmq&) = delete;
+    void parar() {
+        if (!hilo.joinable()) return;
+        sub.stop();
+        hilo.join();
+    }
+};
 
 void setup_signal_handlers() {
     struct sigaction sa;
@@ -89,8 +100,9 @@ void setup_signal_handlers() {
 
     sigaction(SIGINT, &sa, nullptr);
     sigaction(SIGTERM, &sa, nullptr);
+    sigaction(SIGHUP, &sa, nullptr);  // tmux kill-session = parada ordenada (decision de Alonso DAY299)
 
-    FIREWALL_LOG_INFO("Signal handlers installed", "signals", "SIGINT,SIGTERM");
+    FIREWALL_LOG_INFO("Signal handlers installed", "signals", "SIGINT,SIGTERM,SIGHUP");
 
     // DEBT-IRP-SIGCHLD-001: evitar zombies de fork()+execv() IRP
     // SA_NOCLDWAIT: el kernel recoge hijos automáticamente, sin necesidad de wait()
@@ -1277,10 +1289,7 @@ int main(int argc, char** argv) {
         // Start ZMQ subscriber thread
         FIREWALL_LOG_INFO("Starting ZMQ subscriber thread");
         mldefender::firewall::diagnostics::g_system_state->is_running.store(true);
-        std::thread zmq_thread([&subscriber]() {
-            subscriber.run();
-        });
-        zmq_thread.detach();
+        HiloZmq hilo_zmq(subscriber);
 
         FIREWALL_LOG_INFO("ZMQ subscriber initialized and running");
 
@@ -1446,10 +1455,12 @@ int main(int argc, char** argv) {
         // ───────────────────────────────────────────────────────────────────
 
         FIREWALL_LOG_INFO("════════════════════════════════════════════════════════");
-        FIREWALL_LOG_INFO("Initiating graceful shutdown");
+        FIREWALL_LOG_INFO("Initiating graceful shutdown", "signal", g_senal.load());
         FIREWALL_LOG_INFO("════════════════════════════════════════════════════════");
 
         std::cout << "\n[SHUTDOWN] Stopping components..." << std::endl;
+
+        hilo_zmq.parar();  // lo primero: usa los plugins, el procesador y el cliente etcd
 
 #ifdef PLUGIN_LOADER_ENABLED
         if (plugin_loader) {

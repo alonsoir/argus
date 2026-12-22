@@ -326,6 +326,9 @@ private:
      */
     void handle_message(const void* msg_data, size_t msg_size);
 
+    /// [PARADA-ORDENADA-D364] resumen del periodo en curso; pone sus contadores a cero
+    void escribir_resumen_ddos(std::chrono::steady_clock::time_point ahora);
+
     /**
      * @brief Handle reconnection with exponential backoff
      *
