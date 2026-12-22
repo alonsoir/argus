@@ -8,6 +8,7 @@
 //   4 ipsets sin blacklist y con otro ipset: blacklist con sus defectos y el otro, tal cual;
 //   5 iptables.chain_name que no vale (antes, validate_config no dejaba arrancar si estaba vacía): su defecto;
 //   6 comment de texto (el formato de antes de DAY361): el defecto true, motivo=tipo.
+//   7 un fichero que no es JSON, o que es una lista: no carga, con una línea [CONFIG-ERROR] motivo=no_json [CONFIG-CHECK-D364].
 // Solo el fichero que no se abre, que no es JSON o que está fuera del prefijo sigue impidiendo arrancar (DAY360).
 #include "firewall/config_loader.hpp"
 
@@ -160,7 +161,13 @@ int main() {
 
     // lo que sigue impidiendo arrancar: el fichero que no es JSON
     const auto roto = cargar(Json::Value(), "{ esto no es JSON");
-    comprueba(!roto.ok && tiene(roto.excepcion, "INVALID JSON"), "7 un fichero que no es JSON no carga", roto.excepcion);
+    const auto errores = [](const std::string& log) { return lineas(log, "[CONFIG-ERROR] comp=firewall-acl-agent campo=fichero "); };
+    comprueba(!roto.ok && errores(roto.log) == 1 && tiene(roto.log, " motivo=no_json "),
+              "7 un fichero que no es JSON no carga y lo dice en una línea [CONFIG-ERROR]", roto.excepcion + roto.log);
+    // [CONFIG-CHECK-D364] una lista es JSON, pero no una configuración (antes, un error interno de jsoncpp)
+    const auto lista = cargar(Json::Value(), "[]");
+    comprueba(!lista.ok && errores(lista.log) == 1 && tiene(lista.log, " motivo=no_json "),
+              "7 una lista no carga y lo dice en una línea [CONFIG-ERROR]", lista.excepcion + lista.log);
 
     std::cout << "[test_config_arranque] " << (g_casos - g_fallos) << "/" << g_casos << " comprobaciones OK" << std::endl;
     return g_fallos == 0 ? 0 : 1;

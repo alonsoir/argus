@@ -224,7 +224,8 @@ public:
     // [RUTA-CONFIG-D356] irp.isolate_json del JSON del firewall: cadena no vacía bajo kPrefijoConfig. Ausente, de otro
     // tipo, vacía o fuera del prefijo -> kRutaIsolateDefecto con [CONFIG-DEFAULT] y su motivo; si vale, [CONFIG].
     // Nunca lanza (regla DAY291). Una línea clave=valor por llamada, en el registro (argus/config_registro.hpp).
-    static std::string leer_ruta_isolate(const Json::Value& root, ::argus::config_log::Registro& reg);
+    static std::string leer_ruta_isolate(const Json::Value& root, ::argus::config_log::Registro& reg,
+                                         const std::string& prefijo = kPrefijoConfig);
     // [CONFIG-RETIRADOS-D361] campos y bloques que el firewall ya no lee y que salieron del JSON de referencia (alerting
     // incluido, DEBT-ALERTING-VAULT-001): una línea [CONFIG-OBSOLETO] por cada uno que traiga el JSON, para que una
     // plantilla vieja no pase en silencio; el agente arranca igual (decisión de Alonso DAY360). Nunca lanza.
@@ -237,9 +238,13 @@ public:
     // malo nunca se aplica (decisión de Alonso DAY361).
     static AutonomyConfig parse_autonomy(const Json::Value& json, ::argus::config_log::Registro& reg);
     // Load configuration from JSON file. [CONFIG-ARRANQUE-D361] Ningún campo impide arrancar: solo lanza si el fichero
-    // no se puede abrir, no es JSON o está fuera de allowed_prefix (decisión de Alonso DAY360).
+    // no se puede abrir, no es JSON o está fuera de allowed_prefix (decisión de Alonso DAY360). [CONFIG-CHECK-D364] Sin
+    // fichero, o si no es un objeto JSON, antes de lanzar escribe una línea [CONFIG-ERROR] campo=fichero
+    // motivo=vacio|no_existe|no_abre|no_json. prefijo_isolate: bajo qué directorio tiene que estar irp.isolate_json; en el
+    // proceso, siempre kPrefijoConfig (los tests, su directorio temporal).
     static FirewallAgentConfig load_from_file(const std::string& config_path,
-                                                const std::string& allowed_prefix = kPrefijoConfig);
+                                                const std::string& allowed_prefix = kPrefijoConfig,
+                                                const std::string& prefijo_isolate = kPrefijoConfig);
     static void log_config_summary(const FirewallAgentConfig& config);
 
 private:
