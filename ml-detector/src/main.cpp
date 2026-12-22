@@ -8,6 +8,7 @@
 #include <string>
 #include "argus/ruta_config.hpp"  // [RUTA-CONFIG-D357]
 #include "config_loader.hpp"
+#include "comprobar_config.hpp"  // [CONFIG-CHECK-D363]
 #include "logger.hpp"
 #include "onnx_model.hpp"
 #include "feature_extractor.hpp"
@@ -57,6 +58,9 @@ void print_usage(const char* program_name) {
     std::cout << "OPTIONS:\n";
     std::cout << "  -c, --config <path>  JSON de configuración, bajo " << argus::ruta_config::kPrefijo << "\n";
     std::cout << "                     (sin -c, solo para una prueba rápida: " << argus::ruta_config::kMlDetector << ")\n";
+    std::cout << "  --check-config     Leer y validar el JSON de -c y salir sin arrancar nada: 0 si se puede desplegar\n";
+    std::cout << "                     (cada campo sale del JSON), 1 si no; acepta cualquier ruta (el despliegue\n";
+    std::cout << "                     valida el temporal antes de escribirlo)\n";
     std::cout << "  --verbose          Enable verbose logging (DEBUG level)\n";
     std::cout << "  --force-all-heads  [DEBUG] run all L2 heads regardless of level1\n";
     std::cout << "  --help             Show this help message\n";
@@ -86,6 +90,7 @@ int main(int argc, char* argv[]) {
     std::optional<std::string> arg_config;  // [RUTA-CONFIG-D357]
     bool verbose = false;
     bool force_all_heads = false;
+    bool check_only = false;  // [CONFIG-CHECK-D363]
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -115,6 +120,9 @@ int main(int argc, char* argv[]) {
         else if (arg == "--force-all-heads") {
             force_all_heads = true;
         }
+        else if (arg == "--check-config") {  // [CONFIG-CHECK-D363]
+            check_only = true;
+        }
         else {
             std::cerr << "Unknown argument: " << arg << "\n";
             print_usage(argv[0]);
@@ -123,6 +131,13 @@ int main(int argc, char* argv[]) {
     }
 
     print_banner();
+
+    // [CONFIG-CHECK-D363] --check-config: lee el JSON, dice si se puede desplegar y sale, sin arrancar nada (ni plugins,
+    // ni modelos, ni ZeroMQ, ni etcd). Sin la regla del prefijo, como el etcd-server y el sniffer: Ansible valida el
+    // temporal antes de escribirlo en /etc/ml-defender/. Todo a std::cerr, el flujo del registro del cargador
+    if (check_only) {
+        return ml_detector::comprobar_config::ejecutar(arg_config.value_or(argus::ruta_config::kMlDetector), std::cerr);
+    }
 
     // [RUTA-CONFIG-D357] una sola ruta para todo el proceso: la reciben el cargador, el plugin-loader, el cliente etcd
     // (también para su semilla) y el SeedClient de ZMQHandler. Regla común en argus/ruta_config.hpp.

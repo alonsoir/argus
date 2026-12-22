@@ -164,8 +164,8 @@ int main() {
                       b.c.logging.level == "info" && b.c.scoring.malicious_threshold == 0.7f &&
                       !b.c.ddos_dataset_writer.enabled,
                   "4 los defectos son la combinación del lab");
-        comprueba(cuenta(b.log, "CFG_NO_CONFIGURADO") == 5 && tiene(b.log, "motivo=sin_cabezas"),
-                  "4 ninguna cabeza configurada, y se avisa");
+        comprueba(cuenta(b.log, "CFG_NO_CONFIGURADO") == 5 && tiene(b.log, "id=CFG_SOLO_CAPTURA"),
+                  "4 ninguna cabeza configurada: modo solo captura [CONFIG-CHECK-D363]");
     }
 
     // 5

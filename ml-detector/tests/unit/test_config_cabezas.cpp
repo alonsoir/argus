@@ -4,7 +4,8 @@
 //   1 el JSON del repo: solo ddos_v2 activa; ninguna línea CFG_NO_CONFIGURADO, ningún aviso; los umbrales de las cabezas
 //     apagadas no se leen (no salen en el log);
 //   2 una cabeza sin bloque: una línea [CONFIG] ... id=CFG_NO_CONFIGURADO, enabled=false, y no cuenta para el resumen;
-//   3 ninguna cabeza activa (todas sin bloque, o todas apagadas): un [CONFIG-AVISO] motivo=sin_cabezas, que sí cuenta;
+//   3 ninguna cabeza activa (todas sin bloque, o todas apagadas): modo solo captura [CONFIG-CHECK-D363], una línea [CONFIG]
+//     campo=ml id=CFG_SOLO_CAPTURA que no cuenta (antes, un [CONFIG-AVISO] motivo=sin_cabezas que sí contaba);
 //   4 level1: enabled=true con las dos rutas se activa; enabled=false con rutas no se activa ni dice las rutas;
 //     enabled=true sin una ruta, o con una ruta vacía o de otro tipo, no se activa y avisa por esa ruta (sin defecto);
 //   5 umbral de una cabeza encendida: del JSON si vale; ausente, fuera de [0, 1] o "0,65" (texto) dan el defecto;
@@ -117,15 +118,17 @@ int main() {
         json j = repo;
         for (const char* k : {"ddos_v2", "level1", "level2", "level3"}) j["ml"].erase(k);
         const auto r = cargar(j, "ninguna");
-        comprueba(r.ok && cuenta(r.log, "[CONFIG-AVISO] comp=ml-detector campo=ml ") == 1 &&
-                      tiene(r.log, "motivo=sin_cabezas") && r.avisos == a.avisos + 1,
-                  "3 sin ninguna cabeza: un aviso que cuenta", r.log);
+        comprueba(r.ok && cuenta(r.log, "[CONFIG] comp=ml-detector campo=ml valor=ninguna_cabeza origen=json "
+                                        "id=CFG_SOLO_CAPTURA ") == 1 &&
+                      !tiene(r.log, "motivo=sin_cabezas") && r.avisos == a.avisos && r.defectos == a.defectos,
+                  "3 sin ninguna cabeza: modo solo captura, que no cuenta", r.log);
         json k = repo;
         k["ml"]["ddos_v2"]["enabled"] = false;
         const auto s = cargar(k, "apagadas");
-        comprueba(s.ok && tiene(s.log, "motivo=sin_cabezas"), "3 todas apagadas: el mismo aviso", s.log);
+        comprueba(s.ok && tiene(s.log, "id=CFG_SOLO_CAPTURA") && s.avisos == a.avisos, "3 todas apagadas: lo mismo", s.log);
         comprueba(!tiene(s.log, "ml.ddos_v2.k_ratio"), "3 ddos_v2 apagada: k_ratio no se lee");
-        comprueba(!tiene(a.log, "sin_cabezas"), "3 con una activa no hay aviso");
+        comprueba(!tiene(a.log, "CFG_SOLO_CAPTURA") && !tiene(a.log, "motivo=sin_cabezas"),
+                  "3 con una activa no hay ni modo solo captura ni aviso");
     }
 
     // 4
