@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY364 (sigue de DAY363)
+# aRGus NDR — prompt de continuidad DAY365 (sigue de DAY364)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -15,6 +15,16 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY364** (detalle en `docs/BACKLOG.md`, sección «DAY364 — mantenimiento de `deploy-configs`, parte 2»): main en el
+  merge del PR de docs; antes, `7e8782b5` (merge del #300). **#300**: `firewall-acl-agent --check-config` (con su
+  `isolate.json`), fuera `--test-config`, un argumento desconocido sale con 1 y `[CONFIG-ERROR]` de fichero; C7-C10 y C12 de
+  `config_resumen_vm.sh`. EMECAS+++ **VERDE en 5h15m36s** sobre `dc24bc58` (74 pasos).
+  - Decisiones de Alonso: los defectos de `isolate.json` cuentan, así que va en su sitio antes de validar `firewall.json`, y
+    vigilado por Falco como los demás; fuera `--test-config`.
+  - Medido: sin root, el mismo JSON bueno sale con 1 (no se leen la clave PEM, `0600 root`, ni `isolate.json`, `0640
+    root:vagrant`): es lo primero que hay que resolver en el punto b. Falco no vigila hoy la escritura de ningún JSON.
+  - Nueva: DEBT-CONFIG-JSON-ESTRICTO-001 (menor).
+  - Rama mergeada y borrada en local. Archivo: `archivo/parcheadores-d364`. Lab: el del EMECAS verde de `dc24bc58`.
 - **DAY363** (detalle en `docs/BACKLOG.md`, sección «DAY363 — mantenimiento de `deploy-configs`, parte 1»): main en el
   merge del PR de docs; antes, `c0ffb8aa` (merge del #298). Dos PR, cada uno con su EMECAS+++ verde: **#297**
   (`sniffer --check-config`, 5h37m28s sobre `a71ab01f`) y **#298** (ml-detector: modo solo captura, `--check-config` y
@@ -298,12 +308,14 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY362)
 0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362; empezado DAY363)**. Hecho: `--check-config` en el sniffer
-   (#297) y en el ml-detector (#298). Sigue, en este orden y un PR por pieza:
-   a. `--check-config` del firewall, igual (`argus/config_check.hpp`, test unitario con mutaciones, C7-C10 en la VM).
+   (#297), en el ml-detector (#298) y en el firewall (#300, punto a). Sigue, en este orden y un PR por pieza:
    b. DEBT-DESPLIEGUE-SIN-ROOT-001: Jenkins como `jenkins` y `argus-deploy` con privilegios mínimos (el `become` de Ansible
-      es `sudo /bin/sh -c`: escribir sin sudo, reinicio con la orden exacta en sudoers). Antes, medir qué falla.
-   c. `deploy_configs.yml` escribe los tres JSON, validados con su `--check-config`, con `_despliegue`, `0440` y de `jenkins`.
-   d. Fuera los enlaces de `tools/provision.sh` (el lab usa lo que despliega Ansible) y la regla de Falco sobre esos ficheros.
+      es `sudo /bin/sh -c`: escribir sin sudo, reinicio con la orden exacta en sudoers). Antes, medir qué falla y decidir con qué
+      usuario corre `--check-config`: sin root no lee las claves PEM ni `isolate.json` (medido DAY364).
+   c. `deploy_configs.yml` escribe los tres JSON, validados con su `--check-config`, con `_despliegue`, `0440` y de `jenkins`;
+      `isolate.json`, antes que `firewall.json` (DAY364).
+   d. Fuera los enlaces de `tools/provision.sh` (el lab usa lo que despliega Ansible) y la regla de Falco sobre esos ficheros
+      e `isolate.json` (decisión de Alonso DAY364; hoy no hay ninguna de escritura), con su test.
    e. Reescribir o cerrar `docs/debt/DEBT-CONFIG-JINJA2-PIPELINE-001.md` (describe el diseño de DAY161).
    Las combinaciones entre campos (primer caso: `bind` con `push_sockets` > 1) las valida el despliegue, no los componentes.
    **Después**: DEBT-SNIFFER-LIBPCAP-CAMPOS-001 (la variante libpcap, su propio EMECAS); la limpieza de la raíz
@@ -324,6 +336,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    DAY356: tras `vagrant-reload`, todas las VMs `running` o fallo que diga cuáles y si `VBoxSVC` se reinició), la
    limpieza de los ficheros ignorados `.orig`/`.backup`/`.bak` del Mac (28 solo en `firewall-acl-agent`, `git status --ignored`; los borra
    Alonso),
+   DEBT-CONFIG-JSON-ESTRICTO-001 (nueva DAY364: jsoncpp acepta texto detrás del cierre y claves repetidas),
    DEBT-COMPONENTES-SIN-ROOT-001 (nueva DAY363: el sniffer necesita `CAP_BPF` y `CAP_NET_ADMIN`, no root),
    DEBT-EMECAS-ANFITRION-POR-PASO-001 (nueva DAY363: carga, swap, `pmset -g therm` y MB escritos por paso; preocupa el
    desgaste del Mac), DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
@@ -396,7 +409,12 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     y medir cómo reacciona. Antes, que las tres unidades usen el mismo `-c` y los mismos logs que el arranque de tmux
     (el `-c`, hecho DAY356 y DAY357; los logs, por comprobar).
 
-## Lecciones medidas (DAY334-363)
+## Lecciones medidas (DAY334-364)
+- **Un binario que ignora los argumentos que no conoce convierte una errata en un arranque** (DAY364, firewall): se prueba
+  con una errata.
+- **Antes de añadir una opción, mirar si ya hay otra que diga hacer lo mismo** y medir si lo hace (DAY364, `--test-config`).
+- **Un test que rompe el código con `sed` depende del texto de esa línea** (DAY364): al cambiar una firma, `git grep` de la
+  línea también en `scripts/testing/`.
 - **Las cuentas se ejecutan, también las de las predicciones** (DAY363: «9 líneas PASA» de un desglose que sumaba 8).
 - **Un test que busca un texto en el log lo encuentra en el nombre del fichero de prueba** (DAY363, `sin_cabezas.json`):
   se busca la clave=valor (`motivo=sin_cabezas`).
@@ -737,7 +755,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
