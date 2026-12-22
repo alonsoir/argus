@@ -395,6 +395,16 @@ if(BUILD_TESTS)
     )
     add_test(NAME test_auto_isolate COMMAND test_auto_isolate)
 
+    # [PARADA-ORDENADA-D364] test_parada_resumen — al parar no se pierde el periodo en curso (standalone, sin GTest)
+    add_executable(test_parada_resumen
+            tests/unit/test_parada_resumen.cpp
+    )
+    target_link_libraries(test_parada_resumen
+            PRIVATE
+            firewall_core
+    )
+    add_test(NAME test_parada_resumen COMMAND test_parada_resumen)
+
     # [IRP-CARGADOR-D355] test_irp_config_firewall — parse_irp con el cargador común y la decisión del IRP (GTest)
     add_executable(test_irp_config_firewall
             tests/unit/test_irp_config_firewall.cpp
