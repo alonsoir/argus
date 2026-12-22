@@ -1291,7 +1291,7 @@ test-components: correlation-engine-test
 	@echo ""
 
 # [JENKINS-SIN-ROOT-D364] Ansible corre en el defender como jenkins, no como root (también etcd-cluster-deploy): la clave de
-# despliegue es suya.
+# despliegue es suya. Lo comprueba make test-jenkins-sin-root.
 deploy-configs:
 	@echo "🚀 Desplegando configs por entorno (Ansible) (dev)..."
 	@vagrant ssh defender -- -t "cd /vagrant && sudo -H -u jenkins ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/deploy_configs.yml --diff"
@@ -1381,6 +1381,8 @@ emecas:
 	@$(EMECAS_PASO) audit -- $(MAKE) audit
 	@# [PROTEGIDOS-BOOTSTRAP-D322] ADR-060 8e.5: argus-infra (VM etcd) y la vigilancia de 8e.4d (manager y argus-disco)
 	@$(EMECAS_PASO) test-argus-infra -- $(MAKE) test-argus-infra
+	@# [JENKINS-SIN-ROOT-D364] ni Jenkins ni Ansible, como root; antes de los dos tests que despliegan con esa clave
+	@$(EMECAS_PASO) test-jenkins-sin-root -- $(MAKE) test-jenkins-sin-root
 	@# [EMECAS-PLANO-CONTROL-D327] DEBT-EMECAS-PLANO-CONTROL-001 (decisión de Alonso DAY326): el clúster etcd de verdad y
 	@# su reinicio de uno en uno, en cada EMECAS. Medido DAY327: 55 s y 198 s; 0 CRITICAL de Falco; sus trazas Notice
 	@# (495 en control-1) quedan antes de falco-silencio y fuera de la ventana de C8 de lab-e2e-vigilancia
@@ -2677,6 +2679,13 @@ protegidos-bootstrap:
 # configuración, la plantilla del laboratorio, el diff y la política.
 test-argus-infra:
 	@vagrant ssh control-1 -c "cd /tmp && python3 -I /vagrant/tools/argus-infra/test_argus_infra.py"
+
+# [JENKINS-SIN-ROOT-D364] (Mac): en el defender, de solo lectura: ni Jenkins ni Ansible son root (el proceso y la unidad de
+# Jenkins, su sudo, la clave de despliegue, los inventarios y el Makefile). Sin Jenkins instalado, el resto se comprueba igual.
+.PHONY: test-jenkins-sin-root
+test-jenkins-sin-root:
+	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
+	  vagrant ssh defender -c "sudo bash /vagrant/scripts/jenkins/test_jenkins_sin_root.sh" < /dev/null
 
 # [CLAVE-BRONCE-D326] (Mac): tests de scripts/bronze_key/clave_bronce.py (unittest, biblioteca estándar, sin red) con el
 # Python del defender, donde se ejecuta la orden: el bloque etcd del JSON, la respuesta de /secrets/valid/{c} y la orden.
