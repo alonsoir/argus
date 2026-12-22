@@ -1,8 +1,11 @@
-# aRGus NDR — prompt de continuidad DAY363 (sigue de DAY362)
+# aRGus NDR — prompt de continuidad DAY364 (sigue de DAY363)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
 Claude no ejecuta en el repo ningún `git` que escriba, ni siquiera `fetch` (DAY333 dejó un `.lock`), ni nada en el Mac.
+Excepción (DAY363): para vigilar un EMECAS, Claude lee, en solo lectura, el log de la corrida (`logs/lab/emecas`,
+conectada en solo lectura; `emecas_actual.log` es un enlace al `emecas_<fecha>.log`), sin ejecutar nada; con lecturas
+programadas en la conversación si Alonso las pide.
 Raíz del repo en el Mac: `~/CLionProjects/test-zeromq-docker` (remoto `github.com/alonsoir/argus`, público: Claude
 puede clonarlo en su entorno para leer y probar, nunca en el Mac).
 
@@ -12,6 +15,21 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY363** (detalle en `docs/BACKLOG.md`, sección «DAY363 — mantenimiento de `deploy-configs`, parte 1»): main en el
+  merge del PR de docs; antes, `c0ffb8aa` (merge del #298). Dos PR, cada uno con su EMECAS+++ verde: **#297**
+  (`sniffer --check-config`, 5h37m28s sobre `a71ab01f`) y **#298** (ml-detector: modo solo captura, `--check-config` y
+  `[CONFIG-ERROR]` de fichero; 5h56m47s sobre `2596fc90`). La regla y la línea `[CONFIG-CHECK]`, en
+  `common/include/argus/config_check.hpp`. Casos C7-C11 de `config_resumen_vm.sh`.
+  - Medido: `deploy-configs` solo escribe el JSON del etcd-server (control-1); en el lab los JSON son enlaces a `/vagrant`
+    (`tools/provision.sh`, FIX DAY 107); Jenkins corre como root (`jenkins_instalar.sh` 52-56, sin motivo escrito) y
+    `argus-deploy` tiene `NOPASSWD: ALL`.
+  - Decisiones de Alonso: cabecera `_despliegue` dentro del JSON; ni Jenkins ni Ansible como root; ml-detector sin cabezas =
+    modo solo captura (bronce con ALLOW, sin bloqueos; Suricata y Zeek siguen); permiso de lectura del log del EMECAS.
+  - Nuevas: DEBT-DESPLIEGUE-SIN-ROOT-001, DEBT-COMPONENTES-SIN-ROOT-001, DEBT-EMECAS-ANFITRION-POR-PASO-001 y la
+    investigación BACKLOG-RESEARCH-ARTEX-TRAFICO-ETIQUETADO-001 (`docs/backlog/`).
+  - La corrida de la tarde tardó +21m18s en los mismos pasos: descargas a 2,05 MB/s frente a 2,96 (498 s) y unos 780 s en
+    compilar y provisionar sin explicar (de ahí DEBT-EMECAS-ANFITRION-POR-PASO-001).
+  - Ramas mergeadas y borradas en local. Archivo: `archivo/parcheadores-d363`. Lab: el del EMECAS verde de `2596fc90`.
 - **DAY362** (detalle en `docs/BACKLOG.md`, sección «DAY362 — DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001 en el sniffer»): main en
   el merge del PR de docs; antes, `0aa3c1da` (merge del #295). Cuatro PR apilados (#292-#295). **DEBT-CONFIG-CAMPOS-
   OBLIGATORIOS-001, HECHA en el sniffer** (y con ello en los tres componentes): fuera lo que no se usa (`kRetiradosD362`, 85
@@ -279,12 +297,15 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY362)
-0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362: lo primero de DAY363)**: comprobar que se generan los
-   binarios y se despliega un lab de prueba con los JSON adelgazados de los tres componentes (`make deploy-configs`). Medido
-   DAY362: las plantillas Jinja2 del sniffer y ml-detector se borraron en DAY315 (`fbd42be4`), `deploy_configs.yml` solo
-   adapta el JSON de etcd-server y `docs/debt/DEBT-CONFIG-JINJA2-PIPELINE-001.md` describe ficheros que no existen. Con la
-   validación de combinaciones en el despliegue (primer caso: `bind` con `push_sockets` > 1) y los JSON de solo lectura, del
-   usuario `jenkins`, vigilados por Falco y con cabecera. DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001: HECHA en los tres (DAY360-362).
+0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362; empezado DAY363)**. Hecho: `--check-config` en el sniffer
+   (#297) y en el ml-detector (#298). Sigue, en este orden y un PR por pieza:
+   a. `--check-config` del firewall, igual (`argus/config_check.hpp`, test unitario con mutaciones, C7-C10 en la VM).
+   b. DEBT-DESPLIEGUE-SIN-ROOT-001: Jenkins como `jenkins` y `argus-deploy` con privilegios mínimos (el `become` de Ansible
+      es `sudo /bin/sh -c`: escribir sin sudo, reinicio con la orden exacta en sudoers). Antes, medir qué falla.
+   c. `deploy_configs.yml` escribe los tres JSON, validados con su `--check-config`, con `_despliegue`, `0440` y de `jenkins`.
+   d. Fuera los enlaces de `tools/provision.sh` (el lab usa lo que despliega Ansible) y la regla de Falco sobre esos ficheros.
+   e. Reescribir o cerrar `docs/debt/DEBT-CONFIG-JINJA2-PIPELINE-001.md` (describe el diseño de DAY161).
+   Las combinaciones entre campos (primer caso: `bind` con `push_sockets` > 1) las valida el despliegue, no los componentes.
    **Después**: DEBT-SNIFFER-LIBPCAP-CAMPOS-001 (la variante libpcap, su propio EMECAS); la limpieza de la raíz
    (DEBT-PAPER-EVIDENCIA-DDOS-V2-001, con su README, decisión de Alonso DAY360); y, **después y no antes**, el ADR nuevo para
    calcular los valores optimizados según el hardware de destino (Jenkins/Jinja/Ansible, no el código); juntará ADR-041,
@@ -303,7 +324,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    DAY356: tras `vagrant-reload`, todas las VMs `running` o fallo que diga cuáles y si `VBoxSVC` se reinició), la
    limpieza de los ficheros ignorados `.orig`/`.backup`/`.bak` del Mac (28 solo en `firewall-acl-agent`, `git status --ignored`; los borra
    Alonso),
-   DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
+   DEBT-COMPONENTES-SIN-ROOT-001 (nueva DAY363: el sniffer necesita `CAP_BPF` y `CAP_NET_ADMIN`, no root),
+   DEBT-EMECAS-ANFITRION-POR-PASO-001 (nueva DAY363: carga, swap, `pmset -g therm` y MB escritos por paso; preocupa el
+   desgaste del Mac), DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
    DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 (nueva DAY346), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
    DEBT-LAB-APT-DEBIAN-UPDATE-SIN-COMPROBAR-001,
@@ -318,7 +341,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    apunta al tope de DEBT-SNIFFER-FLOW-PACKET-CAP-200; un tiempo fijo, a la caducidad de DAY307).
 4. **PR2c** (Vault en clúster Raft; se borran `disco-sin-vault.json` y `VIGILANCIA_DISCO_JSON`): épico, partido si se
    puede. Dos o tres semanas (estimación de Alonso).
-5. **Cabezas** (decisión de Alonso DAY337): la siguiente es **ransomware**. Su ruta llena la ventana que lee DDoS
+5. **Cabezas** (decisión de Alonso DAY337; datos etiquetados con ARTEX, BACKLOG-RESEARCH-ARTEX-TRAFICO-ETIQUETADO-001,
+   después del inventario): la siguiente es **ransomware**. Su ruta llena la ventana que lee DDoS
    (`ring_consumer.cpp`: `set_aggregator(ransomware_processor_->get_aggregator())`, el único `add_event`), así que se
    mide que DDoS v2 y ransomware funcionan bien a la par. Justo antes de empezarla, un **inventario por cabeza** (DDoS
    v2, ransomware, internal, traffic): qué features consume, de dónde sale cada una (ventana del aggregator,
@@ -372,7 +396,13 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     y medir cómo reacciona. Antes, que las tres unidades usen el mismo `-c` y los mismos logs que el arranque de tmux
     (el `-c`, hecho DAY356 y DAY357; los logs, por comprobar).
 
-## Lecciones medidas (DAY334-361)
+## Lecciones medidas (DAY334-363)
+- **Las cuentas se ejecutan, también las de las predicciones** (DAY363: «9 líneas PASA» de un desglose que sumaba 8).
+- **Un test que busca un texto en el log lo encuentra en el nombre del fichero de prueba** (DAY363, `sin_cabezas.json`):
+  se busca la clave=valor (`motivo=sin_cabezas`).
+- **Dos corridas se comparan paso a paso con las líneas `✅ <paso> en <tiempo>`** (DAY363), no por el paso en que va cada
+  una a una hora; y las descargas, con la suma de los `Fetched`.
+- **Un commit en un comando se nombra sin ambigüedad** (DAY363: «el commit del paso 1» podía ser dos).
 - **Una configuración copiada de struct en struct se mide marcando también los destinos** (DAY361): una copia no es un uso.
 - **En ERE, `\|` es alternancia** (DAY361): para casar una barra, `[|]`.
 - **Un comodín se cuenta por cada sitio donde casa** (DAY361: predije 53 `[CONFIG-OBSOLETO]` y eran 55).
@@ -707,7 +737,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;

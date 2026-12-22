@@ -12813,3 +12813,81 @@ firewall (DAY361) y sniffer (DAY362).
 - **Las opciones de compilación salen del Makefile**: una comprobación con flags puestos a mano no vio el aviso de GCC 12.2
   con LTO.
 - **Un número del EMECAS no se deduce**: el 72 de C1 era una predicción mía mal medida; la corrida la cazó.
+
+## DAY363 — mantenimiento de `deploy-configs`, parte 1: `--check-config` en el sniffer y el ml-detector [CONFIG-CHECK-D363]
+
+Dos PR, cada uno con su EMECAS+++ verde: **#297** (`fix/d363-snf-check-config`, sobre `a71ab01f`, 5h37m28s,
+`emecas_20261221_094247.log`) y **#298** (`fix/d363-ml-check-config`, sobre `2596fc90`, 5h56m47s,
+`emecas_20261221_194224.log`); main en `c0ffb8aa` (merge del #298). `git diff --stat` del commit del EMECAS contra main,
+vacío las dos veces.
+
+### Medido antes de empezar (punto 0)
+- `make deploy-configs` solo escribe `etcd-server.json` en control-1 (`ok=7 changed=0 failed=0`): el JSON del repo más
+  `almacen.endpoints`, `almacen.prefijo` y `protegidos.hospital_id` del inventario, validado con `--check-config`.
+- En el lab, los JSON de los cuatro componentes son enlaces a `/vagrant/<comp>/config/` (`tools/provision.sh`, «FIX DAY
+  107», líneas 1044-1076), también `etcd-server.json` del defender. Lo que han probado los EMECAS es el JSON del repo leído
+  por el enlace, no un despliegue; y el destino, por vboxsf, lo puede escribir `vagrant`.
+- Solo el etcd-server tenía `--check-config` (`git grep -ln check-config -- '*.cpp'`).
+- Jenkins corre como root en el defender (`ps`: `root 615 … jenkins.war`), aunque el `.deb` creó el usuario `jenkins` (uid
+  106, grupo 114). Lo pone `scripts/jenkins/jenkins_instalar.sh` (líneas 52-56: `JENKINS_USER=root` y un drop-in
+  `User=root`), desde `b2ce9afc` (DAY160) y sin motivo escrito. En los nodos de control, `argus-deploy ALL=(ALL) NOPASSWD:
+  ALL` (`Vagrantfile`, línea 1801) y la unidad del etcd-server con `User=root` (línea 1835).
+
+### Decisiones de Alonso (DAY363)
+- La cabecera de un JSON desplegado es una clave del propio JSON (`_despliegue`): JSON no admite comentarios y los leen
+  jsoncpp, nlohmann, el `from_json` de Ansible y el `json` de Python. Precedente: las claves `_comment` de los cuatro JSON.
+- Ni Jenkins ni Ansible corren como root: un usuario con los privilegios necesarios y limitados. En producción, la VM de
+  Jenkins aprovisiona su usuario.
+- ml-detector: sin fichero o sin JSON, una línea `[CONFIG-ERROR] campo=fichero` (como el sniffer).
+- ml-detector sin ninguna cabeza activa es un modo elegido, **solo captura**, no un aviso: el bronce se escribe con
+  `final_decision=ALLOW` (`zmq_handler.cpp`, `[HEADS] … TODAS APAGADAS`), el ml-detector no pide bloqueos y Suricata y Zeek
+  llegan al grafo por sus adapters. Sirve para arrancar en un hospital mirando antes de bloquear.
+
+### Hecho
+- **#297, sniffer**: `sniffer --check-config [-c RUTA]` lee el JSON con el cargador de verdad y el bloque etcd con
+  `etcd_client::leer_bloque_etcd`, sin arrancar nada (ni plugins, ni eBPF, ni ZeroMQ, ni claves), y escribe una línea
+  `[CONFIG-CHECK] comp= fichero= resultado=ok|con_defectos|ilegible defectos= avisos= etcd_fatales= id=CFG_CHECK_…`; sale
+  con 0 solo si cada campo sale del JSON. La regla y la línea, en `common/include/argus/config_check.hpp`, la misma para
+  todos. Acepta cualquier ruta (Ansible valida el temporal); los `[CONFIG-OBSOLETO]` solo avisan; no comprueba claves, eBPF
+  ni bind (estado de la máquina) ni combinaciones (las valida el despliegue, DAY362). `test_config_check` (23 casos; tres
+  mutaciones, detectadas) y C7-C10 de `config_resumen_vm.sh` con el binario de verdad.
+- **#298, ml-detector**, en tres commits: el modo solo captura (`[CONFIG] campo=ml valor=ninguna_cabeza
+  id=CFG_SOLO_CAPTURA`, no cuenta; `test_config_cabezas` y `test_config_campos` ajustados, caen con el código viejo);
+  `--check-config` como el del sniffer (todo a `std::cerr`, el flujo del registro) y el `[CONFIG-ERROR]` de fichero
+  (`motivo=no_existe|no_abre|no_json`); `test_config_check` (24 casos; tres mutaciones, detectadas); C7-C10 en los dos
+  componentes, C10 con su `[CONFIG-ERROR]`, y C11 el modo solo captura.
+
+### Las dos corridas, comparadas (líneas `✅ <paso> en <tiempo>` de los dos logs)
+- En los 65 pasos terminados en las dos, la de la tarde tardó +21m18s; casi todo en `vagrant-provision` (+10m22s),
+  `vagrant-up` (+4m29s), `bootstrap` (+4m22s) y `audit` (+1m56s). Los tests, iguales (±1 s casi todos).
+- Las descargas de apt, iguales (55 líneas `Fetched`, 3348 MB): 2,96 MB/s por la mañana (1132 s) y 2,05 MB/s por la tarde
+  (1630 s), 498 s más. El resto, unos 780 s, en compilar y provisionar, sin medir por qué: `anfitrion-recursos` (paso 4)
+  midió menos carga por la tarde (1,62 frente a 3,53 a 5 min) y no vuelve a medir.
+
+### Abierto
+- **Lo que queda del punto 0**, en este orden: `--check-config` del firewall; DEBT-DESPLIEGUE-SIN-ROOT-001;
+  `deploy_configs.yml` escribe los tres JSON validados con su `--check-config`, con `_despliegue`, modo `0440` y de
+  `jenkins`; fuera los enlaces de `provision.sh` y la regla de Falco sobre esos ficheros; reescribir o cerrar
+  DEBT-CONFIG-JINJA2-PIPELINE-001 (describe el diseño de DAY161).
+- **DEBT-DESPLIEGUE-SIN-ROOT-001 — NUEVA DAY363**: Jenkins como `jenkins` (fuera las líneas 52-56 de
+  `jenkins_instalar.sh` salvo el `JAVA_HOME`) y `argus-deploy` con privilegios mínimos. El `become` de Ansible ejecuta
+  `sudo /bin/sh -c '…python3 …'`, así que un sudoers por orden no le vale: escribir los JSON sin sudo (directorio con grupo
+  propio, ficheros `0440`), reiniciar con una regla de sudoers con la orden exacta, y la instalación inicial, en la provisión.
+  Antes, medir qué falla con Jenkins como `jenkins`. Va antes de que los JSON sean «del usuario `jenkins`». `--check-config`
+  necesita leer los PEM del bloque etcd: hoy, como root.
+- **DEBT-COMPONENTES-SIN-ROOT-001 — NUEVA DAY363**: los componentes corren como root; el sniffer necesita `CAP_BPF` y
+  `CAP_NET_ADMIN`, no root entero. Aparte de la anterior.
+- **DEBT-EMECAS-ANFITRION-POR-PASO-001 — NUEVA DAY363**: en cada línea `✅ <paso> en <tiempo>`, la carga a 5 min, el swap, el
+  `CPU_Speed_Limit` de `pmset -g therm` y los MB escritos en el disco (`iostat -Id disk0`, diferencia entre pasos), para saber
+  si una corrida lenta es la red o el anfitrión, y cuánto castiga cada corrida al Mac. Sin instalar nada.
+- **BACKLOG-RESEARCH-ARTEX-TRAFICO-ETIQUETADO-001 — NUEVA DAY363**: `docs/backlog/BACKLOG-RESEARCH-ARTEX-TRAFICO-ETIQUETADO-001.md`.
+- Por mirar: en el `lab-e2e`, «`[LAB-E2E] restaurado: 5 de 4 componentes RUNNING`» (no es un fallo; comprobar si sale
+  igual en corridas anteriores).
+
+### Lecciones DAY363
+- **Las cuentas, otra vez**: predije «9 líneas PASA» y el desglose que di sumaba 8. Se ejecutan.
+- **Un test que busca un texto en el log lo encuentra también en el nombre del fichero de prueba**
+  (`sin_cabezas.json`): se busca la clave=valor (`motivo=sin_cabezas`).
+- **Para saber por qué una corrida tarda más, se comparan las dos paso a paso** (líneas `✅`), no el paso en que va cada
+  una a una hora: «paso 61 frente a paso 16» parecía un retraso enorme y eran 21 minutos.
+- **Un commit en un comando se nombra sin ambigüedad**: «el commit del paso 1» podía ser el del parcheador o el de la lista.
