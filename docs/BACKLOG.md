@@ -12891,3 +12891,64 @@ vacío las dos veces.
 - **Para saber por qué una corrida tarda más, se comparan las dos paso a paso** (líneas `✅`), no el paso en que va cada
   una a una hora: «paso 61 frente a paso 16» parecía un retraso enorme y eran 21 minutos.
 - **Un commit en un comando se nombra sin ambigüedad**: «el commit del paso 1» podía ser el del parcheador o el de la lista.
+
+## DAY364 — mantenimiento de `deploy-configs`, parte 2: `--check-config` en el firewall [CONFIG-CHECK-D364]
+
+Un PR, **#300** (`fix/d364-fw-check-config`), con su EMECAS+++ **VERDE en 5h15m36s** sobre `dc24bc58` (74 pasos,
+`emecas_20261222_093906.log`); main en `7e8782b5` (merge del #300). `git diff --stat dc24bc58 main`, vacío. Con él, los
+cuatro componentes tienen `--check-config`.
+
+### Medido antes de empezar (binario de main `5e60e5e8`, compilado fuera del lab con g++ 12.4 y los flags de production)
+- El firewall ignoraba en silencio cualquier argumento desconocido y arrancaba: con `--check-config`, también (`timeout`,
+  124). Usado como `validate:` de Ansible habría puesto en marcha el agente.
+- `-t/--test-config` ya existía y daba por bueno un JSON con 3 defectos y 1 aviso («Configuration test passed», 0). Antes de
+  salir abría el log, cargaba los plugins, creaba el cliente de etcd y arrancaba la autonomía. Solo lo nombraba un `echo`
+  de `firewall-acl-agent/apply_fixes.sh`.
+- Un fichero que es una lista (`[]`) no arrancaba, con un error interno de jsoncpp.
+
+### Decisiones de Alonso (DAY364)
+- Los defectos de `isolate.json` cuentan en el `--check-config` del firewall, como al arrancar (mismo registro y mismo
+  `[CONFIG-RESUMEN]`): tiene que estar en su sitio antes de validar `firewall.json`, y **vigilado por Falco como los demás**.
+- Fuera `--test-config`.
+
+### Hecho (tres commits)
+- El cargador, sin fichero, sin permiso o sin un objeto JSON, escribe una línea `[CONFIG-ERROR] campo=fichero
+  motivo=vacio|no_existe|no_abre|no_json` y lanza, como el sniffer (DAY362) y el ml-detector (DAY363).
+- `firewall-acl-agent --check-config [-c RUTA]` (`comprobar_config.{hpp,cpp}`): el cargador de verdad, su `isolate.json` y el
+  bloque etcd, sin arrancar nada; la regla y la línea, las de `argus/config_check.hpp`. Acepta cualquier ruta, también
+  relativa. Un argumento desconocido sale con 1. `test_config_check` (25 casos; 11 mutaciones, detectadas).
+- `config_resumen_vm.sh`: C7-C10 también en el firewall (y que ninguno crea el log del agente) y C12, el argumento
+  desconocido. 27 PASA; contra el binario de main, 11 fallos, todos en C7-C12.
+- `test_firewall_ruta_config.sh`: su variante `isolate_a_mano` buscaba una línea cuya firma cambió (el `sed` no cambiaba
+  nada); corregida en el mismo commit que el cargador.
+
+### La corrida, comparada con las dos de DAY363
+- 21m52s y 41m11s menos. En `vagrant-up`, `vagrant-provision` y `bootstrap`, 726 s de los 1276 de diferencia con la primera
+  y 1879 de los 2491 con la segunda (sumas de las líneas `✅`).
+- Las mismas descargas de apt (54 líneas `Fetched`, 3348 MB) a 5,71 MB/s: 586 s, frente a 1132 s (2,96) y 1629 s (2,06).
+
+### Abierto
+- **Para el punto b (DEBT-DESPLIEGUE-SIN-ROOT-001)**: sin root, el mismo JSON bueno sale con 1 en el firewall: `avisos=2
+  etcd_fatales=1`, porque no se leen `etcd.key_file` ni `isolate.json`. Medido fuera del lab con los modos del lab: clave
+  `0600 root:root` (`Vagrantfile`, `pki-defender`; además, `/etc/argus-pki` es `0700`) e `isolate.json` `0640 root:vagrant`
+  (`tools/provision.sh`). El sniffer y el ml-detector leen el bloque etcd con el mismo lector: se espera lo mismo por la
+  clave, sin medir. Hay que decidir con qué usuario se valida.
+- **Un campo mal en `isolate.json` impide desplegar un `firewall.json` perfecto**: se aplican juntos. Consecuencia para el
+  orden del despliegue (punto c): primero `isolate.json`.
+- **Para el punto d (Falco)**: hoy `provisioning/falco/argus_lab.yaml` no vigila la escritura de ningún JSON de
+  `/etc/ml-defender/` (solo lecturas de `seed.bin` y `private.pem`); la regla de escritura solo está en
+  `vagrant/hardened-*/scripts/setup-falco.sh`. La nueva, para los cuatro JSON y `isolate.json`, con un test que escriba en
+  cada uno y compruebe la alerta. El FIM de Wazuh tiene `/etc/ml-defender` en tiempo real en el defender; sin probar con
+  estos ficheros, y en el lab los de los componentes son enlaces a `/vagrant`.
+- **DEBT-CONFIG-JSON-ESTRICTO-001 — NUEVA DAY364** (menor): jsoncpp, con su configuración por defecto, da por bueno un JSON
+  con texto detrás del cierre, dos objetos seguidos, comentarios, una coma final o una clave repetida (medido con jsoncpp
+  1.9.5; el firewall arranca con texto detrás del cierre). El sniffer usa el mismo lector, sin medir. Un fichero pegado dos
+  veces pasaría `--check-config`. Decidir si se exige el modo estricto solo ahí o también al arrancar.
+
+### Lecciones DAY364
+- **Un binario que ignora los argumentos que no conoce convierte una errata en un arranque**: se prueba con una errata (C12).
+- **Antes de añadir una opción, mirar si ya hay otra que diga hacer lo mismo**, y medir si lo hace (`--test-config`).
+- **Un test que rompe el código con `sed` depende del texto de esa línea**: al cambiar una firma, `git grep` de la línea
+  también en `scripts/testing/`.
+- **Una explicación también se calcula**: dije que «casi toda» la diferencia de tiempo estaba en levantar, provisionar y
+  compilar; con la primera corrida es algo más de la mitad.
