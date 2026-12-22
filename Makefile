@@ -903,10 +903,18 @@ pipeline-start-x86-libpcap: test-provision-1
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@$(MAKE) pipeline-status
 
+PIPELINE_STOP_GRACE_S ?= 15
+.PHONY: test-parar-componente
+test-parar-componente:
+	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
+	  vagrant ssh defender -c "bash /vagrant/scripts/test_parar_componente.sh" < /dev/null
+
 pipeline-stop:
 	@echo "🛑 Stopping all pipeline components..."
 	@$(MAKE) --no-print-directory sniffer-stop  # [SNIFFER-STOP-D299] parada ordenada antes del resto
-	@vagrant ssh -c "for s in sniffer ml-detector firewall; do tmux kill-session -t $$s 2>/dev/null || true; done"
+	@# [PARADA-ORDENADA-D364] en el orden del flujo, y el firewall 1 s después: que reciba lo último del ml-detector
+	@vagrant ssh defender -c "bash /vagrant/scripts/parar_componente.sh ml-detector $(PIPELINE_STOP_GRACE_S); sleep 1; bash /vagrant/scripts/parar_componente.sh firewall-acl-agent $(PIPELINE_STOP_GRACE_S)"
+	@vagrant ssh defender -c "for s in sniffer ml-detector firewall; do tmux kill-session -t \$$s 2>/dev/null || true; done"
 	@echo "✅ Pipeline stopped"
 
 # [PROCESO-NOMBRE-D359] ¿Está en marcha <binario>? Por la línea de órdenes completa, con el binario como primera palabra:
@@ -1422,6 +1430,7 @@ emecas:
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
+	@$(EMECAS_PASO) test-parar-componente -- $(MAKE) test-parar-componente
 	@$(EMECAS_PASO) test-vault-acto1 -- $(MAKE) test-vault-acto1
 	@$(EMECAS_PASO) test-vault-acto3 -- $(MAKE) test-vault-acto3
 	@$(EMECAS_PASO) test-emecas-run -- $(MAKE) test-emecas-run
