@@ -229,6 +229,10 @@ Vagrant.configure("2") do |config|
         echo "debian-fecha: grub-pc/install_devices=$GD (el disco de /boot)"
         ;;
     esac
+    # [CACHE-DEBIAN-D364] los .deb de Debian, una sola vez de snapshot.debian.org: se conservan entre corridas en
+    # dist/cache-debian/ y cada uno se comprueba con su SHA256 antes de instalarlo. Sin caché, se bajan como siempre
+    bash /vagrant/scripts/emecas/cache_debian.sh instalar /vagrant/dist/cache-debian \
+      || { rm -f /etc/apt/apt.conf.d/81argus-cache-debian; echo "⚠️  debian-fecha: sin caché de Debian; se baja todo de snapshot.debian.org"; }
     apt-get update -o Acquire::Retries=3
     DEBIAN_FRONTEND=noninteractive apt-get -y -o Acquire::Retries=3 \
       -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
