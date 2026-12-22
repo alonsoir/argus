@@ -383,7 +383,10 @@ int main() {
 
         auto srv = std::make_unique<Falso>(p, "servidor.crt", "servidor.key", pf);
         const bool reg = espera([&] { return cl->is_connected(); }, 3000);
-        espera([&] { return srv->cuenta("/v1/config/sniffer") >= 1; }, 2000);
+        // [ETCD-TEST-R2-D364] el servidor cuenta la petición antes de que el mantenedor escriba su línea: se espera al log
+        espera([&] { return srv->cuenta("/v1/config/sniffer") >= 1 &&
+                            cap.str().find("[ETCD-CLIENTE-REGISTRADO] sniffer") != std::string::npos &&
+                            cap.str().find("config subida: " + ruta_cfg) != std::string::npos; }, 2000);
         COMPRUEBA("R2 el etcd-server aparece: se registra en <= 1 latido y sube la config del JSON de arranque",
                   reg && srv->cuenta("/register") == 1 && srv->cuenta("/v1/config/sniffer") == 1 &&
                       cap.str().find("[ETCD-CLIENTE-REGISTRADO] sniffer") != std::string::npos &&
@@ -402,6 +405,8 @@ int main() {
         const bool cae = espera([&] { return !cl->is_connected() && cap.veces("[ETCD-CLIENTE-SIN-SERVICIO]") > sin_antes; }, 4000);
         srv = std::make_unique<Falso>(p, "servidor.crt", "servidor.key", pf);  // vuelve con el registro conservado
         const bool vuelve = espera([&] { return cl->is_connected(); }, 4000);
+        // [ETCD-TEST-R2-D364] is_connected() es cierto antes de que salga la línea (la misma carrera que R2)
+        espera([&] { return cap.str().find("[ETCD-CLIENTE-REANUDADO] sniffer") != std::string::npos; }, 2000);
         COMPRUEBA("R4 cae y vuelve: SIN-SERVICIO y luego REANUDADO, sin nuevo /register",
                   cae && vuelve && srv->cuenta("/register") == 0 && srv->cuenta("/v1/heartbeat/sniffer") >= 1 &&
                       cap.str().find("[ETCD-CLIENTE-REANUDADO] sniffer") != std::string::npos);
