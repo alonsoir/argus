@@ -1,7 +1,7 @@
 # aRGus NDR -- inventario dev (laboratorio Vagrant)
-# [DEPLOY-SSH-D315] Ansible corre en el defender como root (igual que Jenkins): el defender en local y la VM etcd por SSH
-# con la clave de despliegue (provisioner deploy-key del defender) y la huella publicada por la VM (provisioner
-# deploy-access). El grupo etcd_servers es el que usa el play del etcd-server (paso 2b).
+# [DEPLOY-SSH-D315] [JENKINS-SIN-ROOT-D364] Ansible corre en el defender como jenkins, nunca como root: el defender en local
+# y la VM etcd por SSH con la clave de despliegue de jenkins (provisioner deploy-key del defender) y la huella publicada
+# por la VM (provisioner deploy-access). El grupo etcd_servers es el que usa el play del etcd-server (paso 2b).
 all:
   children:
     argus_dev:
@@ -15,7 +15,7 @@ all:
         control-1:
           ansible_host: 192.168.100.20
           ansible_user: argus-deploy
-          ansible_ssh_private_key_file: /root/.ssh/argus_deploy_ed25519
+          ansible_ssh_private_key_file: /var/lib/jenkins/.ssh/argus_deploy_ed25519
           # ansible.cfg lleva host_key_checking = False: sin esta línea Ansible antepone StrictHostKeyChecking=no y ssh se
           # queda con la primera opción (medido DAY315: con una huella falsa conectaba igual)
           ansible_host_key_checking: true
@@ -25,13 +25,13 @@ all:
         control-2:
           ansible_host: 192.168.100.21
           ansible_user: argus-deploy
-          ansible_ssh_private_key_file: /root/.ssh/argus_deploy_ed25519
+          ansible_ssh_private_key_file: /var/lib/jenkins/.ssh/argus_deploy_ed25519
           ansible_host_key_checking: true
           ansible_ssh_common_args: "-o UserKnownHostsFile=/vagrant/dist/deploy/known_hosts_control-2 -o StrictHostKeyChecking=yes"
         control-3:
           ansible_host: 192.168.100.22
           ansible_user: argus-deploy
-          ansible_ssh_private_key_file: /root/.ssh/argus_deploy_ed25519
+          ansible_ssh_private_key_file: /var/lib/jenkins/.ssh/argus_deploy_ed25519
           ansible_host_key_checking: true
           ansible_ssh_common_args: "-o UserKnownHostsFile=/vagrant/dist/deploy/known_hosts_control-3 -o StrictHostKeyChecking=yes"
     etcd_servers:

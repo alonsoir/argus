@@ -1290,9 +1290,11 @@ test-components: correlation-engine-test
 	@vagrant ssh -c "cd $(FIREWALL_BUILD_DIR) && ctest -LE 'e2e|root|perf' --output-on-failure"
 	@echo ""
 
+# [JENKINS-SIN-ROOT-D364] Ansible corre en el defender como jenkins, no como root (también etcd-cluster-deploy): la clave de
+# despliegue es suya.
 deploy-configs:
 	@echo "🚀 Desplegando configs por entorno (Ansible) (dev)..."
-	@vagrant ssh defender -- -t "cd /vagrant && sudo ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/deploy_configs.yml --diff"
+	@vagrant ssh defender -- -t "cd /vagrant && sudo -H -u jenkins ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/deploy_configs.yml --diff"
 
 # [INVENTARIO-FUERA-D315] preproducción/producción: el inventario NO está en este repo (es público). Uso:
 #   make deploy-configs-prod INVENTARIO=/ruta/fuera/del/repo/hosts.yml   (forma: ansible/inventory/ejemplo-preprod/)
@@ -2748,7 +2750,7 @@ etcd-vm-deploy:
 #   el playbook los valida igual). El despliegue normal no lo lleva: el group_vars es la ley.
 ETCD_CLUSTER_ARGS ?=
 etcd-cluster-deploy:
-	@vagrant ssh defender -- -t "cd /vagrant && sudo ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/etcd_cluster.yml --diff $(ETCD_CLUSTER_ARGS)"
+	@vagrant ssh defender -- -t "cd /vagrant && sudo -H -u jenkins ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/etcd_cluster.yml --diff $(ETCD_CLUSTER_ARGS)"
 
 # [ETCD-CLUSTER-D324] el clúster de verdad (VMs arriba): idempotencia, miembros de la lista, replicación, TLS, hashkv
 test-etcd-cluster:
