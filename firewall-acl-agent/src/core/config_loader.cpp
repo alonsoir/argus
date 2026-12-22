@@ -184,22 +184,49 @@ std::vector<int> ConfigLoader::parse_int_array(const Json::Value& array) {
 //===----------------------------------------------------------------------===//
 
 FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
-                                                    const std::string& allowed_prefix) {
+                                                    const std::string& allowed_prefix,
+                                                    const std::string& prefijo_isolate) {
     std::cout << "[INFO] Loading configuration from: " << config_path << std::endl;
+
+    // [CONFIG-CHECK-D364] sin fichero no hay configuración: una línea [CONFIG-ERROR], como el sniffer (DAY362) y el
+    // ml-detector (DAY363), y la excepción, que main convierte en salida 1 y --check-config en resultado=ilegible
+    const auto sin_fichero = [&](const char* motivo, const char* id, const std::string& msg) {
+        ::argus::config_log::Campo c;
+        c.nivel = ::argus::config_log::Nivel::error;
+        c.comp = "firewall-acl-agent";
+        c.campo = "fichero";
+        c.valor = config_path;
+        c.origen = "-c";
+        c.motivo = motivo;
+        c.id = id;
+        c.msg = msg;
+        ::argus::config_log::escribir(std::cout, c);  // el mismo flujo que el registro
+        std::string e = "[CONFIG-ERROR] fichero ";
+        e += motivo;
+        e += ": ";
+        e += config_path;
+        throw std::runtime_error(e);
+    };
+    if (config_path.empty()) sin_fichero("vacio", "CFG_FICHERO_VACIO", "la ruta del fichero de configuración está vacía");
 
     // allowed_prefix es SIEMPRE fijo — nunca derivado del input.
     // Usamos resolve_config() que permite symlinks en el prefix confiable:
     // /etc/ml-defender/*.json → /vagrant/*.json en dev (paridad dev/prod).
     // (DEBT-DEV-PROD-SYMLINK-001 DAY 127)
     namespace fs = std::filesystem;
-    const auto safe_config_path =
-        argus::safe_path::resolve_config(config_path, allowed_prefix);
+    std::string safe_config_path;
+    try {
+        safe_config_path = argus::safe_path::resolve_config(config_path, allowed_prefix);
+    } catch (const fs::filesystem_error&) {  // un directorio de la ruta que no se puede recorrer
+        sin_fichero("no_abre", "CFG_FICHERO_NO_ABRE", "el fichero de configuración no se puede abrir (permisos)");
+    }
+    std::error_code ec;
+    if (!fs::exists(safe_config_path, ec) && !ec) {
+        sin_fichero("no_existe", "CFG_FICHERO_NO_EXISTE", "el fichero de configuración no existe");
+    }
     std::ifstream file(safe_config_path);
     if (!file.is_open()) {
-        throw std::runtime_error(
-            "❌ CANNOT OPEN CONFIG FILE: " + config_path + "\n"
-            "   Check that the file exists and has read permissions"
-        );
+        sin_fichero("no_abre", "CFG_FICHERO_NO_ABRE", "el fichero de configuración no se puede abrir (permisos)");
     }
     
     // Parse JSON
@@ -208,11 +235,12 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     std::string errors;
     
     if (!Json::parseFromStream(builder, file, &root, &errors)) {
-        throw std::runtime_error(
-            "❌ INVALID JSON in " + config_path + "\n"
-            "   Parse error: " + errors + "\n"
-            "   Fix the JSON syntax and restart"
-        );
+        std::string msg = "el fichero no es un JSON válido: ";
+        msg += ::argus::config_log::acotado(errors, 160);
+        sin_fichero("no_json", "CFG_FICHERO_NO_JSON", msg);
+    }
+    if (!root.isObject()) {  // antes, una lista lanzaba desde jsoncpp al buscar el primer campo
+        sin_fichero("no_json", "CFG_FICHERO_NO_JSON", "el fichero es JSON, pero no un objeto { … }");
     }
     
     FirewallAgentConfig config;
@@ -233,7 +261,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     config.recidivism = parse_recidivism(cj::bloque(root, "recidivism"), reg);
     // ADR-042: cargar IRP config desde isolate.json. [RUTA-CONFIG-D356] su ruta, del campo irp.isolate_json de este
     // JSON (antes, fija en el código); y los bloques que ya no se aplican, avisados.
-    config.irp = parse_irp(leer_ruta_isolate(root, reg), reg);
+    config.irp = parse_irp(leer_ruta_isolate(root, reg, prefijo_isolate), reg);
 
     {   // [DDOS-SHADOW-D293] política por víctima en sombra
         const Json::Value s = cj::bloque(root, "ddos_shadow");
@@ -476,20 +504,20 @@ IPTablesConfigNew ConfigLoader::parse_iptables(const Json::Value& json, Registro
 }
 
 // [RUTA-CONFIG-D356] irp.isolate_json (ver config_loader.hpp)
-std::string ConfigLoader::leer_ruta_isolate(const Json::Value& root, Registro& reg) {
+std::string ConfigLoader::leer_ruta_isolate(const Json::Value& root, Registro& reg, const std::string& prefijo) {
     const std::string campo = "irp.isolate_json";
     const auto l = cj::texto(cj::bloque(root, "irp"), "isolate_json");
     std::string motivo = !l.hay ? "ausente" : !l.valor ? "tipo" : l.valor->empty() ? "vacio" : "";
     if (motivo.empty()) {
         const std::string normal = std::filesystem::path(*l.valor).lexically_normal().string();
-        if (normal.rfind(kPrefijoConfig, 0) == 0) {
+        if (normal.rfind(prefijo, 0) == 0) {
             reg.json(campo, normal);  // lo que se aplica es lo que se dice
             return normal;
         }
         motivo = "prefijo";
     }
     std::string formato = "ruta absoluta de isolate.json, bajo ";
-    formato += kPrefijoConfig;
+    formato += prefijo;
     reg.defecto(campo, kRutaIsolateDefecto, motivo, formato, l.crudo);
     return kRutaIsolateDefecto;
 }
