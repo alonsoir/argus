@@ -987,23 +987,12 @@ BASHRC_EOF
       echo "   vendor.key : solo en Vault (nunca en disco)"
     VAULT_ENTERPRISE
 
-    # [DEPLOY-SSH-D315] DEBT-ANSIBLE-DEPLOY-CONFIGS-001 paso 2a: clave de despliegue de Ansible/Jenkins (Jenkins corre
-    # como root en dev). Se genera aquí y la privada nunca sale del defender; solo la pública se deja en
+    # [DEPLOY-SSH-D315] DEBT-ANSIBLE-DEPLOY-CONFIGS-001 paso 2a: clave de despliegue de Ansible/Jenkins, del usuario jenkins
+    # [JENKINS-SIN-ROOT-D364]. Se genera aquí y la privada nunca sale del defender; solo la pública se deja en
     # /vagrant/dist/deploy/ (fuera de git) para que la VM etcd la autorice (provisioner deploy-access). run: always: si el
     # defender se rehace, la clave nueva se publica y basta con: vagrant provision control-1 --provision-with deploy-access
-    defender.vm.provision "shell", name: "deploy-key", run: "always", inline: <<-'DEPLOY_KEY'
-      set -e
-      K=/root/.ssh/argus_deploy_ed25519
-      install -d -m 0700 -o root -g root /root/.ssh
-      if [ ! -f "$K" ]; then
-        ssh-keygen -q -t ed25519 -N "" -C "argus-deploy@defender" -f "$K"
-        echo "✅ deploy-key: clave de despliegue nueva"
-      fi
-      chmod 0600 "$K"
-      mkdir -p /vagrant/dist/deploy
-      cp "$K.pub" /vagrant/dist/deploy/argus_deploy_ed25519.pub
-      echo "✅ deploy-key: $(ssh-keygen -lf "$K.pub" | awk '{print $2}') publicada en /vagrant/dist/deploy/ (solo la pública)"
-    DEPLOY_KEY
+    defender.vm.provision "shell", name: "deploy-key", run: "always",
+      inline: "bash /vagrant/scripts/jenkins/clave_despliegue.sh /vagrant/dist/deploy"
 
     # [PKI-DEFENDER-D316] DEBT-ETCD-HA-TLS-RAFT-001 paso 5, decisión E4 de Alonso (DAY316): certificados de cliente de
     # los componentes del defender para hablar con el etcd-server por mTLS (CN = OU = nombre del componente). Igual que

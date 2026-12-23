@@ -1290,9 +1290,11 @@ test-components: correlation-engine-test
 	@vagrant ssh -c "cd $(FIREWALL_BUILD_DIR) && ctest -LE 'e2e|root|perf' --output-on-failure"
 	@echo ""
 
+# [JENKINS-SIN-ROOT-D364] Ansible corre en el defender como jenkins, no como root (también etcd-cluster-deploy): la clave de
+# despliegue es suya. Lo comprueba make test-jenkins-sin-root.
 deploy-configs:
 	@echo "🚀 Desplegando configs por entorno (Ansible) (dev)..."
-	@vagrant ssh defender -- -t "cd /vagrant && sudo ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/deploy_configs.yml --diff"
+	@vagrant ssh defender -- -t "cd /vagrant && sudo -H -u jenkins ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/deploy_configs.yml --diff"
 
 # [INVENTARIO-FUERA-D315] preproducción/producción: el inventario NO está en este repo (es público). Uso:
 #   make deploy-configs-prod INVENTARIO=/ruta/fuera/del/repo/hosts.yml   (forma: ansible/inventory/ejemplo-preprod/)
@@ -1379,6 +1381,8 @@ emecas:
 	@$(EMECAS_PASO) audit -- $(MAKE) audit
 	@# [PROTEGIDOS-BOOTSTRAP-D322] ADR-060 8e.5: argus-infra (VM etcd) y la vigilancia de 8e.4d (manager y argus-disco)
 	@$(EMECAS_PASO) test-argus-infra -- $(MAKE) test-argus-infra
+	@# [JENKINS-SIN-ROOT-D364] ni Jenkins ni Ansible, como root; antes de los dos tests que despliegan con esa clave
+	@$(EMECAS_PASO) test-jenkins-sin-root -- $(MAKE) test-jenkins-sin-root
 	@# [EMECAS-PLANO-CONTROL-D327] DEBT-EMECAS-PLANO-CONTROL-001 (decisión de Alonso DAY326): el clúster etcd de verdad y
 	@# su reinicio de uno en uno, en cada EMECAS. Medido DAY327: 55 s y 198 s; 0 CRITICAL de Falco; sus trazas Notice
 	@# (495 en control-1) quedan antes de falco-silencio y fuera de la ventana de C8 de lab-e2e-vigilancia
@@ -2676,6 +2680,13 @@ protegidos-bootstrap:
 test-argus-infra:
 	@vagrant ssh control-1 -c "cd /tmp && python3 -I /vagrant/tools/argus-infra/test_argus_infra.py"
 
+# [JENKINS-SIN-ROOT-D364] (Mac): en el defender, de solo lectura: ni Jenkins ni Ansible son root (el proceso y la unidad de
+# Jenkins, su sudo, la clave de despliegue, los inventarios y el Makefile). Sin Jenkins instalado, el resto se comprueba igual.
+.PHONY: test-jenkins-sin-root
+test-jenkins-sin-root:
+	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
+	  vagrant ssh defender -c "sudo bash /vagrant/scripts/jenkins/test_jenkins_sin_root.sh" < /dev/null
+
 # [CLAVE-BRONCE-D326] (Mac): tests de scripts/bronze_key/clave_bronce.py (unittest, biblioteca estándar, sin red) con el
 # Python del defender, donde se ejecuta la orden: el bloque etcd del JSON, la respuesta de /secrets/valid/{c} y la orden.
 .PHONY: test-clave-bronce
@@ -2748,7 +2759,7 @@ etcd-vm-deploy:
 #   el playbook los valida igual). El despliegue normal no lo lleva: el group_vars es la ley.
 ETCD_CLUSTER_ARGS ?=
 etcd-cluster-deploy:
-	@vagrant ssh defender -- -t "cd /vagrant && sudo ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/etcd_cluster.yml --diff $(ETCD_CLUSTER_ARGS)"
+	@vagrant ssh defender -- -t "cd /vagrant && sudo -H -u jenkins ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/etcd_cluster.yml --diff $(ETCD_CLUSTER_ARGS)"
 
 # [ETCD-CLUSTER-D324] el clúster de verdad (VMs arriba): idempotencia, miembros de la lista, replicación, TLS, hashkv
 test-etcd-cluster:
