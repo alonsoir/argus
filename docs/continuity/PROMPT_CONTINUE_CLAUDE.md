@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY365 (sigue de DAY364)
+# aRGus NDR — prompt de continuidad DAY366 (sigue de DAY365)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -15,7 +15,21 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
-- **DAY364** (detalle en `docs/BACKLOG.md`, sección «DAY364 — mantenimiento de `deploy-configs`, parte 2»): main en el
+- **DAY365 y DAY364 tarde** (detalle en `docs/BACKLOG.md`, secciones «DAY364 (tarde y noche)» y «DAY365»): main en el merge del PR de
+  docs; antes, `f205b2a8` (merge del #304). Tres PR apilados con un EMECAS+++ **VERDE en 5h29m16s** sobre `afb113ce` (77 pasos):
+  - **#302**: Jenkins y Ansible corren como `jenkins`, sin sudo (PR 1 de 3 de DEBT-DESPLIEGUE-SIN-ROOT-001; opción A de Alonso) y la
+    carrera del test R2 de etcd-client, arreglada.
+  - **#303**: el firewall y el ml-detector escriben su último resumen al parar; `pipeline-stop` usa SIGTERM y espera. Cerradas
+    DEBT-REINICIO-R1-COLA-001 y DEBT-PIPELINE-STOP-GRACEFUL-001.
+  - **#304**: `dist/cache-debian/` se conserva entre corridas (0 paquetes de Debian bajados). No borrarla; `make
+    cache-debian-vaciar`, solo al subir `argus_debian_snapshot`.
+  - Medido: un EMECAS escribe 298 002 MB en el disco del Mac, con la CPU limitada por macOS casi siempre (media 61 %). Alonso lleva
+    el Mac a revisar y quiere un servidor propio para los EMECAS.
+  - **Decisión de Alonso DAY365, temporal hasta tener el servidor: un EMECAS por pila** (ver «Forma de trabajar»).
+  - Nuevas: DEBT-EMECAS-MAQUINA-PROPIA-001, DEBT-FW-ESTADO-PERSISTENTE-001 y DEBT-DESPLIEGUE-SSH-CERTIFICADOS-001 (tras el PR2c).
+  - Ramas mergeadas (borrar en local): `fix/d364-jenkins-sin-root`, `-parada-ordenada`, `-cache-debian`. Archivo:
+    `archivo/parcheadores-d365`, con `medir_mac.sh`. Lab: el del EMECAS verde de `afb113ce`.
+- **DAY364, mañana** (detalle en `docs/BACKLOG.md`, sección «DAY364 — mantenimiento de `deploy-configs`, parte 2»): main en el
   merge del PR de docs; antes, `7e8782b5` (merge del #300). **#300**: `firewall-acl-agent --check-config` (con su
   `isolate.json`), fuera `--test-config`, un argumento desconocido sale con 1 y `[CONFIG-ERROR]` de fichero; C7-C10 y C12 de
   `config_resumen_vm.sh`. EMECAS+++ **VERDE en 5h15m36s** sobre `dc24bc58` (74 pasos).
@@ -24,7 +38,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   - Medido: sin root, el mismo JSON bueno sale con 1 (no se leen la clave PEM, `0600 root`, ni `isolate.json`, `0640
     root:vagrant`): es lo primero que hay que resolver en el punto b. Falco no vigila hoy la escritura de ningún JSON.
   - Nueva: DEBT-CONFIG-JSON-ESTRICTO-001 (menor).
-  - Rama mergeada y borrada en local. Archivo: `archivo/parcheadores-d364`. Lab: el del EMECAS verde de `dc24bc58`.
+  - Rama mergeada y borrada en local. Archivo: `archivo/parcheadores-d364`.
 - **DAY363** (detalle en `docs/BACKLOG.md`, sección «DAY363 — mantenimiento de `deploy-configs`, parte 1»): main en el
   merge del PR de docs; antes, `c0ffb8aa` (merge del #298). Dos PR, cada uno con su EMECAS+++ verde: **#297**
   (`sniffer --check-config`, 5h37m28s sobre `a71ab01f`) y **#298** (ml-detector: modo solo captura, `--check-config` y
@@ -309,14 +323,18 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY362)
 0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362; empezado DAY363)**. Hecho: `--check-config` en el sniffer
    (#297), en el ml-detector (#298) y en el firewall (#300, punto a). Sigue, en este orden y un PR por pieza:
-   b. DEBT-DESPLIEGUE-SIN-ROOT-001: Jenkins como `jenkins` y `argus-deploy` con privilegios mínimos (el `become` de Ansible
-      es `sudo /bin/sh -c`: escribir sin sudo, reinicio con la orden exacta en sudoers). Antes, medir qué falla y decidir con qué
-      usuario corre `--check-config`: sin root no lee las claves PEM ni `isolate.json` (medido DAY364).
+   b. DEBT-DESPLIEGUE-SIN-ROOT-001, opción A (Alonso DAY364). PR 1, Jenkins y Ansible como `jenkins`: hecho (#302). Quedan: PR 2,
+      `argus-aplicar-config` (en cada máquina, la única orden con sudo: valida con `--check-config`, aplica y reinicia; con
+      nombres de componente cerrados, sin rutas libres); PR 3, `etcd_cluster.yml` sin `become` general y fuera `NOPASSWD: ALL`.
    c. `deploy_configs.yml` escribe los tres JSON, validados con su `--check-config`, con `_despliegue`, `0440` y de `jenkins`;
       `isolate.json`, antes que `firewall.json` (DAY364).
    d. Fuera los enlaces de `tools/provision.sh` (el lab usa lo que despliega Ansible) y la regla de Falco sobre esos ficheros
       e `isolate.json` (decisión de Alonso DAY364; hoy no hay ninguna de escritura), con su test.
    e. Reescribir o cerrar `docs/debt/DEBT-CONFIG-JINJA2-PIPELINE-001.md` (describe el diseño de DAY161).
+   **Por colocar en el orden** (pedido por Alonso DAY364 y DAY365): DEBT-EMECAS-MAQUINA-PROPIA-001 (el PR con lo que depende de
+   macOS se puede hacer antes de tener la máquina), DEBT-EMECAS-ANFITRION-POR-PASO-001 (qué escribe tanto en el disco) y
+   DEBT-FW-ESTADO-PERSISTENTE-001 (guardar y recrear ipsets y reincidencia; diseño antes que código). Propuesta de Claude para la
+   próxima pila, sin decidir: PR 2 y PR 3 del punto b y el EMECAS en Linux.
    Las combinaciones entre campos (primer caso: `bind` con `push_sockets` > 1) las valida el despliegue, no los componentes.
    **Después**: DEBT-SNIFFER-LIBPCAP-CAMPOS-001 (la variante libpcap, su propio EMECAS); la limpieza de la raíz
    (DEBT-PAPER-EVIDENCIA-DDOS-V2-001, con su README, decisión de Alonso DAY360); y, **después y no antes**, el ADR nuevo para
@@ -339,7 +357,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    DEBT-CONFIG-JSON-ESTRICTO-001 (nueva DAY364: jsoncpp acepta texto detrás del cierre y claves repetidas),
    DEBT-COMPONENTES-SIN-ROOT-001 (nueva DAY363: el sniffer necesita `CAP_BPF` y `CAP_NET_ADMIN`, no root),
    DEBT-EMECAS-ANFITRION-POR-PASO-001 (nueva DAY363: carga, swap, `pmset -g therm` y MB escritos por paso; preocupa el
-   desgaste del Mac), DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-REINICIO-R1-COLA-001 y DEBT-TEST-IPS-REALES-LAB-001 (nuevas
+   desgaste del Mac), DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-TEST-IPS-REALES-LAB-001 (nueva
    DAY347), DEBT-COMMON-CTEST-SIN-LANZAR-001 (nueva DAY346), DEBT-LAB-APT-DOWNLOAD-SIN-REINTENTO-001,
    DEBT-HARDENED-FALCO-DEB-SIN-HASH-001, DEBT-EMECAS-RESUMEN-APT-001, DEBT-LAB-ZEEK-REPO-HTTP-001,
    DEBT-LAB-APT-DEBIAN-UPDATE-SIN-COMPROBAR-001,
@@ -409,7 +427,12 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     y medir cómo reacciona. Antes, que las tres unidades usen el mismo `-c` y los mismos logs que el arranque de tmux
     (el `-c`, hecho DAY356 y DAY357; los logs, por comprobar).
 
-## Lecciones medidas (DAY334-364)
+## Lecciones medidas (DAY334-365)
+- **Una intermitencia ya apuntada que tira el gate se arregla antes que otras menores** (DAY364: dos EMECAS caídos por deudas de
+  DAY320 y DAY347).
+- **Lo que cambia el primer arranque se prueba en una VM recién creada** (`control-3`) antes de gastar un EMECAS (DAY364).
+- **Un límite se lee en el código antes de decir qué hace** (DAY365: el de swap del EMECAS solo se mira al arrancar).
+- **El prompt se cierra al final del día** (DAY365: el de la mañana no recogía tres ramas hechas por la tarde).
 - **Un binario que ignora los argumentos que no conoce convierte una errata en un arranque** (DAY364, firewall): se prueba
   con una errata.
 - **Antes de añadir una opción, mirar si ya hay otra que diga hacer lo mismo** y medir si lo hace (DAY364, `--test-config`).
@@ -681,7 +704,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Kernels: caja `6.1.0-25-amd64` (6.1.106-3); el del lab, el de la fecha: `6.1.0-54-amd64` (6.1.190-1).
 - Terceros en `provisioning/<producto>/`: Falco 0.43.1 (`SHA256` del .deb, `7b89e294…`; caché de descargas DAY341),
   Wazuh 4.14.10-1 (`SHA256` del .deb del agente, `873cfec3…`; caché de descargas DAY342),
-  Zeek serie 9.0 (hoy 9.0.1-0; clave de OBS `F9FA…85CA` desde la API, caduca el 26-ene-2029, DAY344; el espejo da la
+  Zeek serie 9.0 (hoy 9.0.2-0, DAY365; clave de OBS `F9FA…85CA` desde la API, caduca el 26-ene-2029, DAY344; el espejo da la
   misma desde, al menos, el 3-dic), ONNX Runtime
   1.17.1 (NuGet, SHA512), libsodium 1.0.19 (minisign + SHA256), Vault 2.2.1-1 (clave apt `D55C0D1A…CA026560`;
   `SHA256` del .deb, `4bc5e8c3…`; caché de descargas DAY343),
@@ -755,7 +778,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
@@ -778,6 +801,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   mantenedores, con su hash o firma. Sin usos nuevos de curl. Mientras corre un EMECAS no se aplica nada al repo ni se
   toca el lab. Toda llamada a una VM, con límite.
 - Claves privadas nunca en el repo ni por /vagrant.
+- **Un EMECAS por pila** (decisión de Alonso DAY365, temporal hasta tener el servidor): un tema por PR, ramas apiladas y un solo
+  EMECAS+++ sobre la punta. Antes de lanzarlo, `make pipeline-build`, `make test-components` y los tests propios de cada rama.
+  Propuesta de Claude: tres o cuatro ramas por pila como mucho, y lo épico, aparte. Durante la corrida, `medir_mac.sh seguir`.
 - **PRs cortos** (decisión de Alonso DAY329): una deuda o un tema por PR, cada uno con su EMECAS; los gordos, solo si
   son de tipo épico. Dos PRs pueden compartir EMECAS si van apilados (y se abren uno tras otro, ver lecciones). Los de
   documentación o que no tocan ni el lab ni el pipeline, sin EMECAS. La documentación puede ir en español; el README,
