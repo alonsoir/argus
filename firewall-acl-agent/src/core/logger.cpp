@@ -54,7 +54,11 @@ void FirewallLogger::start() {
         return;
     }
 
-    worker_thread_ = std::thread(&FirewallLogger::worker_loop, this);
+    terminado_.store(false);
+    worker_thread_ = std::thread([this] {
+        worker_loop();
+        terminado_.store(true);
+    });
 }
 
 void FirewallLogger::stop(int timeout_ms) {
@@ -70,7 +74,7 @@ void FirewallLogger::stop(int timeout_ms) {
     if (timeout_ms > 0) {
         // Detach if timeout expires
         auto start = std::chrono::steady_clock::now();
-        while (worker_thread_.joinable()) {
+        while (!terminado_.load()) {  // [PARADA-ORDENADA-D364] joinable() no cambia al acabar el hilo: esperaba todo el plazo
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - start
             ).count();

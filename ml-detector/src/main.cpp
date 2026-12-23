@@ -36,7 +36,7 @@ using namespace ml_detector;
 static std::atomic<bool> shutdown_requested(false);
 
 void signal_handler(int signal) {
-    if (signal == SIGINT || signal == SIGTERM) {
+    if (signal == SIGINT || signal == SIGTERM || signal == SIGHUP) {
         // async-signal-safe: write() only (DEBT-SIGNAL-001)
         static const char msg[] = "\n[Signal] Shutdown signal received\n";
         write(STDERR_FILENO, msg, sizeof(msg) - 1);
@@ -148,6 +148,7 @@ int main(int argc, char* argv[]) {
     // Setup signal handlers
     std::signal(SIGINT, signal_handler);
     std::signal(SIGTERM, signal_handler);
+    std::signal(SIGHUP, signal_handler);  // [PARADA-ORDENADA-D364] tmux kill-session = parada ordenada (DAY299)
 
     try {
         // 1. Load configuration

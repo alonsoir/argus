@@ -212,6 +212,11 @@ void ZMQSubscriber::run() {
         throw;
     }
 
+    // [PARADA-ORDENADA-D364] el periodo en curso (DEBT-REINICIO-R1-COLA-001: 6 DROP recibidos y sin contar)
+    if (sombra_eventos_ > 0) {
+        escribir_resumen_ddos(std::chrono::steady_clock::now());
+    }
+
     running_.store(false);
     FIREWALL_LOG_INFO("ZMQ event loop stopped");
 
@@ -369,6 +374,8 @@ void ZMQSubscriber::receive_loop() {
                     FIREWALL_LOG_DEBUG("Timeout with stop flag set");
                     break;
                 }
+                continue;
+            } else if (e.num() == EINTR) {  // [PARADA-ORDENADA-D364] la senal llego a este hilo: no es un corte
                 continue;
             } else {
                 // Other ZMQ error - rethrow to trigger reconnect
@@ -589,104 +596,7 @@ void ZMQSubscriber::handle_message(const void* msg_data, size_t msg_size) {
             }
             const auto ahora = std::chrono::steady_clock::now();
             if (ahora - sombra_ultimo_resumen_ >= std::chrono::seconds(config_.ddos_shadow.resumen_s)) {
-                std::cout << "[SOMBRA-DDOS] resumen: habilitada=" << (config_.ddos_shadow.enabled ? 1 : 0)
-                          << " eventos=" << sombra_eventos_ << " flujo=" << sombra_flujo_
-                          << " final_decision DROP=" << sombra_drop_
-                          << " ALLOW=" << sombra_allow_ << " otro_o_vacio=" << sombra_otro_
-                          << " ts_evento_min=" << sombra_ts_min_ << " ts_evento_max=" << sombra_ts_max_
-                          << " victimas_activas=" << ddos_shadow_.victims() << std::endl;
-                {   // [PROTEGIDOS-D300] linea propia (no altera [SOMBRA-DDOS] resumen); alertas acumuladas
-                    const uint64_t* pa = prot_alertas_;
-                    const auto vig = config_.protegidos ? config_.protegidos->vigente() : nullptr;
-                    std::cout << "[SOMBRA-DDOS] protegidos: alertas=" << (pa[1] + pa[2] + pa[3] + pa[4]) << " dmz=" << pa[1]
-                              << " intranet=" << pa[2] << " externos_criticos=" << pa[3] << " infraestructura=" << pa[4]
-                              << " manifiesto=" << (vig ? "version " + std::to_string(vig->version) : std::string("ninguno"))
-                              << std::endl;
-                    prot_detalle_ = 0;
-                }
-                {   // [SOMBRA-AISLADO-D311] linea propia: DROP de victimas que no llegaron a episodio (cerrados en el
-                    // periodo) y DROP aun no cerrados al imprimir. Ningun DROP se pierde en silencio.
-                    std::cout << "[SOMBRA-DDOS] aislados: drop=" << aisl_drop_ << " victimas=" << aisl_victimas_
-                              << " detalle_omitido=" << aisl_omitidos_
-                              << " drop_pendientes_fuera=" << ddos_shadow_.drop_pendientes_fuera()
-                              << " drop_pendientes_episodio=" << ddos_shadow_.drop_pendientes_episodio() << std::endl;
-                    aisl_drop_ = 0;
-                    aisl_victimas_ = 0;
-                    aisl_detalle_ = 0;
-                    aisl_omitidos_ = 0;
-                }
-                {   // [DDOS-MITIGACION-B2-D302] resumen de la mitigacion (linea propia; en dry_run es la unica salida, D2)
-                    const std::size_t purgadas = ddos_mitigacion_.purgar(
-                        [this](const std::string& d, uint32_t p) { return ddos_shadow_.en_episodio(d, p); });
-                    mit_bloquear_total_ += mit_bloquear_;
-                    mit_renovar_total_ += mit_renovar_;
-                    std::cout << "[DDOS-MITIGACION] resumen: modo="
-                              << (!config_.ddos_mitigacion.habilitada ? "deshabilitada"
-                                  : (::argus::protegidos::candado_cerrado(true, config_.protegidos.get())
-                                         ? "CANDADO" : (config_.dry_run ? "dry_run" : "ACTIVA")))
-                              << " candado=" << mit_candado_
-                              << " bloquear=" << mit_bloquear_ << " renovar=" << mit_renovar_
-                              << " esperar=" << mit_esperar_ << " rechazo_protegido=" << mit_protegido_
-                              << " rechazo_ip_invalida=" << mit_invalida_
-                              << " bloquear_total=" << mit_bloquear_total_ << " renovar_total=" << mit_renovar_total_
-                              << " victimas_seguidas=" << ddos_mitigacion_.victimas_seguidas()
-                              << " origenes_seguidos=" << ddos_mitigacion_.origenes_seguidos()
-                              << " desbordes=" << ddos_mitigacion_.desbordes() << " purgadas=" << purgadas
-                              << " barrera_total=" << processor_.rechazos_protegidos() << std::endl;
-                    if (config_.ddos_mitigacion.habilitada) {
-                        avisar_castigo_corto(std::cerr, config_.ddos_escalones_cortos,
-                                             config_.ddos_mitigacion.aviso_castigo_corto_sec);
-                    }
-                    mit_bloquear_ = 0;
-                    mit_renovar_ = 0;
-                    mit_esperar_ = 0;
-                    mit_protegido_ = 0;
-                    mit_invalida_ = 0;
-                    mit_candado_ = 0;
-                }
-                {  // [TIMEBASE-D295] retraso sniffer->firewall y anomalias de tiempo del periodo
-                    uint64_t total = 0;
-                    std::ostringstream o;
-                    o << "[TIMEBASE] resumen: retraso_sniffer_fw n=" << tb_lag_n_ << " media_ms="
-                      << (tb_lag_n_ ? tb_lag_suma_ms_ / static_cast<double>(tb_lag_n_) : 0.0)
-                      << " max_ms=" << tb_lag_max_ms_;
-                    for (int t = 0; t < kTbTramos; ++t) {  // [TIMEBASE-D296] D17: tramos
-                        o << " " << kTbTramoNombre[t] << "_media_ms="
-                          << (tb_lag_n_ ? tb_tramo_suma_ms_[t] / static_cast<double>(tb_lag_n_) : 0.0)
-                          << " " << kTbTramoNombre[t] << "_max_ms=" << tb_tramo_max_ms_[t];
-                        tb_tramo_suma_ms_[t] = 0.0;
-                        tb_tramo_max_ms_[t] = 0.0;
-                    }
-                    o << " anomalias:";
-                    for (int i = 0; i < kTbCausas; ++i) {
-                        o << " " << kTbCausaNombre[i] << "=" << tb_anom_[i];
-                        total += tb_anom_[i];
-                        tb_anom_[i] = 0;
-                        tb_detalle_[i] = 0;
-                    }
-                    std::cout << o.str() << std::endl;
-                    std::cout << "[TIMEBASE] secuencia: " << tb_secuencia_.resumen()
-                              << std::endl;  // [TIMEBASE-SEQ-D297] linea propia: no altera [TIMEBASE] resumen
-                    tb_seq_detalle_ = 0;  // [TIMEBASE-SEQ-DET-D297] tope de detalle por periodo
-                    if (tb_secuencia_.invariante() > 0) {
-                        std::cerr << "[TIMEBASE-ANOMALIA] seq_invariante=" << tb_secuencia_.invariante()
-                                  << " (fallo del contador de secuencia, no de los datos)" << std::endl;
-                    }
-                    if (total > 0) {
-                        std::cerr << "[TIMEBASE-ANOMALIA] " << total
-                                  << " eventos con tiempo anomalo en el periodo, fuera de las ventanas: " << o.str()
-                                  << std::endl;
-                    }
-                    tb_lag_n_ = 0;
-                    tb_lag_suma_ms_ = 0.0;
-                    tb_lag_max_ms_ = 0.0;
-                }
-                sombra_eventos_ = 0;
-                sombra_flujo_ = 0;
-                sombra_drop_ = 0;
-                sombra_allow_ = 0;
-                sombra_otro_ = 0;
-                sombra_ultimo_resumen_ = ahora;
+                escribir_resumen_ddos(ahora);
             }
         }
         if (config_.ddos_shadow.enabled && es_flujo) {
@@ -966,6 +876,109 @@ void ZMQSubscriber::handle_message(const void* msg_data, size_t msg_size) {
     }
 }
 
+// [PARADA-ORDENADA-D364] un periodo de contadores a [SOMBRA-DDOS] resumen y sus lineas; los pone a cero. Lo llama
+// handle_message al vencer resumen_s y run() al parar: lo contado desde el ultimo resumen no se pierde.
+void ZMQSubscriber::escribir_resumen_ddos(std::chrono::steady_clock::time_point ahora) {
+    std::cout << "[SOMBRA-DDOS] resumen: habilitada=" << (config_.ddos_shadow.enabled ? 1 : 0)
+              << " eventos=" << sombra_eventos_ << " flujo=" << sombra_flujo_
+              << " final_decision DROP=" << sombra_drop_
+              << " ALLOW=" << sombra_allow_ << " otro_o_vacio=" << sombra_otro_
+              << " ts_evento_min=" << sombra_ts_min_ << " ts_evento_max=" << sombra_ts_max_
+              << " victimas_activas=" << ddos_shadow_.victims() << std::endl;
+    {   // [PROTEGIDOS-D300] linea propia (no altera [SOMBRA-DDOS] resumen); alertas acumuladas
+        const uint64_t* pa = prot_alertas_;
+        const auto vig = config_.protegidos ? config_.protegidos->vigente() : nullptr;
+        std::cout << "[SOMBRA-DDOS] protegidos: alertas=" << (pa[1] + pa[2] + pa[3] + pa[4]) << " dmz=" << pa[1]
+                  << " intranet=" << pa[2] << " externos_criticos=" << pa[3] << " infraestructura=" << pa[4]
+                  << " manifiesto=" << (vig ? "version " + std::to_string(vig->version) : std::string("ninguno"))
+                  << std::endl;
+        prot_detalle_ = 0;
+    }
+    {   // [SOMBRA-AISLADO-D311] linea propia: DROP de victimas que no llegaron a episodio (cerrados en el
+        // periodo) y DROP aun no cerrados al imprimir. Ningun DROP se pierde en silencio.
+        std::cout << "[SOMBRA-DDOS] aislados: drop=" << aisl_drop_ << " victimas=" << aisl_victimas_
+                  << " detalle_omitido=" << aisl_omitidos_
+                  << " drop_pendientes_fuera=" << ddos_shadow_.drop_pendientes_fuera()
+                  << " drop_pendientes_episodio=" << ddos_shadow_.drop_pendientes_episodio() << std::endl;
+        aisl_drop_ = 0;
+        aisl_victimas_ = 0;
+        aisl_detalle_ = 0;
+        aisl_omitidos_ = 0;
+    }
+    {   // [DDOS-MITIGACION-B2-D302] resumen de la mitigacion (linea propia; en dry_run es la unica salida, D2)
+        const std::size_t purgadas = ddos_mitigacion_.purgar(
+            [this](const std::string& d, uint32_t p) { return ddos_shadow_.en_episodio(d, p); });
+        mit_bloquear_total_ += mit_bloquear_;
+        mit_renovar_total_ += mit_renovar_;
+        std::cout << "[DDOS-MITIGACION] resumen: modo="
+                  << (!config_.ddos_mitigacion.habilitada ? "deshabilitada"
+                      : (::argus::protegidos::candado_cerrado(true, config_.protegidos.get())
+                             ? "CANDADO" : (config_.dry_run ? "dry_run" : "ACTIVA")))
+                  << " candado=" << mit_candado_
+                  << " bloquear=" << mit_bloquear_ << " renovar=" << mit_renovar_
+                  << " esperar=" << mit_esperar_ << " rechazo_protegido=" << mit_protegido_
+                  << " rechazo_ip_invalida=" << mit_invalida_
+                  << " bloquear_total=" << mit_bloquear_total_ << " renovar_total=" << mit_renovar_total_
+                  << " victimas_seguidas=" << ddos_mitigacion_.victimas_seguidas()
+                  << " origenes_seguidos=" << ddos_mitigacion_.origenes_seguidos()
+                  << " desbordes=" << ddos_mitigacion_.desbordes() << " purgadas=" << purgadas
+                  << " barrera_total=" << processor_.rechazos_protegidos() << std::endl;
+        if (config_.ddos_mitigacion.habilitada) {
+            avisar_castigo_corto(std::cerr, config_.ddos_escalones_cortos,
+                                 config_.ddos_mitigacion.aviso_castigo_corto_sec);
+        }
+        mit_bloquear_ = 0;
+        mit_renovar_ = 0;
+        mit_esperar_ = 0;
+        mit_protegido_ = 0;
+        mit_invalida_ = 0;
+        mit_candado_ = 0;
+    }
+    {  // [TIMEBASE-D295] retraso sniffer->firewall y anomalias de tiempo del periodo
+        uint64_t total = 0;
+        std::ostringstream o;
+        o << "[TIMEBASE] resumen: retraso_sniffer_fw n=" << tb_lag_n_ << " media_ms="
+          << (tb_lag_n_ ? tb_lag_suma_ms_ / static_cast<double>(tb_lag_n_) : 0.0)
+          << " max_ms=" << tb_lag_max_ms_;
+        for (int t = 0; t < kTbTramos; ++t) {  // [TIMEBASE-D296] D17: tramos
+            o << " " << kTbTramoNombre[t] << "_media_ms="
+              << (tb_lag_n_ ? tb_tramo_suma_ms_[t] / static_cast<double>(tb_lag_n_) : 0.0)
+              << " " << kTbTramoNombre[t] << "_max_ms=" << tb_tramo_max_ms_[t];
+            tb_tramo_suma_ms_[t] = 0.0;
+            tb_tramo_max_ms_[t] = 0.0;
+        }
+        o << " anomalias:";
+        for (int i = 0; i < kTbCausas; ++i) {
+            o << " " << kTbCausaNombre[i] << "=" << tb_anom_[i];
+            total += tb_anom_[i];
+            tb_anom_[i] = 0;
+            tb_detalle_[i] = 0;
+        }
+        std::cout << o.str() << std::endl;
+        std::cout << "[TIMEBASE] secuencia: " << tb_secuencia_.resumen()
+                  << std::endl;  // [TIMEBASE-SEQ-D297] linea propia: no altera [TIMEBASE] resumen
+        tb_seq_detalle_ = 0;  // [TIMEBASE-SEQ-DET-D297] tope de detalle por periodo
+        if (tb_secuencia_.invariante() > 0) {
+            std::cerr << "[TIMEBASE-ANOMALIA] seq_invariante=" << tb_secuencia_.invariante()
+                      << " (fallo del contador de secuencia, no de los datos)" << std::endl;
+        }
+        if (total > 0) {
+            std::cerr << "[TIMEBASE-ANOMALIA] " << total
+                      << " eventos con tiempo anomalo en el periodo, fuera de las ventanas: " << o.str()
+                      << std::endl;
+        }
+        tb_lag_n_ = 0;
+        tb_lag_suma_ms_ = 0.0;
+        tb_lag_max_ms_ = 0.0;
+    }
+    sombra_eventos_ = 0;
+    sombra_flujo_ = 0;
+    sombra_drop_ = 0;
+    sombra_allow_ = 0;
+    sombra_otro_ = 0;
+    sombra_ultimo_resumen_ = ahora;
+}
+
 void ZMQSubscriber::handle_reconnect() {
     stats_.reconnects++;
 
@@ -973,10 +986,11 @@ void ZMQSubscriber::handle_reconnect() {
         "reconnect_interval_ms", current_reconnect_interval_ms_,
         "attempt_number", stats_.reconnects.load());
 
-    // Sleep for backoff interval
-    std::this_thread::sleep_for(
-        std::chrono::milliseconds(current_reconnect_interval_ms_)
-    );
+    // Sleep for backoff interval, a trozos: la parada no espera el intervalo entero [PARADA-ORDENADA-D364]
+    const auto hasta = std::chrono::steady_clock::now() + std::chrono::milliseconds(current_reconnect_interval_ms_);
+    while (running_.load() && std::chrono::steady_clock::now() < hasta) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
 
     // Exponential backoff (double interval, up to max)
     uint32_t new_interval = std::min(
