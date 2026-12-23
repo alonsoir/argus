@@ -7433,7 +7433,7 @@ Medir cuál se usa y unificar.
 ### Nota DAY299 a DEBT-TIMEBASE-SEQ-DELIVERY-ORDER-001
 seq_desorden 6232 / 106867 = 5,8 % a 300 pps (frio_atq300_d299b), en línea con el 5,1 % de DAY298.
 
-### DEBT-PIPELINE-STOP-GRACEFUL-001 — ABIERTA (decisión de Alonso DAY299) [SNIFFER-STOP-D299]
+### DEBT-PIPELINE-STOP-GRACEFUL-001 — CERRADA DAY365 (#303; decisión de Alonso DAY299; ver «DAY364 (tarde y noche)») [SNIFFER-STOP-D299]
 pipeline-stop hacía tmux kill-session de cada componente: SIGHUP, y ninguno lo trataba, así que morían sin su
 parada ordenada (medido DAY299 en el sniffer: 0 líneas [Cleanup] en sniffer.log). Hecho DAY299 para el
 sniffer: target sniffer-stop (SIGTERM, espera SNIFFER_STOP_GRACE_S, SIGKILL de último recurso con aviso),
@@ -9012,7 +9012,7 @@ Commit e2f4bb79 (8e.3e). Fuera del etcd-client todo lo que pide `/kv/...` (rutas
 - `EtcdClient::set_encryption_key` (no-op desde DAY98) y `has_encryption_key`: nadie los llama. Candidatos a borrar, sin
   decidir.
 
-### DEBT-ETCD-CLIENT-TEST-R2-CARRERA-001 — ABIERTA (nueva DAY320, Alonso)
+### DEBT-ETCD-CLIENT-TEST-R2-CARRERA-001 — CERRADA DAY365 (#302; nueva DAY320, Alonso; ver «DAY364 (tarde y noche)»)
 `test_etcd_cliente_tls` (DAY316, mantenedor G1-G3) falla de vez en cuando en R2 ("el etcd-server aparece: se registra
 en <= 1 latido y sube la config del JSON de arranque"). Medido DAY320 en el banco, en el árbol base 2cc8c344 sin ningún
 cambio: 1 de 30 y 1 de 60 ejecuciones, más 1 en la matriz. Con R2 instrumentado en una copia aparte: en los 60 casos el
@@ -11490,7 +11490,7 @@ una rama de archivo; EMECAS+++ verde desde cero.
   periodo; ahora, los contadores.
 - **DEBT-ML-RESUMEN-INTERVALO-JSON-001 — ABIERTA (nueva DAY347, menor)**: `kSummaryInterval` (10 s) del ml-detector
   está fijado en `zmq_handler.cpp:213`, fuera del JSON.
-- **DEBT-REINICIO-R1-COLA-001 — ABIERTA (nueva DAY347, menor)**: R1 suma los `DROP=` de los resúmenes del firewall; un
+- **DEBT-REINICIO-R1-COLA-001 — CERRADA DAY365 (#303; nueva DAY347; ver «DAY364 (tarde y noche)»)**: R1 suma los `DROP=` de los resúmenes del firewall; un
   DROP después del último resumen no entra (con logs fabricados, 3 de cola dan diferencia 3). R1 no ha fallado nunca
   en los EMECAS guardados.
 - **DEBT-TEST-IPS-REALES-LAB-001 — ABIERTA (nueva DAY347, menor)**: revisar los demás tests con root y los E2E que
@@ -12952,3 +12952,106 @@ cuatro componentes tienen `--check-config`.
   también en `scripts/testing/`.
 - **Una explicación también se calcula**: dije que «casi toda» la diferencia de tiempo estaba en levantar, provisionar y
   compilar; con la primera corrida es algo más de la mitad.
+
+## DAY364 (tarde y noche) — Jenkins sin root, parada ordenada y caché de Debian [JENKINS-SIN-ROOT-D364] [PARADA-ORDENADA-D364] [CACHE-DEBIAN-D364]
+
+Tres ramas apiladas, un PR por tema: **#302** (`fix/d364-jenkins-sin-root`), **#303** (`fix/d364-parada-ordenada`) y **#304**
+(`fix/d364-cache-debian`). Un solo EMECAS+++ sobre la punta, `afb113ce`, el 23-dic: **VERDE en 5h29m16s** (77 pasos; ver DAY365).
+
+### Los dos EMECAS que cayeron antes, y por qué
+- **16:16 a 18:08 (1h52m33s), en `test-all`**: `test_etcd_cliente_tls`, caso R2. DEBT-ETCD-CLIENT-TEST-R2-CARRERA-001 (DAY320):
+  el test miraba el log antes de que el cliente escribiera la línea. Medido fuera del lab: el test viejo, 7 fallos de 200, todos
+  en R2; con la carrera forzada (100 ms), fallan R2 y también R4. Arreglado en los dos: 0 de 200.
+- **19:36 a 22:48 (3h11m47s), en `lab-e2e`**: R1 del reinicio «antes», 8683 marcas del ml-detector y 8677 `DROP` en los
+  resúmenes del firewall. DEBT-REINICIO-R1-COLA-001 (DAY347): 6 alertas de origen protegido (.12 -> .1, en 0,5 s) después del
+  último resumen; el firewall murió sin escribirlo. No se perdió ningún evento, solo la cuenta.
+
+### Jenkins y Ansible sin root (DEBT-DESPLIEGUE-SIN-ROOT-001, PR 1 de 3)
+- Decisión de Alonso: **opción A**. Jenkins es `jenkins`, sin sudo; cada máquina valida y aplica su configuración con una orden
+  propia y limitada (`argus-aplicar-config`, PR 2), porque sin root no se leen las claves PEM ni `isolate.json`; después, fuera
+  el `become` general de `etcd_cluster.yml` y el `NOPASSWD: ALL` de `argus-deploy` (PR 3).
+- Hecho: `jenkins_instalar.sh` sin `User=root`; `clave_despliegue.sh` crea el usuario si falta y traslada la clave de `/root/.ssh` a
+  `/var/lib/jenkins/.ssh`; `deploy-configs` y `etcd-cluster-deploy` corren Ansible como `jenkins`; `test-jenkins-sin-root` (14 PASA).
+- **DEBT-DESPLIEGUE-SSH-CERTIFICADOS-001 — NUEVA DAY364** (tras el PR2c; decisión de Alonso): certificados SSH de vida corta
+  firmados por Vault en vez de una clave fija, con un acceso de emergencia fuera de línea.
+
+### Parada ordenada (DEBT-REINICIO-R1-COLA-001 y DEBT-PIPELINE-STOP-GRACEFUL-001)
+- El firewall y el ml-detector escriben su último resumen al parar y tratan SIGHUP como SIGTERM. `main` del firewall espera al hilo
+  que recibe (iba suelto, con `detach`), y su manejador de señales ya no escribe en el log. `FirewallLogger::stop()` esperaba
+  siempre 5 s (miraba `joinable()`, que no cambia al acabar el hilo). `test_parada_resumen` (6).
+- `pipeline-stop` los para con `scripts/parar_componente.sh`: SIGTERM, hasta 15 s y, si no, SIGKILL con aviso.
+  `test-parar-componente` (9), en el EMECAS. El etcd-server no entra: es una unidad de systemd en control-1.
+- En el `pipeline-stop` anterior, `$$s` iba sin escapar y a la VM llegaba `tmux kill-session -t` sin nombre. Los procesos morían
+  igual (`vivos=0`); por qué, sin medir.
+- **Parar no borra nada del kernel** (leído en el código): los destructores de `IPSetWrapper` e `IPTablesWrapper` no hacen nada, y
+  al arrancar, un ipset que ya existe se conserva. Lo que sí se pierde: la reincidencia (`strike_states_`), que solo está en
+  memoria, y los ipsets y reglas al apagar la VM.
+- **DEBT-FW-ESTADO-PERSISTENTE-001 — NUEVA DAY364** (petición de Alonso): guardar en disco, de forma ordenada, los ipsets y la
+  reincidencia, y recrearlos al arrancar, con opción en el JSON. Junta lo aceptado sobre el volcado de `strike_states_`. Por decidir
+  en el diseño: el tiempo de castigo sigue corriendo con la máquina apagada (se guarda la hora de fin, no los segundos que
+  quedan); lo restaurado pasa otra vez por el manifiesto de protegidos; el fichero va firmado y vigilado por Falco, porque quien lo
+  escriba decide a quién se bloquea; un fichero ausente, viejo o ilegible avisa y no impide arrancar; volcado también periódico,
+  para un corte de luz; coste lineal en entradas. Un test: parar, apagar, arrancar y comparar los dos volcados.
+
+### Caché de Debian (DEBT-LAB-CACHE-DEBIAN-001 — NUEVA DAY364 y CERRADA DAY365, #304)
+- Medido: cada EMECAS bajaba 1952 paquetes (2013 MB) de `snapshot.debian.org` y solo 744 distintos (621 MB).
+- `dist/cache-debian/` (fuera de git) se conserva entre corridas. **apt no vuelve a comprobar el hash de un `.deb` que ya está en su
+  caché, solo el tamaño** (medido con un byte cambiado): lo comprueba `cache_debian.sh` contra los índices firmados, justo antes de
+  instalar; si no coincide, para la instalación y lo borra. `test-cache-debian` (15), en el EMECAS.
+- En su primer EMECAS bajó 947 y no 0: la caja recién creada no trae `/var/cache/apt/archives` y no enlazaba nada en el primer
+  arranque (118 por VM); los otros 3, de `clang-tidy`, no estaban sembrados. Arreglado y probado en `control-3` desde cero: 0.
+- `make cache-debian-vaciar`, solo al subir `argus_debian_snapshot`.
+
+### Otras
+- Deseo de Alonso, sin fecha: que aRGus forme parte de Debian. Antes, inventario de dependencias que no están en Debian.
+
+### Lecciones DAY364 (tarde y noche)
+- **Una deuda «menor» que tira el EMECAS cuesta un EMECAS**: las dos caídas estaban apuntadas (DAY320, DAY347). Repasar las
+  intermitencias conocidas del gate antes que otras menores.
+- **Lo que cambia el primer arranque se prueba en una VM recién creada antes del EMECAS**: `vagrant destroy -f control-3` y
+  `vagrant up control-3 --provision-with ...`, unos minutos.
+- **Un test que prepara el directorio que en la realidad falta no prueba nada de eso**: el de la caché lo creaba él.
+- **La duración de un test también es un dato**: `test_parada_resumen` pasaba en 10,38 s y ahí estaban los 5 s de más por parada.
+- **Contar por las líneas del log deja fuera lo que va a `/dev/null`**: predije 744 paquetes y eran 746.
+
+## DAY365 — el EMECAS+++ de la pila de DAY364 y lo que le cuesta al Mac [EMECAS-DESGASTE-D365]
+
+EMECAS+++ del 23-dic, 09:37:20 a 15:06:36: **VERDE en 5h29m16s**, 77 pasos, sobre `afb113ce` (`emecas_20261223_093720.log`). Mergeados
+#302, #303 y #304; main en `f205b2a8`. `git diff --stat afb113ce main`, vacío (árbol `3c9f94a1`).
+
+### Medido en la corrida
+- R1 del reinicio, diferencia 0 en los tres modos: antes 8427, ordenada 18374, kill9 18470.
+- 0 paquetes bajados de `snapshot.debian.org` y 0 rechazados en las 8 VMs.
+- `mitre-check`: 1223 flujos corroborados entre sensores, invariante 0.
+- 13m40s más que la de DAY364, con tres pasos más (`test-jenkins-sin-root`, `test-parar-componente`, `test-cache-debian`). El
+  progreso dice `/74`: el total sale de la corrida anterior.
+- Zeek 9.0.2-0 (solo se fija la serie 9.0).
+
+### Lo que le cuesta al Mac (`medir_mac.sh`, una muestra por minuto, 329 muestras; todo el Mac, no solo el EMECAS)
+- **298 002 MB escritos** (contador de `ioreg`, sin contrastar con otra herramienta) y 225 164 MB leídos. Por paso, aproximado:
+  `lab-e2e` 106 524 (35,7 %), `vagrant-provision` 56 722 (19,0 %), `audit` 27 571 (9,3 %), `vagrant-up` 24 892 (8,4 %),
+  `bootstrap` 13 260, `mitre-check` 11 286, `test-all` 9 425. Mediana, 778 MB por minuto; máximo, 9 878, en `vagrant-provision`.
+- CPU limitada por macOS (`CPU_Speed_Limit` < 100) en 325 de 329 muestras: media 61,0 %, mínimo 48 %. Batería, 30,7 °C como mucho.
+  Causa, sin saber: Alonso lleva el Mac a revisar.
+- Carga a 5 min hasta 11,33; swap hasta 3650 MB. El umbral de swap (4096) solo se comprueba al arrancar.
+
+### Decisiones de Alonso (DAY365)
+- **Hace falta un servidor propio para los EMECAS**, y que el Mac dure unos años más. Bajar también lo que se escribe en disco.
+- **Hasta tenerlo, un EMECAS por pila**: ramas apiladas, un tema por PR y un solo EMECAS+++ sobre la punta. Con el servidor, se
+  vuelve a un EMECAS por PR.
+
+### Deudas
+- **DEBT-EMECAS-MAQUINA-PROPIA-001 — NUEVA DAY365**: el EMECAS en otra máquina, sobre su propio clon y en un commit fijo; hoy las VMs
+  montan la carpeta de trabajo y el repo queda congelado mientras corre. Las 8 VMs suman 20 480 MB de RAM y 20 vCPU (`Vagrantfile`
+  y `argus_dev.yml`), y son amd64: no valen Apple Silicon ni ARM. Propuesta: x86-64 de 8 núcleos o más, 64 GB (mínimo 32),
+  NVMe de 1 TB con buen TBW, buena refrigeración y Debian o similar. El N100 del inventario es para el borde, no para esto. Antes de
+  comprarla, un PR con lo que depende de macOS: `recursos_anfitrion.py` (`sysctl` de macOS; un dato sin leer es una falta),
+  `caffeinate` en `emecas_run.sh` y los demás scripts; y cómo se lanza y se vigila por SSH. Al llegar, un EMECAS+++ completo como
+  referencia de tiempos.
+- **DEBT-EMECAS-ANFITRION-POR-PASO-001, AMPLIADA DAY365**: ya hay una medida por minuto fuera del repo. Siguiente: qué escribe tanto
+  (los discos de las VMs, compilar en `/vagrant` o el swap), contrastar el total con `smartctl` antes y después de una corrida, y
+  solo entonces decidir qué se recorta.
+
+### Lecciones DAY365
+- **Un límite se lee en el código antes de decir qué hace**: dije que el swap «corta» el EMECAS a 4096 MB y solo se mira al empezar.
+- **El prompt de continuidad se cierra al final del día, no con el último PR de docs**: el de DAY365 no recogía tres ramas.
