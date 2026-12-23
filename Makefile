@@ -1418,6 +1418,7 @@ emecas:
 	@$(EMECAS_PASO) test-python-apt -- $(MAKE) test-python-apt
 	@$(EMECAS_PASO) test-apt-oficial-reintento -- $(MAKE) test-apt-oficial-reintento
 	@$(EMECAS_PASO) test-apt-deb-fijado -- $(MAKE) test-apt-deb-fijado
+	@$(EMECAS_PASO) test-cache-debian -- $(MAKE) test-cache-debian
 	@$(EMECAS_PASO) test-ml-entreno -- $(MAKE) test-ml-entreno
 	@$(EMECAS_PASO) test-pyarrow-instalar -- $(MAKE) test-pyarrow-instalar
 	@$(EMECAS_PASO) test-semgrep-instalar -- $(MAKE) test-semgrep-instalar
@@ -1627,6 +1628,29 @@ cache-descargas-vaciar:
 
 test-apt-deb-fijado:
 	@bash scripts/vigilancia/test_apt_deb_fijado.sh
+
+# [CACHE-DEBIAN-D364] DEBT-LAB-CACHE-DEBIAN-001 (decisión de Alonso DAY364): los .deb de Debian se conservan entre corridas en
+# dist/cache-debian/ (unos 620 MB) para no bajarlos 8 veces de snapshot.debian.org en cada EMECAS; los comprueba
+# scripts/emecas/cache_debian.sh. El EMECAS no la vacía.
+#   cache-debian-vaciar   la vacía: al subir argus_debian_snapshot (los de la fecha vieja sobran) o para probar sin caché
+#   cache-debian-sembrar  la llena con lo que ya tienen las VMs encendidas, sin usar la red
+#   test-cache-debian     (defender) la comprobación, con ficheros de juguete: también que rechaza un paquete manipulado
+.PHONY: cache-debian-vaciar cache-debian-sembrar test-cache-debian
+CACHE_DEBIAN_VMS := defender client suricata zeek wazuh control-1 control-2 control-3
+cache-debian-vaciar:
+	@mkdir -p dist/cache-debian
+	@find dist/cache-debian -mindepth 1 -maxdepth 1 -name '*.deb' -delete
+	@echo "[CACHE-DEBIAN-D364] dist/cache-debian/ vacío"
+
+cache-debian-sembrar:
+	@for v in $(CACHE_DEBIAN_VMS); do echo "── $$v"; \
+	  vagrant ssh $$v -c "sudo bash /vagrant/scripts/emecas/cache_debian.sh instalar /vagrant/dist/cache-debian && sudo bash /vagrant/scripts/emecas/cache_debian.sh recoger /vagrant/dist/cache-debian" < /dev/null || exit 1; \
+	done
+	@echo "[CACHE-DEBIAN-D364] $$(find dist/cache-debian -name '*.deb' | wc -l | tr -d ' ') paquetes, $$(du -sh dist/cache-debian | cut -f1)"
+
+test-cache-debian:
+	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
+	  vagrant ssh defender -c "bash /vagrant/scripts/emecas/test_cache_debian.sh" < /dev/null
 
 # [ML-ENTRENO-D337] ml-entreno (opcional, fuera del EMECAS): el entorno de entrenamiento de las cabezas ML en el
 # defender, en el venv /opt/argus/ml-entreno, desde provisioning/ml-entreno/requirements.txt (el cierre entero, con
