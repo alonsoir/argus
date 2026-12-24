@@ -1391,6 +1391,8 @@ emecas:
 	@$(EMECAS_PASO) test-argus-infra -- $(MAKE) test-argus-infra
 	@# [JENKINS-SIN-ROOT-D364] ni Jenkins ni Ansible, como root; antes de los dos tests que despliegan con esa clave
 	@$(EMECAS_PASO) test-jenkins-sin-root -- $(MAKE) test-jenkins-sin-root
+	@# [APLICAR-CONFIG-D366] la orden con la que se despliega, con el etcd-server en marcha
+	@$(EMECAS_PASO) test-aplicar-config -- $(MAKE) test-aplicar-config
 	@# [EMECAS-PLANO-CONTROL-D327] DEBT-EMECAS-PLANO-CONTROL-001 (decisión de Alonso DAY326): el clúster etcd de verdad y
 	@# su reinicio de uno en uno, en cada EMECAS. Medido DAY327: 55 s y 198 s; 0 CRITICAL de Falco; sus trazas Notice
 	@# (495 en control-1) quedan antes de falco-silencio y fuera de la ventana de C8 de lab-e2e-vigilancia
@@ -2719,6 +2721,14 @@ test-argus-infra:
 test-jenkins-sin-root:
 	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
 	  vagrant ssh defender -c "sudo bash /vagrant/scripts/jenkins/test_jenkins_sin_root.sh" < /dev/null
+
+# [APLICAR-CONFIG-D366] (Mac): argus-aplicar-config, la única orden con sudo del despliegue. Primero sus unittest, con
+# componentes de mentira; después, en control-1, con el sudo, el etcd-server y el systemd de verdad
+.PHONY: test-aplicar-config
+test-aplicar-config:
+	@L=$$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null); \
+	  perl scripts/emecas/con_limite.pl $$L vagrant ssh control-1 -c "cd /tmp && python3 -I /vagrant/scripts/despliegue/test_argus_aplicar_config.py" < /dev/null && \
+	  perl scripts/emecas/con_limite.pl $$L vagrant ssh control-1 -c "sudo bash /vagrant/scripts/despliegue/test_aplicar_config_vm.sh" < /dev/null
 
 # [CLAVE-BRONCE-D326] (Mac): tests de scripts/bronze_key/clave_bronce.py (unittest, biblioteca estándar, sin red) con el
 # Python del defender, donde se ejecuta la orden: el bloque etcd del JSON, la respuesta de /secrets/valid/{c} y la orden.

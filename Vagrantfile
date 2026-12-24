@@ -1799,6 +1799,10 @@ print("✅ vault-server: argus-transit/keys/%s ed25519, exportable=False, deleti
     DEPLOY_ACCESS
 
     if primero  # [PLANO-CONTROL-D324] etcd-server y argus-infra: solo control-1 (PR2d); la vigilancia, en todos
+    # [APLICAR-CONFIG-D366] DEBT-DESPLIEGUE-SIN-ROOT-001: argus-aplicar-config, la única orden con sudo del despliegue
+    # (deploy_configs.yml). Qué componentes lleva este nodo, en provisioning/aplicar-config/control.json
+    etcd.vm.provision "shell", name: "aplicar-config", run: "always",
+      inline: "bash /vagrant/scripts/despliegue/argus_aplicar_config_instalar.sh control"
     # [ETCD-SERVER-UNIT-D317] DEBT-ETCD-HA-TLS-RAFT-001 paso 6a (decisión 5 de Alonso, DAY317): el etcd-server corre aquí como
     # servicio systemd, junto a etcd y Vault. El binario y el JSON NO los pone Vagrant (el binario se compila en el defender
     # tras bootstrap): los dejan d312_etcd_vm_deploy.sh y make deploy-configs. Sin ellos la unidad queda habilitada pero
