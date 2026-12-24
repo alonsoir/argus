@@ -8,6 +8,8 @@
 #   T3 falla cuando debe (IP): con una copia del group_vars donde control-2 cambia de IP, 'nodos' falla nombrando el
 #      certificado y la IP nueva, y no toca el certificado.
 #   T4 falla cuando debe (CA): un certificado de nodo firmado por OTRA CA hace fallar 'nodos' (comprobar: verify).
+#   T5 una PKI recién creada (init y nodos) tiene todos los ficheros que el Vagrantfile copia de ARGUS_PKI_DIR
+#      [EMECAS-LINUX-D366]: en una máquina nueva no hay otra. Y si falta uno, lo ve.
 set -u
 LC_ALL=C; export LC_ALL
 PKI_SH=scripts/etcd_ha/d312_pki.sh
@@ -76,4 +78,14 @@ cp "$T/otra/vault-control-1.crt" "$P/vault-control-1.crt"; cp "$T/otra/vault-con
 if bash "$PKI_SH" nodos "$P" > "$T/n4.txt" 2>&1; then cat "$T/n4.txt"; falla "T4: con un certificado de otra CA debía fallar"; fi
 grep -q "vault-control-1.crt .*verify=FALLA" "$T/n4.txt" || { cat "$T/n4.txt"; falla "T4: falló, pero no por el verify de vault-control-1.crt"; }
 echo "[TEST-PKI-NODOS] T4 PASA: un certificado de otra CA hace fallar (verify=FALLA en vault-control-1.crt)"
+
+# T5
+ruby -e 'puts File.binread("Vagrantfile").scan(/%w\[([^\]]*)\]\.each do \|f\|(.*?)^\s*end\b/m).select { |_, c| c.include?("ARGUS_PKI_DIR") }.flat_map { |l, _| l.split }.uniq' > "$T/pide.txt"
+awk -F'\t' '$1 == "nodo" {print "etcd-" $2 ".crt"; print "etcd-" $2 ".key"}' "$T/lista.txt" >> "$T/pide.txt"
+grep -qx 'sniffer.key' "$T/pide.txt" && grep -qx 'vault.crt' "$T/pide.txt" && grep -qx 'argus-vault-unseal.key' "$T/pide.txt" \
+  || { cat "$T/pide.txt"; falla "T5: no se ha leído la lista del Vagrantfile"; }
+faltan() { while read -r f; do [ -s "$1/$f" ] || echo "$f"; done < "$T/pide.txt"; }
+F=$(faltan "$T/otra"); [ -z "$F" ] || falla "T5: el Vagrantfile pide y la PKI nueva no tiene: $(echo $F)"
+rm "$T/otra/sniffer.key"; [ "$(faltan "$T/otra")" = sniffer.key ] || falla "T5: no ve que falta sniffer.key"
+echo "[TEST-PKI-NODOS] T5 PASA: una PKI nueva tiene los $(wc -l < "$T/pide.txt" | tr -d ' ') ficheros que pide el Vagrantfile"
 echo "[TEST-PKI-NODOS] RESULTADO PASA"

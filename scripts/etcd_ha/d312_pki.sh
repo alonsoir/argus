@@ -114,7 +114,8 @@ case "$MODO" in
     # etcd necesita también clientAuth: su pasarela interna se conecta a su propio puerto (medido DAY312) y, en el PR2, los peers
     firmar etcd          etcd          etcd        "serverAuth,clientAuth" "DNS:localhost,IP:127.0.0.1"
     # Clientes: una instancia por rol en el PR1 (CN = OU = nombre con el que cada componente se registra hoy)
-    for r in sniffer ml-detector firewall-acl-agent admin argus-infra argus-vault-unseal; do firmar "$r" "$r" "$r" clientAuth ""; done
+    # [EMECAS-LINUX-D366] todos los que pide el Vagrantfile (test_pki_nodos.sh, T5): el del conversor solo se creaba a mano
+    for r in sniffer ml-detector firewall-acl-agent bronze-to-gold-converter admin argus-infra argus-vault-unseal; do firmar "$r" "$r" "$r" clientAuth ""; done
     comprobar
     ;;
   cliente)
