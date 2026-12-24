@@ -1,8 +1,8 @@
 #!/usr/bin/python3 -I
-# scripts/emecas/recursos_anfitrion.py — [RECURSOS-ANFITRION-D327] comprobación de los recursos del Mac anfitrión antes
+# scripts/emecas/recursos_anfitrion.py — [RECURSOS-ANFITRION-D327] comprobación de los recursos del anfitrión antes
 # de EMECAS y de lab-e2e (decisión de Alonso DAY325: «los recursos que permiten respirar al laboratorio»; si faltan,
 # avisa y NO arranca, diciendo que es por falta de recursos, para parar esos procesos o relanzar en otro momento).
-# Solo biblioteca estándar; macOS (sysctl). En otro sistema las medidas no se pueden leer: NO MEDIDO y no arranca.
+# Solo biblioteca estándar; macOS (sysctl) y Linux (/proc) [EMECAS-LINUX-D366]. En otro sistema: NO MEDIDO y no arranca.
 #   python3 -I scripts/emecas/recursos_anfitrion.py PERFIL [--config RUTA]      (make anfitrion-recursos)
 # rc 0 PASA, 1 FALLA (falta un recurso o no se pudo medir), 2 uso.
 # Perfiles (medido DAY327, MacBook Pro de 16 hilos y 32 GB):
@@ -17,16 +17,19 @@
 #            Separan la carga (8 frente a 46) y la presión de memoria.
 # Qué se mide:
 #   carga_5min        media de carga a 5 minutos (os.getloadavg)
-#   swap_usado_mb     swap en uso, MB (sysctl vm.swapusage)
-#   presion_memoria   nivel de presión de memoria de macOS: 1 normal, 2 aviso, 4 crítico (kern.memorystatus_vm_pressure_level)
+#   swap_usado_mb     swap en uso, MB (macOS: sysctl vm.swapusage; Linux: SwapTotal - SwapFree de /proc/meminfo)
+#   presion_memoria   nivel de presión de memoria de macOS: 1 normal, 2 aviso, 4 crítico (kern.memorystatus_vm_pressure_level).
+#                     Solo macOS: en Linux no hay equivalente (PSI es otra magnitud) y se dice «no aplica»
 #   nivel_memoria     porcentaje de memoria disponible según macOS, 0-100 (kern.memorystatus_level). Los GB «libres» de
-#                     vm_stat no sirven con VMs: su memoria sale como inactiva.
+#                     vm_stat no sirven con VMs: su memoria sale como inactiva. Linux: MemAvailable / MemTotal.
+#                     Los umbrales son los medidos en el Mac: en la máquina Linux hay que volver a medirlos.
 #   disco_libre_gb    GB libres en el disco del repo
 # El JSON es la ley (scripts/emecas/recursos_anfitrion.json): un umbral por medida y perfil. Campo ausente o mal
 # formado: se aplica el defecto de aquí (los mismos valores del JSON) avisando con campo, formato y límites, y se
 # sigue. Cada umbral se escribe con su valor y de dónde sale (JSON o defecto).
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -44,14 +47,19 @@ CAMPOS = (
     ("nivel_memoria_min", "min", 0, 100, 70, 60, "nivel de memoria disponible (%)"),
     ("disco_libre_gb_min", "min", 1, 100000, 50, 50, "disco libre (GB)"),
 )
+SOLO_MACOS = ("presion_memoria_max",)
 UNIDADES = {"K": 1.0 / 1024, "M": 1.0, "G": 1024.0}
+
+
+def campos(sistema):
+    return [c for c in CAMPOS if sistema != "Linux" or c[0] not in SOLO_MACOS]
 
 
 def pinta_(s):
     print("[RECURSOS] " + s)
 
 
-def umbrales(perfil, ruta, pinta=pinta_):
+def umbrales(perfil, ruta, pinta=pinta_, sistema="Darwin"):
     """{campo: valor} del perfil; lo que falte o esté mal, el defecto, avisando. El proceso sigue siempre."""
     datos, motivo = {}, None
     try:
@@ -68,7 +76,7 @@ def umbrales(perfil, ruta, pinta=pinta_):
     if motivo:
         pinta("AVISO %s: %s; se aplican TODOS los defectos del código" % (ruta, motivo))
     u = {}
-    for campo, _s, lo, hi, d_em, d_lab, _q in CAMPOS:
+    for campo, _s, lo, hi, d_em, d_lab, _q in campos(sistema):
         d = d_em if perfil == "emecas" else d_lab
         v = datos.get(campo)
         if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
@@ -96,20 +104,34 @@ def swap_mb(texto):
     return float(m.group(1).replace(",", ".")) * UNIDADES[m.group(2)] if m else None
 
 
+def meminfo(ruta="/proc/meminfo"):
+    """{campo: kB} de /proc/meminfo; {} si no se puede leer."""
+    try:
+        with open(ruta, encoding="ascii", errors="replace") as f:
+            return {m.group(1): int(m.group(2)) for m in (re.match(r"(\w+):\s+([0-9]+) kB$", l.rstrip("\n")) for l in f) if m}
+    except OSError:
+        return {}
+
+
 def entero(texto):
     return int(texto) if texto is not None and re.match(r"^[0-9]+$", texto) else None
 
 
-def medir(lee=sysctl, carga=os.getloadavg, disco=shutil.disk_usage, raiz="."):
+def medir(lee=sysctl, carga=os.getloadavg, disco=shutil.disk_usage, raiz=".", sistema="Darwin", memoria=meminfo):
     """{medida: número o None (no medido)}."""
     m = {}
     try:
         m["carga_5min"] = float(carga()[1])
     except (OSError, AttributeError, IndexError, TypeError, ValueError):
         m["carga_5min"] = None
-    m["swap_usado_mb"] = swap_mb(lee("vm.swapusage"))
-    m["presion_memoria"] = entero(lee("kern.memorystatus_vm_pressure_level"))
-    m["nivel_memoria"] = entero(lee("kern.memorystatus_level"))
+    if sistema == "Linux":
+        i = memoria()
+        m["swap_usado_mb"] = (i["SwapTotal"] - i["SwapFree"]) / 1024.0 if "SwapTotal" in i and "SwapFree" in i else None
+        m["nivel_memoria"] = 100 * i["MemAvailable"] // i["MemTotal"] if i.get("MemTotal") and "MemAvailable" in i else None
+    else:
+        m["swap_usado_mb"] = swap_mb(lee("vm.swapusage"))
+        m["presion_memoria"] = entero(lee("kern.memorystatus_vm_pressure_level"))
+        m["nivel_memoria"] = entero(lee("kern.memorystatus_level"))
     try:
         m["disco_libre_gb"] = disco(raiz).free / float(1024 ** 3)
     except (OSError, AttributeError):
@@ -117,10 +139,10 @@ def medir(lee=sysctl, carga=os.getloadavg, disco=shutil.disk_usage, raiz="."):
     return m
 
 
-def comprobar(u, m, pinta=pinta_):
+def comprobar(u, m, pinta=pinta_, sistema="Darwin"):
     """Lista de faltas (vacía = PASA). Una medida sin leer es una falta: un «no lo sé» no deja arrancar."""
     faltas = []
-    for campo, sentido, _lo, _hi, _de, _dl, que in CAMPOS:
+    for campo, sentido, _lo, _hi, _de, _dl, que in campos(sistema):
         medida = campo.rsplit("_", 1)[0]
         v, lim = m.get(medida), u[campo]
         if v is None:
@@ -135,9 +157,10 @@ def comprobar(u, m, pinta=pinta_):
     return faltas
 
 
-def glotones(pinta=pinta_):
+def glotones(pinta=pinta_, sistema=None):
     """Al fallar: los procesos que más CPU y más memoria usan, para saber qué parar. Si no se puede, nada."""
-    for titulo, orden in (("más CPU", "-r"), ("más memoria", "-m")):
+    linux = (sistema or platform.system()) == "Linux"
+    for titulo, orden in (("más CPU", "--sort=-pcpu" if linux else "-r"), ("más memoria", "--sort=-rss" if linux else "-m")):
         try:
             p = subprocess.run(["ps", "-Ao", "pcpu,rss,comm", orden], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                env=dict(os.environ, LC_ALL="C"), timeout=10)
@@ -151,7 +174,7 @@ def glotones(pinta=pinta_):
                 pinta("    %6s %7d  %s" % (c[0], int(c[1]) // 1024, c[2][-90:]))
 
 
-def main(a, pinta=pinta_, medidor=medir, extra=glotones):
+def main(a, pinta=pinta_, medidor=None, extra=glotones, sistema=None):
     ruta = CONFIG
     if len(a) == 3 and a[1] == "--config":
         ruta, a = a[2], a[:1]
@@ -159,14 +182,18 @@ def main(a, pinta=pinta_, medidor=medir, extra=glotones):
         pinta("uso: recursos_anfitrion.py %s [--config RUTA]" % "|".join(PERFILES))
         return 2
     perfil = a[0]
-    pinta("perfil=%s (%s) config=%s" % (perfil, "el Mac sin el lab" if perfil == "emecas" else "el Mac con el lab arriba", ruta))
-    u = umbrales(perfil, ruta, pinta)
-    faltas = comprobar(u, medidor(), pinta)
+    sistema = sistema or platform.system()
+    pinta("perfil=%s (%s) sistema=%s config=%s" % (
+        perfil, "sin el lab" if perfil == "emecas" else "con el lab arriba", sistema, ruta))
+    if sistema == "Linux":
+        pinta("%s: no aplica en Linux" % ", ".join(SOLO_MACOS))
+    u = umbrales(perfil, ruta, pinta, sistema)
+    faltas = comprobar(u, medidor() if medidor else medir(sistema=sistema), pinta, sistema)
     if not faltas:
         pinta("RESULTADO PASA: el anfitrión tiene recursos para el perfil %s" % perfil)
         return 0
     pinta("RESULTADO FALLA: NO se arranca por falta de recursos disponibles en el anfitrión: " + "; ".join(faltas))
-    pinta("cierra lo que esté ocupando el Mac o relanza en un momento más tranquilo")
+    pinta("cierra lo que esté ocupando el anfitrión o relanza en un momento más tranquilo")
     extra(pinta)
     return 1
 
