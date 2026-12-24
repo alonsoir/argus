@@ -1393,6 +1393,7 @@ emecas:
 	@$(EMECAS_PASO) test-jenkins-sin-root -- $(MAKE) test-jenkins-sin-root
 	@# [APLICAR-CONFIG-D366] la orden con la que se despliega, con el etcd-server en marcha
 	@$(EMECAS_PASO) test-aplicar-config -- $(MAKE) test-aplicar-config
+	@$(EMECAS_PASO) test-argus-deploy -- $(MAKE) test-argus-deploy
 	@# [EMECAS-PLANO-CONTROL-D327] DEBT-EMECAS-PLANO-CONTROL-001 (decisión de Alonso DAY326): el clúster etcd de verdad y
 	@# su reinicio de uno en uno, en cada EMECAS. Medido DAY327: 55 s y 198 s; 0 CRITICAL de Falco; sus trazas Notice
 	@# (495 en control-1) quedan antes de falco-silencio y fuera de la ventana de C8 de lab-e2e-vigilancia
@@ -2729,6 +2730,18 @@ test-aplicar-config:
 	@L=$$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null); \
 	  perl scripts/emecas/con_limite.pl $$L vagrant ssh control-1 -c "cd /tmp && python3 -I /vagrant/scripts/despliegue/test_argus_aplicar_config.py" < /dev/null && \
 	  perl scripts/emecas/con_limite.pl $$L vagrant ssh control-1 -c "sudo bash /vagrant/scripts/despliegue/test_aplicar_config_vm.sh" < /dev/null
+
+# [ARGUS-DEPLOY-LIMITADO-D366] (Mac): argus-etcd-nodo (unittest, en el primer nodo) y, en cada nodo del plano de control, que
+# argus-deploy no puede ejecutar como root nada más que las órdenes del despliegue
+.PHONY: test-argus-deploy
+test-argus-deploy:
+	@L=$$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null); \
+	  N=$$(ruby scripts/etcd_ha/nodos_control.rb nodos ansible/inventory/group_vars/argus_dev.yml Vagrantfile | awk -F'\t' '$$1 == "nodo" {print $$2}'); \
+	  [ -n "$$N" ] || { echo "❌ test-argus-deploy: sin nodos"; exit 1; }; \
+	  perl scripts/emecas/con_limite.pl $$L vagrant ssh $$(echo $$N | cut -d' ' -f1) -c "cd /tmp && python3 -I /vagrant/scripts/despliegue/test_argus_etcd_nodo.py" < /dev/null || exit 1; \
+	  for n in $$N; do \
+	    perl scripts/emecas/con_limite.pl $$L vagrant ssh $$n -c "sudo bash /vagrant/scripts/despliegue/test_argus_deploy_vm.sh" < /dev/null || exit 1; \
+	  done
 
 # [CLAVE-BRONCE-D326] (Mac): tests de scripts/bronze_key/clave_bronce.py (unittest, biblioteca estándar, sin red) con el
 # Python del defender, donde se ejecuta la orden: el bloque etcd del JSON, la respuesta de /secrets/valid/{c} y la orden.

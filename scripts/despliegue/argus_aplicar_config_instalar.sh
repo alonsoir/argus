@@ -5,7 +5,7 @@
 #   scripts/despliegue/argus_aplicar_config.py -> /usr/local/sbin/argus-aplicar-config        0755 root
 #   provisioning/aplicar-config/MAQUINA.json   -> /etc/argus-aplicar-config/config.json        0644 root
 #   /etc/sudoers.d/argus-aplicar-config: argus-deploy puede ejecutar esa orden con cada componente de la configuración, y
-#   con nada más (ni otros argumentos ni otra orden). Hasta el PR 3 convive con el NOPASSWD: ALL de argus-deploy.
+#   con nada más (ni otros argumentos ni otra orden).
 # Todo se comprueba antes de poner nada: la configuración, con el lector de la orden; el sudoers, con visudo.
 set -euo pipefail
 LC_ALL=C; export LC_ALL
