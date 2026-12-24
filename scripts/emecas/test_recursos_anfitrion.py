@@ -29,10 +29,10 @@ def config(contenido):
     return f.name
 
 
-def corre(perfil, medidas, ruta=None):
+def corre(perfil, medidas, ruta=None, sistema="Darwin"):
     lineas = []
     rc = ra.main([perfil, "--config", ruta or ra.CONFIG], pinta=lineas.append, medidor=lambda: dict(medidas),
-                 extra=lambda p: p("GLOTONES"))
+                 extra=lambda p: p("GLOTONES"), sistema=sistema)
     return rc, "\n".join(lineas)
 
 
@@ -130,6 +130,49 @@ class Configuracion(unittest.TestCase):
             self.assertEqual(rc, 0, ruta)
             self.assertIn(trozo, txt)
             self.assertEqual(txt.count("(defecto del código: ausente"), len(ra.CAMPOS))
+
+
+class Linux(unittest.TestCase):
+    """[EMECAS-LINUX-D366] las mismas reglas con las medidas de /proc y sin la presión de macOS."""
+    INFO = {"MemTotal": 65000000, "MemAvailable": 58500000, "SwapTotal": 8388608, "SwapFree": 8130560}
+
+    def mide(self, info):
+        return ra.medir(lee=lambda k: self.fail("sysctl en Linux"), carga=lambda: (1.0, 3.5, 2.0), sistema="Linux",
+                        disco=lambda r: type("D", (), {"free": 700 * 1024 ** 3})(), memoria=lambda: info)
+
+    def test_medidas(self):
+        self.assertEqual(self.mide(self.INFO), {"carga_5min": 3.5, "swap_usado_mb": 252.0, "nivel_memoria": 90, "disco_libre_gb": 700.0})
+        self.assertEqual(self.mide(dict(self.INFO, SwapTotal=0, SwapFree=0))["swap_usado_mb"], 0.0)  # sin swap: 0, medido
+
+    def test_pasa_y_dice_lo_que_no_aplica(self):
+        rc, txt = corre("emecas", self.mide(self.INFO), sistema="Linux")
+        self.assertEqual(rc, 0, txt)
+        self.assertIn("presion_memoria_max: no aplica en Linux", txt)
+        self.assertEqual(txt.count("\nPASA "), 4)
+
+    def test_sin_memoria_o_sin_poder_medirla_no_arranca(self):
+        rc, txt = corre("emecas", self.mide(dict(self.INFO, MemAvailable=45000000)), sistema="Linux")
+        self.assertEqual(rc, 1)
+        self.assertIn("nivel de memoria disponible (%): 69.00 (mínimo 70)", txt)
+        for falta in self.INFO:
+            i = {k: v for k, v in self.INFO.items() if k != falta}
+            self.assertEqual(corre("emecas", self.mide(i), sistema="Linux")[0], 1, falta)
+        self.assertEqual(corre("emecas", self.mide({}), sistema="Linux")[1].count("NO MEDIDO (umbral"), 2)
+
+    def test_leer_meminfo(self):
+        ruta = config("MemTotal:       65000000 kB\nMemAvailable:   58500000 kB\nHugePages_Total:       0\nActive(anon): 5 kB\n")
+        self.assertEqual(ra.meminfo(ruta), {"MemTotal": 65000000, "MemAvailable": 58500000})
+        self.assertEqual(ra.meminfo("/no/existe"), {})
+
+    def test_en_macos_la_presion_sigue_contando(self):
+        self.assertEqual(corre("emecas", dict(SANO_SIN_LAB, presion_memoria=2))[0], 1)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "solo en Linux")
+    def test_esta_maquina_se_puede_medir(self):
+        self.assertNotIn(None, ra.medir(sistema="Linux").values())
+        lineas = []
+        ra.glotones(lineas.append)
+        self.assertGreater(len(lineas), 2)
 
 
 class Medidas(unittest.TestCase):

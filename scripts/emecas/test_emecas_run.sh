@@ -8,7 +8,10 @@ T=$(mktemp -d) || exit 2
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/repo/logs/lab/emecas"; D=$T/repo/logs/lab/emecas; export T
 printf '#!/bin/bash\ncat "$T/ps.txt"\n' > "$T/bin/ps"
-printf '#!/bin/bash\nshift\nexec "$@"\n' > "$T/bin/caffeinate"
+printf '#!/bin/bash\necho "caffeinate $1" >> "$T/despierto.txt"\nshift\nexec "$@"\n' > "$T/bin/caffeinate"
+printf '#!/bin/bash\n[ "$1" = -s ] && cat "$T/sistema"\n' > "$T/bin/uname"; echo Darwin > "$T/sistema"
+# systemd-inhibit de mentira: rc de $T/inhibe_rc; apunta la orden que le mandan sostener
+printf '#!/bin/bash\nwhile [[ "$1" == --* ]]; do shift; done\n[ "$(cat "$T/inhibe_rc")" = 0 ] || exit 1\necho "inhibe $1" >> "$T/despierto.txt"\n' > "$T/bin/systemd-inhibit"
 printf '#!/bin/bash\necho "$*" >> "$T/make.txt"\necho corrida falsa\nexit 3\n' > "$T/bin/make"
 printf '#!/bin/bash\nkill -TERM "$PPID"\n' > "$T/bin/sleep"   # el watch no acaba solo con una corrida viva
 chmod +x "$T"/bin/*; PATH=$T/bin:$PATH
@@ -34,6 +37,16 @@ prepara "  901 make emecas"; corre; rechaza "(pid 901)"; caso "make emecas a sec
 prepara "  777 /usr/sbin/otra_cosa"; corre; lanza; caso "pid reutilizado por otro proceso: lanza" $?
 prepara "  902 make emecas-progreso"$'\n'"  903 vim notas make emecas+++"$'\n'"  904 make lab-e2e"; corre; lanza; caso "otros objetivos y otros procesos: lanza" $?
 prepara "    1 /sbin/launchd" 0; corre; lanza; caso "nada vivo: lanza" $?
+
+# [EMECAS-LINUX-D366]
+limpio() { rm -f "$T/despierto.txt"; prepara "    1 /sbin/init" 0; }
+registro() { cat "$D/emecas_actual.log"; }
+limpio; corre; lanza && [ "$(cat "$T/despierto.txt")" = "caffeinate -dims" ]; caso "macOS: make bajo caffeinate" $?
+echo Linux > "$T/sistema"; echo 0 > "$T/inhibe_rc"
+limpio; corre; for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(wc -l < "$T/despierto.txt")" -ge 2 ] && break; /bin/sleep 0.2; done
+lanza && [ "$(xargs < "$T/despierto.txt")" = "inhibe true inhibe tail" ] && registro | grep -q 'no se dormira'; caso "Linux: systemd-inhibit aparte y make sin caffeinate" $?
+echo 1 > "$T/inhibe_rc"; limpio; corre; lanza && [ ! -e "$T/despierto.txt" ] && registro | grep -q 'AVISO: systemd-inhibit'; caso "Linux sin permiso para inhibir: lo dice y lanza" $?
+rm "$T/bin/systemd-inhibit"; echo Darwin > "$T/sistema"
 
 prepara "$MAKE_VIVO"; mira; [[ "$out" == *"VIVA SIN LANZADOR (make pid 900)"* ]]; caso "watch: make vivo sin lanzador" $?
 prepara "$MAKE_VIVO" 2; mira; [[ "$out" == *"rc=2"* && "$out" == *"hay otro make emecas vivo (pid 900)"* ]]; caso "watch: terminada, con otra viva" $?

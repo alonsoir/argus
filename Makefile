@@ -1394,6 +1394,7 @@ emecas:
 	@# [APLICAR-CONFIG-D366] la orden con la que se despliega, con el etcd-server en marcha
 	@$(EMECAS_PASO) test-aplicar-config -- $(MAKE) test-aplicar-config
 	@$(EMECAS_PASO) test-argus-deploy -- $(MAKE) test-argus-deploy
+	@$(EMECAS_PASO) test-pki-nodos -- $(MAKE) test-pki-nodos
 	@# [EMECAS-PLANO-CONTROL-D327] DEBT-EMECAS-PLANO-CONTROL-001 (decisión de Alonso DAY326): el clúster etcd de verdad y
 	@# su reinicio de uno en uno, en cada EMECAS. Medido DAY327: 55 s y 198 s; 0 CRITICAL de Falco; sus trazas Notice
 	@# (495 en control-1) quedan antes de falco-silencio y fuera de la ventana de C8 de lab-e2e-vigilancia
@@ -1469,11 +1470,11 @@ EMECAS_PASO = $(EMECAS_PY) paso $(EMECAS_META_O)
 emecas-progreso:
 	@$(EMECAS_PY) ver
 
-# [RECURSOS-ANFITRION-D327] (Mac) recursos del anfitrión antes de EMECAS y de lab-e2e: carga a 5 min, swap, presión y
+# [RECURSOS-ANFITRION-D327] (Mac o Linux) recursos del anfitrión antes de EMECAS y de lab-e2e: carga a 5 min, swap, presión y
 # nivel de memoria de macOS y disco libre contra los umbrales de scripts/emecas/recursos_anfitrion.json. Si falta
 # alguno (o no se puede medir) no se arranca. RECURSOS_PERFIL: emecas (el Mac sin el lab; en la receta emecas va tras
 # vagrant destroy) o lab_e2e (con el lab arriba; lo lanza lab-e2e cuando no viene de EMECAS).
-# test-anfitrion-recursos (Mac): unittest con las medidas simuladas.
+# test-anfitrion-recursos (Mac o Linux): unittest con las medidas simuladas.
 .PHONY: anfitrion-recursos test-anfitrion-recursos
 RECURSOS_PERFIL ?= lab_e2e
 anfitrion-recursos:
