@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY366 (sigue de DAY365)
+# aRGus NDR — prompt de continuidad DAY367 (sigue de DAY366)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -15,6 +15,21 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY366** (detalle en `docs/BACKLOG.md`, sección DAY366): main en el merge del PR de docs; antes, `b605d71f` (merge del #309). Tres PR
+  apilados con un EMECAS+++ **VERDE en 5h00m19s** sobre `c08dbf09` (80 pasos), y el #310, que deshace el #306 de Dependabot.
+  - **#307 y #308**: DEBT-DESPLIEGUE-SIN-ROOT-001, **CERRADA** (punto b). `argus-aplicar-config` y `argus-etcd-nodo` son las únicas
+    órdenes con sudo del despliegue; `deploy_configs.yml` y `etcd_cluster.yml`, sin `become`; fuera `NOPASSWD: ALL`.
+  - **#309**: lo que dependía de macOS para lanzar el EMECAS, también en Linux (`docs/EMECAS_LINUX.md`; un EMECAS entero en Linux, sin
+    medir). Una PKI nueva ya crea el certificado de `bronze-to-gold-converter`.
+  - **Los PR de Dependabot sobre `provisioning/semgrep/requirements.txt` no se mergean**: semgrep (hasta la 1.190.0) exige
+    `mcp==1.29.0` y `wcmatch~=8.3`, y el #306 rompía `audit-semgrep`.
+  - **Decisiones de Alonso**: un mes de mantenimiento y después features. Hasta empezar la cabeza de ransomware (mediados o finales de
+    enero) **no se aceptan features nuevas**: al BACKLOG con prioridad baja. Si Claude propone algo que no toca, se le recuerda.
+  - Nuevas: DEBT-AVISO-URGENTE-ADMIN-001 y BACKLOG-RESEARCH-ALDERSON-001. Ampliada: DEBT-DDOS-SLOW-RAMP-001 (un ataque que crece un
+    19 % por segundo llega a 100 000 pps en 44 s sin entrar en `bajo_presion`; simulado, no en el lab).
+  - Por confirmar por Alonso: que el webhook de Discord existe (sí o no; la URL, nunca en el chat ni en el repo).
+  - Ramas mergeadas (borrar en local): `fix/d366-aplicar-config`, `-argus-deploy-limitado`, `-emecas-linux` y `-deshacer-306`. Archivo:
+    `archivo/parcheadores-d366`. Lab: el del EMECAS verde de `c08dbf09`.
 - **DAY365 y DAY364 tarde** (detalle en `docs/BACKLOG.md`, secciones «DAY364 (tarde y noche)» y «DAY365»): main en el merge del PR de
   docs; antes, `f205b2a8` (merge del #304). Tres PR apilados con un EMECAS+++ **VERDE en 5h29m16s** sobre `afb113ce` (77 pasos):
   - **#302**: Jenkins y Ansible corren como `jenkins`, sin sudo (PR 1 de 3 de DEBT-DESPLIEGUE-SIN-ROOT-001; opción A de Alonso) y la
@@ -323,18 +338,19 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY362)
 0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362; empezado DAY363)**. Hecho: `--check-config` en el sniffer
    (#297), en el ml-detector (#298) y en el firewall (#300, punto a). Sigue, en este orden y un PR por pieza:
-   b. DEBT-DESPLIEGUE-SIN-ROOT-001, opción A (Alonso DAY364). PR 1, Jenkins y Ansible como `jenkins`: hecho (#302). Quedan: PR 2,
-      `argus-aplicar-config` (en cada máquina, la única orden con sudo: valida con `--check-config`, aplica y reinicia; con
-      nombres de componente cerrados, sin rutas libres); PR 3, `etcd_cluster.yml` sin `become` general y fuera `NOPASSWD: ALL`.
+   b. DEBT-DESPLIEGUE-SIN-ROOT-001: **HECHA** (#302, #307 y #308).
+   b2. **DEBT-AVISO-URGENTE-ADMIN-001** (Alonso DAY366: «en cuanto podamos»), un PR propio, lo primero: las alertas de Wazuh de nivel
+      12 o más, a Discord, con reintento y registro; el webhook, en Vault o en un fichero de root.
    c. `deploy_configs.yml` escribe los tres JSON, validados con su `--check-config`, con `_despliegue`, `0440` y de `jenkins`;
-      `isolate.json`, antes que `firewall.json` (DAY364).
+      `isolate.json`, antes que `firewall.json` (DAY364). Aquí va también el acceso de `argus-deploy` al defender por SSH
+      (`defender.json` de `argus-aplicar-config`; con `arranque: manual` mientras el lab use tmux).
    d. Fuera los enlaces de `tools/provision.sh` (el lab usa lo que despliega Ansible) y la regla de Falco sobre esos ficheros
-      e `isolate.json` (decisión de Alonso DAY364; hoy no hay ninguna de escritura), con su test.
+      e `isolate.json` (decisión de Alonso DAY364; hoy no hay ninguna de escritura), con su test. Los E2E de mitigación, antispoof,
+      vigía y latido leen hoy el `firewall.json` del repo (DAY366).
    e. Reescribir o cerrar `docs/debt/DEBT-CONFIG-JINJA2-PIPELINE-001.md` (describe el diseño de DAY161).
    **Por colocar en el orden** (pedido por Alonso DAY364 y DAY365): DEBT-EMECAS-MAQUINA-PROPIA-001 (el PR con lo que depende de
-   macOS se puede hacer antes de tener la máquina), DEBT-EMECAS-ANFITRION-POR-PASO-001 (qué escribe tanto en el disco) y
-   DEBT-FW-ESTADO-PERSISTENTE-001 (guardar y recrear ipsets y reincidencia; diseño antes que código). Propuesta de Claude para la
-   próxima pila, sin decidir: PR 2 y PR 3 del punto b y el EMECAS en Linux.
+   macOS, hecho, #309; falta la máquina), DEBT-EMECAS-ANFITRION-POR-PASO-001 (qué escribe tanto en el disco) y
+   DEBT-FW-ESTADO-PERSISTENTE-001 (guardar y recrear ipsets y reincidencia; diseño antes que código).
    Las combinaciones entre campos (primer caso: `bind` con `push_sockets` > 1) las valida el despliegue, no los componentes.
    **Después**: DEBT-SNIFFER-LIBPCAP-CAMPOS-001 (la variante libpcap, su propio EMECAS); la limpieza de la raíz
    (DEBT-PAPER-EVIDENCIA-DDOS-V2-001, con su README, decisión de Alonso DAY360); y, **después y no antes**, el ADR nuevo para
@@ -344,7 +360,10 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 1. **Auditoría y lentes E y F: HECHAS** (auditoría, #223-#233; E, #236; F, medida y documentada como excepción, #238).
    Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
-2. Menores: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350), DEBT-LAB-RUNTIME-STANDARD-001 (DAY296; hechas a, b y c1
+2. Menores. **Propuesta de Claude DAY366, sin decidir por Alonso**: solo estas antes del PR2c, y el resto cuando se pueda, para llegar a
+   ransomware en enero: DEBT-AUTONOMIA-AVISO-ENTRE-VMS-001 (medir; toca Vault, como el PR2c), DEBT-EMECAS-RELOAD-ESTADO-001 (ya ha
+   tirado dos EMECAS), DEBT-COMMON-CTEST-SIN-LANZAR-001 (tests que nadie corre), DEBT-BRONCE-SINTETICO-EN-LAB-001 y el punto 3
+   (los datos con los que se entrenará ransomware) y DEBT-CONFIG-JSON-ESTRICTO-001 (con el punto c). Lista completa: DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350), DEBT-LAB-RUNTIME-STANDARD-001 (DAY296; hechas a, b y c1
    DAY356, c2 y c3 DAY357, d y e DAY359: **CERRADA**), DEBT-CONFIG-OBSOLETOS-RETIRAR-001 (nueva DAY356: solo `alerting` del firewall, cuando las
    plantillas de Jenkins estén al día; `scoring` de ml-detector NO es obsoleto, corrección DAY357),
    DEBT-FALCO-FIM-COMO-SYSTEMD-001 (nueva DAY357: la regla no se toca sin reproducirlo), DEBT-TSAN-INTEGRACION-SIN-SUDO-001
@@ -390,6 +409,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    el 1,5 % del Neris (206 de 14 188, README), así que la corroboración casi nunca llegaría. Ideas sin medir:
    persistencia en varias ventanas o dos cabezas, la corroboración como información del expediente y no como
    condición, y un sí humano para los hosts que el manifiesto marque. `auto_isolate` sigue en `false` hasta entonces.
+   **Después de ransomware** (decisión de Alonso DAY366): DEBT-DDOS-SLOW-RAMP-001, primero reproducida en el lab y, si se confirma, una
+   segunda base de memoria larga por víctima, con sus falsos positivos medidos.
 6. **Documentación** (decidida DAY326): ADR-060 sección 7 y el procedimiento de DEBT-VAULT-SELLADO-ALERTA-001, contra la
    documentación de Vault 2.2.1; ADR-048 (DAY324-329) y ADR-060; y DEBT-DOCS-XGBOOST-001 (ADR-026 Track 1,
    `docs/XGBOOST-VALIDATION.md`, `docs/xgboost/`, README).
@@ -427,7 +448,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     y medir cómo reacciona. Antes, que las tres unidades usen el mismo `-c` y los mismos logs que el arranque de tmux
     (el `-c`, hecho DAY356 y DAY357; los logs, por comprobar).
 
-## Lecciones medidas (DAY334-365)
+## Lecciones medidas (DAY334-366)
+- **Un PR de Dependabot sobre un lock de cierre completo no se mergea sin instalarlo** (DAY366, #306): el bot no mira si el paquete raíz
+  fija la versión.
+- **El paso en curso del EMECAS se lee en el log, no se deduce del que falta** (DAY366).
+- **ggshield toma por una contraseña un `NOPASSWD` seguido de una ruta** (DAY365 y DAY366): se separa el texto en dos; nunca `SKIP`.
 - **Una intermitencia ya apuntada que tira el gate se arregla antes que otras menores** (DAY364: dos EMECAS caídos por deudas de
   DAY320 y DAY347).
 - **Lo que cambia el primer arranque se prueba en una VM recién creada** (`control-3`) antes de gastar un EMECAS (DAY364).
@@ -778,7 +803,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY366 #307+#308+#309 5h00m (80 pasos); DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;

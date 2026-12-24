@@ -13055,3 +13055,79 @@ EMECAS+++ del 23-dic, 09:37:20 a 15:06:36: **VERDE en 5h29m16s**, 77 pasos, sobr
 ### Lecciones DAY365
 - **Un límite se lee en el código antes de decir qué hace**: dije que el swap «corta» el EMECAS a 4096 MB y solo se mira al empezar.
 - **El prompt de continuidad se cierra al final del día, no con el último PR de docs**: el de DAY365 no recogía tres ramas.
+
+## DAY366 — argus-deploy sin root, y el EMECAS preparado para Linux [DESPLIEGUE-SIN-ROOT-D366]
+
+EMECAS+++ del 24-dic, 08:30:46 a 13:31:05: **VERDE en 5h00m19s**, 80 pasos, sobre `c08dbf09` (`emecas_20261224_083046.log`).
+Mergeados #307, #308 y #309 (la pila) y #310 (deshace el #306); main en `b605d71f`. `git diff --stat c08dbf09 main`, vacío.
+
+### Hecho
+- **DEBT-DESPLIEGUE-SIN-ROOT-001, CERRADA** (opción A de Alonso; PR 1, el #302):
+  - **#307, `argus-aplicar-config`**: la única orden con sudo para cambiar el JSON de un componente. Nombres cerrados
+    (`etcd-server`, `sniffer`, `ml-detector`, `isolate`, `firewall-acl-agent`), sin rutas libres; valida con `--check-config`, cambio
+    atómico y, con `arranque=systemd`, reinicio y vuelta atrás si no sigue vivo (mismo PID) durante `estable_s` (10). Una línea
+    `[APLICAR-CONFIG]` por orden. `deploy_configs.yml`, sin `become`. Reglas 100560-100565 de Wazuh (vuelta atrás, nivel 12;
+    componente caído, nivel 14).
+  - **#308, `argus-etcd-nodo`**: ocho verbos cerrados; `etcd_cluster.yml`, sin `become`; un despliegue cortado a medias se termina al
+    repetirlo. Fuera el `NOPASSWD: ALL` de `argus-deploy`. El binario `etcd-server` de control-1, de root (era de `vagrant`, 775).
+  - Queda para el punto c: el acceso de `argus-deploy` al defender, con su `defender.json`.
+- **DEBT-EMECAS-MAQUINA-PROPIA-001, el PR previo** (#309): `recursos_anfitrion.py` y `emecas_run.sh` también en Linux
+  (`systemd-inhibit`); guía en `docs/EMECAS_LINUX.md`. Sin medir: un EMECAS entero en Linux (falta la máquina). De paso, `d312_pki.sh
+  init` no creaba el certificado de `bronze-to-gold-converter`, que el `Vagrantfile` exige: una PKI nueva no arrancaba el lab.
+- Tres pasos nuevos en el EMECAS: `test-aplicar-config` (45 s), `test-argus-deploy` (17 s) y `test-pki-nodos` (18 s).
+
+### Medido en la corrida
+- 28m57s menos que la de DAY365, con tres pasos más: sobre todo `lab-e2e` (-9m08s), `audit` (-8m31s) y `bootstrap` (-4m56s).
+- `falco-silencio`: 0 CRITICAL en defender y control-1/2/3. Reinicio de etcd: 61 escrituras, 0 fallidas. `mitre-check`: 1224 flujos
+  corroborados, invariante 0.
+- Mac (`medir_mac.sh`, 301 muestras): 294 263 MB escritos; por paso, aproximado, `lab-e2e` 109 852 (37,3 %), `vagrant-provision` 59 364
+  (20,2 %), `vagrant-up` 25 822 (8,8 %), `audit` 19 314 (6,6 %). CPU limitada en 289 muestras: media 66,6 %, mínimo 56 %. Batería,
+  30,6 °C como mucho.
+
+### El #306 de Dependabot, deshecho por el #310
+- Subía `mcp` a 1.30.0 y `wcmatch` a 13.0; semgrep 1.189.0 exige `mcp==1.29.0` y `wcmatch~=8.3`. Medido fuera del lab: `pip` da
+  `ResolutionImpossible`, y `sg_lock_valido` rechaza sus dos hashes por línea: `audit-semgrep` habría fallado en el siguiente EMECAS.
+- **DEBT-AUDIT-SEMGREP-DEPENDABOT-001, sigue ABIERTA**: semgrep 1.190.0, la última en PyPI, exige lo mismo. Los PR de Dependabot sobre
+  `provisioning/semgrep/requirements.txt` no se mergean; el lock se sube a mano, con sus hashes medidos.
+
+### DDoS que crece deprisa (DEBT-DDOS-SLOW-RAMP-001, AMPLIADA y con más prioridad)
+- Simulado fuera del lab con `victim_ewma_step` (`ddos_contract_v2.hpp`) y sus defectos; víctima con 50 pps y ataque hasta 100 000:
+
+  | Ataque | ¿Entra en bajo_presion? |
+  |---|---|
+  | De golpe | Sí, en la 1.ª ventana |
+  | Rampa lineal en 10, 30, 60 y 300 s | Sí, en la 1.ª ventana |
+  | Pulsos, 10 s sí y 10 s no | Sí, en los seis |
+  | +30 % y +21 % por segundo | Sí, a los 5 s y a los 13 s |
+  | +5, +10, +15 y +19 % por segundo | **No** (ratio máximo 2,90 con +19 %; hace falta 3) |
+
+- Con +19 % llega a 100 000 pps en 44 s. La EWMA (`alpha` 0,1) sigue al ataque: el límite sale de `1 + alpha*(k_in-1)`, 1,2 por ventana.
+  **No hace falta que la rampa sea lenta**, así que «fuera de alcance» ya no vale.
+- Idea medida solo en la simulación: una segunda base de memoria larga (1/3600), un número más por víctima, avisa a los 7 s con 169
+  pps en el caso de +19 %. Sin medir: sus falsos positivos (una copia nocturna también crece) y si otra lente ve el ataque.
+- **Orden (decisión de Alonso DAY366): después de la cabeza de ransomware.** Antes de tocar código, el ataque reproducido en el lab.
+
+### Deudas y notas
+- **DEBT-AVISO-URGENTE-ADMIN-001 — NUEVA DAY366** (petición de Alonso): hoy ninguna alerta de Wazuh sale hacia nadie; una vuelta atrás
+  queda solo en el log. Las alertas de nivel 12 o más, a Discord: hora, máquina, componente, qué ha pasado, si sigue protegido y qué
+  hacer; sin IP ni configuración. Se comprueba la respuesta, se reintenta y se registra; si no sale, también se registra. El webhook,
+  en Vault o en un fichero de root, nunca en el repo. Los avisos se guardan para la futura admin-gui. `alert_client.hpp` (DAY158) solo
+  lo usa el etcd-server, apagado (`alerting.enabled=false`), e ignora los errores de envío. Relacionada: DEBT-ALERTING-VAULT-001.
+  Por confirmar por Alonso: que el webhook existe.
+- **Para el punto d**: `provision.sh` vuelve a poner los enlaces de los JSON; los E2E de mitigación, antispoof, vigía y latido leen el
+  `firewall.json` del repo.
+- `level1_attack_detector.onnx` no está en git (esa cabeza está apagada).
+- El T5 de `test-etcd-cluster` dice «NO MEDIDO» por `permission denied` y no hace fallar el test.
+- **BACKLOG-RESEARCH-ALDERSON-001 — NUEVA DAY366**: `docs/backlog/BACKLOG-RESEARCH-ALDERSON-001.md`; con ARTEX, y prioridad baja.
+
+### Decisiones de Alonso (DAY366)
+- **Un mes de mantenimiento y después features**: punto 0, menores, PR2c y, a mediados o finales de enero, la cabeza de ransomware.
+- **Hasta entonces no se aceptan features nuevas**: se apuntan aquí con prioridad baja y no se empiezan.
+- Si un componente no arranca con la configuración nueva: vuelta a la anterior **y** aviso urgente al admin, en el log y por Discord.
+
+### Lecciones DAY366
+- **Un PR de Dependabot sobre un lock de cierre completo no se mergea sin instalarlo**: su bot no mira si el paquete raíz fija la
+  versión.
+- **El paso en curso se lee en el log, no se deduce del que falta** (dije `emecas-config-resumen` y era otro).
+- **Una deuda «lenta por diseño» se mide con números**: DEBT-DDOS-SLOW-RAMP-001 no era solo para rampas lentas.
+- **ggshield toma por una contraseña un `NOPASSWD` seguido de una ruta**: se separa el texto en dos; nunca `SKIP`.
