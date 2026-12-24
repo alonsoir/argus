@@ -6,6 +6,7 @@
   - argus-protegidos: las líneas [PROTEGIDOS-*] del log del firewall-acl-agent (sin cabecera syslog: el agente las
     lee del fichero de log tal cual). argus_etiqueta = la etiqueta sin corchetes.
   - argus-disco: la línea periódica de scripts/vigilancia/argus_disco.py (journald, identificador argus-disco).
+  - argus-aplicar-config: el resultado de cada despliegue de configuración (scripts/despliegue/argus_aplicar_config.py).
   Vault, ARGUS-SPOOF (kernel) y Falco no necesitan decoder propio: los dos primeros llegan por journald con cabecera
   syslog (program_name) y Falco escribe JSON (decoder json de serie).
 -->
@@ -23,4 +24,14 @@
   <parent>argus-disco</parent>
   <regex>ARGUS-DISCO ruta=(\S+) uso=(\d+) umbral=(\d+) estado=(\w+)</regex>
   <order>argus_ruta,argus_uso,argus_umbral,argus_estado</order>
+</decoder>
+
+<decoder name="argus-aplicar-config">
+  <program_name>^argus-aplicar-config$</program_name>
+</decoder>
+
+<decoder name="argus-aplicar-config-campos">
+  <parent>argus-aplicar-config</parent>
+  <regex>comp=(\S+) resultado=(\S+) reinicio=(\S+) </regex>
+  <order>argus_comp,argus_resultado,argus_reinicio</order>
 </decoder>

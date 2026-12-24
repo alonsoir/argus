@@ -1,0 +1,17 @@
+{
+  "max_bytes": 1048576,
+  "espera_validacion_s": 30,
+  "espera_arranque_s": 60,
+  "estable_s": 10,
+  "espera_turno_s": 120,
+  "componentes": {
+    "etcd-server": {
+      "binario": "/opt/argus/etcd-server/bin/etcd-server",
+      "bibliotecas": "/opt/argus/etcd-server/lib",
+      "destino": "/etc/ml-defender/etcd-server/etcd-server.json",
+      "modo": "0640",
+      "arranque": "systemd",
+      "unidad": "ml-defender-etcd-server.service"
+    }
+  }
+}
