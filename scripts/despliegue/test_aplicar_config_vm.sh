@@ -2,8 +2,8 @@
 # scripts/despliegue/test_aplicar_config_vm.sh — [APLICAR-CONFIG-D366] argus-aplicar-config en control-1, con el sudo, el
 # etcd-server y el systemd de verdad. Root (make test-aplicar-config). Deja la máquina como estaba.
 #   V1 lo instalado es lo del repo, y la regla de sudo es solo la orden exacta con cada componente;
-#   V2 un usuario que solo tiene esa regla (el NOPASSWD: ALL de argus-deploy sigue hasta el PR 3) aplica el JSON
-#      desplegado: sin_cambios y el etcd-server sin reiniciar; y no puede ejecutar nada más;
+#   V2 argus-deploy aplica el JSON desplegado: sin_cambios y el etcd-server sin reiniciar; y no puede llamarla de otro modo
+#      (lo que sudo le deja, entero, en test_argus_deploy_vm.sh);
 #   V3 un JSON al que le falta un campo lo rechaza el etcd-server: ni el fichero ni el proceso cambian;
 #   V4 con una unidad de prueba: aplica y reinicia; si no arranca, o si se cae al poco, vuelve el JSON anterior y queda en
 #      marcha con él. Sus líneas no van a syslog: en Wazuh serían alertas urgentes de una avería que no existe.
@@ -15,16 +15,15 @@ ORDEN=/usr/local/sbin/argus-aplicar-config
 REGLA=/etc/sudoers.d/argus-aplicar-config
 DEST=/etc/ml-defender/etcd-server/etcd-server.json
 U=ml-defender-etcd-server.service
-QUIEN=argus-prueba-d366
+QUIEN=argus-deploy
 UP=argus-prueba-d366.service
 P=/etc/argus-prueba-d366
 fallos=0
 ver() { if [ "$1" = 0 ]; then echo "PASA  $2"; else echo "FALLA $2"; fallos=$((fallos + 1)); fi; }
 limpiar() {
   systemctl disable --now "$UP" > /dev/null 2>&1
-  rm -rf "/etc/systemd/system/$UP" "$P" "/etc/sudoers.d/$QUIEN"
+  rm -rf "/etc/systemd/system/$UP" "$P"
   systemctl daemon-reload; systemctl reset-failed "$UP" > /dev/null 2>&1
-  if id "$QUIEN" > /dev/null 2>&1; then userdel "$QUIEN"; fi
 }
 trap limpiar EXIT
 limpiar
@@ -36,21 +35,16 @@ ver $? "V1 la orden y su configuración son las del repo"
 [ "$(grep -v '^#' "$REGLA")" = "argus-deploy ALL=(root) NOPASSWD: $ORDEN etcd-server" ]; ver $? "V1 la regla de sudo es solo la orden exacta"
 
 # V2
-useradd --system --no-create-home --shell /bin/sh "$QUIEN"
-sed "s/^argus-deploy /$QUIEN /" "$REGLA" > "/etc/sudoers.d/$QUIEN"; chmod 0440 "/etc/sudoers.d/$QUIEN"
 como() { runuser -u "$QUIEN" -- sudo -n "$@"; }
 estado() { sha256sum < "$DEST"; stat -c '%i %a %U' "$DEST"; systemctl show -p MainPID --value "$U"; }
 E0=$(estado)
 S=$(como "$ORDEN" etcd-server < "$DEST" 2>&1); R=$?
-[ "$R" = 0 ] && grep -q "resultado=sin_cambios .* usuario=$QUIEN " <<< "$S"; ver $? "V2 con solo esa regla, aplica el JSON desplegado (rc $R)"
+[ "$R" = 0 ] && grep -q "resultado=sin_cambios .* usuario=$QUIEN " <<< "$S"; ver $? "V2 argus-deploy aplica el JSON desplegado (rc $R)"
 [ "$(estado)" = "$E0" ]; ver $? "V2 y ni el fichero ni el proceso cambian"
 prohibido() { local s; s=$(como "$@" < /dev/null 2>&1); local r=$?; [ "$r" = 1 ] && grep -q 'sudo: a password is required' <<< "$s"; ver $? "V2 sudo no le deja: $*"; }
-prohibido /bin/sh -c id
 prohibido "$ORDEN"
 prohibido "$ORDEN" firewall-acl-agent
 prohibido "$ORDEN" etcd-server otro
-prohibido /usr/bin/cat /etc/argus-pki/etcd-server.key
-prohibido /usr/bin/systemctl restart "$U"
 
 # V3
 S=$(python3 -I -c 'import json,sys; d=json.load(sys.stdin); del d["almacen"]["prefijo"]; print(json.dumps(d))' < "$DEST" \

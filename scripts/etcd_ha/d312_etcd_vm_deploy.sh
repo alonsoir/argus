@@ -70,6 +70,8 @@ S control-1 "set -euo pipefail
   [ -d /run/argus ] || { echo '[ETCD-DEPLOY] FALLA: /run/argus no existe tras systemd-tmpfiles'; exit 1; }
   sudo rm -rf /opt/argus/etcd-server.nuevo && sudo mkdir -p /opt/argus/etcd-server.nuevo
   sudo cp -rp '$STAGE/bin' '$STAGE/lib' /opt/argus/etcd-server.nuevo/
+  # [ARGUS-DEPLOY-LIMITADO-D366] cp -p conserva el dueño y el modo de /vagrant (vagrant, 775) y root ejecuta este binario
+  sudo chown -R root:root /opt/argus/etcd-server.nuevo && sudo chmod -R go-w /opt/argus/etcd-server.nuevo
   (cd /opt/argus/etcd-server.nuevo && sha256sum -c --quiet '$STAGE/MANIFIESTO.sha256') || { echo '[ETCD-DEPLOY] FALLA: manifiesto sha256 no cuadra en la VM etcd'; exit 1; }
   NF=\$(LD_LIBRARY_PATH=/opt/argus/etcd-server.nuevo/lib ldd /opt/argus/etcd-server.nuevo/bin/etcd-server | grep -c 'not found' || true)
   [ \"\$NF\" = 0 ] || { LD_LIBRARY_PATH=/opt/argus/etcd-server.nuevo/lib ldd /opt/argus/etcd-server.nuevo/bin/etcd-server | grep 'not found'; echo \"[ETCD-DEPLOY] FALLA: \$NF librerías sin resolver en la VM etcd\"; exit 1; }

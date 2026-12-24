@@ -1775,32 +1775,16 @@ print("✅ vault-server: argus-transit/keys/%s ed25519, exportable=False, deleti
     ETCD_TLS
 
     # [DEPLOY-SSH-D315] DEBT-ANSIBLE-DEPLOY-CONFIGS-001 paso 2a: usuario argus-deploy para Ansible/Jenkins desde el
-    # defender. authorized_keys = SOLO la pública que dejó el provisioner deploy-key del defender (se reemplaza, no se
-    # añade); sudo sin contraseña SOLO en el laboratorio (en producción, limitado a lo que se despliega); la huella de esta
-    # VM se publica para que el defender la verifique (StrictHostKeyChecking=yes, nada se acepta a ciegas). run: always:
-    # sigue a la clave del defender y a la huella de esta VM si cualquiera de las dos se rehace.
-    etcd.vm.provision "shell", name: "deploy-access", run: "always",
-      env: { "ARGUS_NODO" => nodo["nombre"], "ARGUS_NODO_IP" => nodo["ip"] }, inline: <<-'DEPLOY_ACCESS'
-      set -e
-      [[ "${ARGUS_NODO:-}" =~ ^[a-z0-9-]{1,32}$ ]] && [[ "${ARGUS_NODO_IP:-}" =~ ^192\.168\.100\.[0-9]{1,3}$ ]] \
-        || { echo "❌ deploy-access: ARGUS_NODO='${ARGUS_NODO:-}' / ARGUS_NODO_IP='${ARGUS_NODO_IP:-}' ausentes o mal formados"; exit 1; }
-      PUB=/vagrant/dist/deploy/argus_deploy_ed25519.pub
-      [ -s "$PUB" ] || { echo "❌ deploy-access: falta $PUB (antes, desde el Mac: vagrant provision defender --provision-with deploy-key)"; exit 1; }
-      grep -qE '^ssh-ed25519 [A-Za-z0-9+/=]+ argus-deploy@defender$' "$PUB" \
-        || { echo "❌ deploy-access: $PUB no es una clave ed25519 de argus-deploy@defender"; exit 1; }
-      id argus-deploy >/dev/null 2>&1 || useradd -m -s /bin/bash argus-deploy
-      install -d -m 0700 -o argus-deploy -g argus-deploy /home/argus-deploy/.ssh
-      install -m 0600 -o argus-deploy -g argus-deploy "$PUB" /home/argus-deploy/.ssh/authorized_keys
-      echo 'argus-deploy ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/argus-deploy
-      chmod 0440 /etc/sudoers.d/argus-deploy
-      visudo -cf /etc/sudoers.d/argus-deploy > /dev/null
-      echo "$ARGUS_NODO_IP $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > "/vagrant/dist/deploy/known_hosts_$ARGUS_NODO"
-      echo "✅ deploy-access: argus-deploy autoriza $(ssh-keygen -lf "$PUB" | awk '{print $2}'); huella de la VM $(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}') en /vagrant/dist/deploy/known_hosts_$ARGUS_NODO"
-    DEPLOY_ACCESS
+    # defender, con la clave que dejó el provisioner deploy-key del defender. [ARGUS-DEPLOY-LIMITADO-D366] sin sudo propio:
+    # como root solo ejecuta argus-etcd-nodo (abajo) y, donde hay etcd-server, argus-aplicar-config. make test-argus-deploy
+    etcd.vm.provision "shell", name: "deploy-access", run: "always", args: [nodo["nombre"], nodo["ip"]],
+      inline: 'bash /vagrant/scripts/despliegue/argus_deploy_acceso.sh "$@"'
+    etcd.vm.provision "shell", name: "etcd-nodo", run: "always",
+      inline: "bash /vagrant/scripts/despliegue/argus_etcd_nodo_instalar.sh"
 
     if primero  # [PLANO-CONTROL-D324] etcd-server y argus-infra: solo control-1 (PR2d); la vigilancia, en todos
-    # [APLICAR-CONFIG-D366] DEBT-DESPLIEGUE-SIN-ROOT-001: argus-aplicar-config, la única orden con sudo del despliegue
-    # (deploy_configs.yml). Qué componentes lleva este nodo, en provisioning/aplicar-config/control.json
+    # [APLICAR-CONFIG-D366] DEBT-DESPLIEGUE-SIN-ROOT-001: argus-aplicar-config, la orden con la que se despliegan los
+    # JSON (deploy_configs.yml). Qué componentes lleva este nodo, en provisioning/aplicar-config/control.json
     etcd.vm.provision "shell", name: "aplicar-config", run: "always",
       inline: "bash /vagrant/scripts/despliegue/argus_aplicar_config_instalar.sh control"
     # [ETCD-SERVER-UNIT-D317] DEBT-ETCD-HA-TLS-RAFT-001 paso 6a (decisión 5 de Alonso, DAY317): el etcd-server corre aquí como
