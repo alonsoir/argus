@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # scripts/despliegue/argus_deploy_acceso.sh — [ARGUS-DEPLOY-LIMITADO-D366] DEBT-DESPLIEGUE-SIN-ROOT-001, PR 3: el usuario
 # argus-deploy, con el que Ansible entra desde el defender. Root; aprovisionador "deploy-access" del Vagrantfile (run: always:
-# sigue a la clave del defender y a la huella de esta máquina si cualquiera de las dos se rehace).
+# sigue a la clave del defender y a la huella de esta máquina si cualquiera de las dos se rehace). En los nodos de control y,
+# desde DAY367, también en el propio defender.
 # Uso: argus_deploy_acceso.sh NOMBRE IP
 #  - authorized_keys = SOLO la pública que dejó el aprovisionador deploy-key del defender: se reemplaza, no se añade.
 #  - Sin sudo propio: solo el que ponga cada orden limitada (argus-aplicar-config, argus-etcd-nodo). Si queda el

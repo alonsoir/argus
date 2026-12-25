@@ -2734,8 +2734,8 @@ test-aplicar-config:
 	  perl scripts/emecas/con_limite.pl $$L vagrant ssh control-1 -c "cd /tmp && python3 -I /vagrant/scripts/despliegue/test_argus_aplicar_config.py" < /dev/null && \
 	  perl scripts/emecas/con_limite.pl $$L vagrant ssh control-1 -c "sudo bash /vagrant/scripts/despliegue/test_aplicar_config_vm.sh" < /dev/null
 
-# [ARGUS-DEPLOY-LIMITADO-D366] (Mac): argus-etcd-nodo (unittest, en el primer nodo) y, en cada nodo del plano de control, que
-# argus-deploy no puede ejecutar como root nada más que las órdenes del despliegue
+# [ARGUS-DEPLOY-LIMITADO-D366] (Mac): argus-etcd-nodo (unittest, en el primer nodo) y, en cada nodo del plano de control y en
+# el defender [DEPLOY-DEFENDER-D367], que argus-deploy no puede ejecutar como root nada más que las órdenes del despliegue
 .PHONY: test-argus-deploy
 test-argus-deploy:
 	@L=$$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null); \
@@ -2744,7 +2744,8 @@ test-argus-deploy:
 	  perl scripts/emecas/con_limite.pl $$L vagrant ssh $$(echo $$N | cut -d' ' -f1) -c "cd /tmp && python3 -I /vagrant/scripts/despliegue/test_argus_etcd_nodo.py" < /dev/null || exit 1; \
 	  for n in $$N; do \
 	    perl scripts/emecas/con_limite.pl $$L vagrant ssh $$n -c "sudo bash /vagrant/scripts/despliegue/test_argus_deploy_vm.sh" < /dev/null || exit 1; \
-	  done
+	  done; \
+	  perl scripts/emecas/con_limite.pl $$L vagrant ssh defender -c "sudo bash /vagrant/scripts/despliegue/test_argus_deploy_vm.sh defender" < /dev/null
 
 # [CLAVE-BRONCE-D326] (Mac): tests de scripts/bronze_key/clave_bronce.py (unittest, biblioteca estándar, sin red) con el
 # Python del defender, donde se ejecuta la orden: el bloque etcd del JSON, la respuesta de /secrets/valid/{c} y la orden.

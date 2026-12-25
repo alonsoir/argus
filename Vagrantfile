@@ -997,6 +997,13 @@ BASHRC_EOF
     # defender se rehace, la clave nueva se publica y basta con: vagrant provision control-1 --provision-with deploy-access
     defender.vm.provision "shell", name: "deploy-key", run: "always",
       inline: "bash /vagrant/scripts/jenkins/clave_despliegue.sh /vagrant/dist/deploy"
+    # [DEPLOY-DEFENDER-D367] el defender se despliega como los nodos de control: Ansible entra por SSH como argus-deploy, que
+    # solo puede ejecutar como root argus-aplicar-config con los componentes de provisioning/aplicar-config/defender.json
+    # (arranque=manual: en el lab los arranca el Makefile, en tmux). make test-argus-deploy
+    defender.vm.provision "shell", name: "deploy-access", run: "always", args: ["defender", "192.168.100.1"],
+      inline: 'bash /vagrant/scripts/despliegue/argus_deploy_acceso.sh "$@"'
+    defender.vm.provision "shell", name: "aplicar-config", run: "always",
+      inline: "bash /vagrant/scripts/despliegue/argus_aplicar_config_instalar.sh defender"
 
     # [PKI-DEFENDER-D316] DEBT-ETCD-HA-TLS-RAFT-001 paso 5, decisión E4 de Alonso (DAY316): certificados de cliente de
     # los componentes del defender para hablar con el etcd-server por mTLS (CN = OU = nombre del componente). Igual que
