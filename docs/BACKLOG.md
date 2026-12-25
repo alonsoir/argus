@@ -1821,8 +1821,8 @@ El TSV de cross-check de aRGus estampa timestamp SINTÉTICO porque `community_id
 - Pendiente DAY 162 mini-fix: inyector sintético mínimo para evitar flakiness en Vagrant sin tráfico orgánico.
 - **Consejo DAY 161 (6/8):** tráfico orgánico solo en Vagrant es flaky por diseño — inyectar sintético mínimo.
 
-### DEBT-CONFIG-JINJA2-PIPELINE-001 — Documentada (diferida)
-- **Status:** 📋 DOCUMENTADA — DAY 161 (`docs/debts/DEBT-CONFIG-JINJA2-PIPELINE-001.md`)
+### DEBT-CONFIG-JINJA2-PIPELINE-001 — CERRADA DAY367
+- **Status:** ✅ CERRADA DAY367, con otro diseño — DAY 161 (`docs/debt/DEBT-CONFIG-JINJA2-PIPELINE-001.md`)
 - JSONs originales SAGRADOS. Plantillas Jinja2 en `json-templates/`, valores en `json-values/`, generados en `json-generated/`.
 - Prerequisito: hardware físico UEx + BACKLOG-ZMQ-TUNING-001. Varios días de trabajo.
 
@@ -3216,8 +3216,8 @@ Consejo, ADRs — todo es material primario. El paper casi se escribe solo.
 
 
 ### BACKLOG-DEPLOY-CALCULATOR-001 — Calculadora deployment.yml → configs óptimas
-**Estado:** ⏳ BACKLOG — requiere hardware físico para calibrar
-**Prioridad:** P1 cuando lleguen RPi + N100
+**Estado:** ⏳ BACKLOG — al final de la cola (decisión de Alonso DAY367); se empieza con el hardware del laboratorio
+**Prioridad:** la última
 **Descripción:** Lee `deployment.yml` (topología declarativa) + `hardware_profile.yml`
 (RAM, CPU, NIC disponibles en cada nodo) y genera los JSONs de configuración
 óptimos para cada componente.
@@ -3228,14 +3228,14 @@ Calcula automáticamente:
 - `queue_depth` según latencia de red medida
 - familias criptográficas según topología de canal
 
-Es el "optimizador de hardware" que conecta con las templates Jinja2.
+Es el "optimizador de hardware": cómo entran sus valores en los JSON, por decidir en su ADR (DAY367: ya no hay plantillas Jinja2).
 Jenkins llama al calculador antes de Ansible para inyectar valores óptimos.
 
 **Conexión con ADR-021 (seed families) y ADR-034 (Declarative Deployment):**
 deployment.yml ya esbozado en ADR-021. El calculador es la implementación.
 
-**Prerequisito:** hardware físico real (RPi + N100) para calibrar los valores.
-Sin datos reales, cualquier fórmula es especulativa.
+**Prerrequisito (cambiado DAY367):** ninguno para empezar con el laboratorio, cuyos valores solo valen para él. Los de cada
+tier, con su hardware físico (RPi, N100): sin medirlos, cualquier fórmula es especulativa.
 
 **Tiers de despliegue que el calculador debe soportar:**
 - Tier 1: RPi5 (~80€) — clínica rural, libpcap
@@ -3812,7 +3812,7 @@ DEBT-ENTERPRISE-PLUGIN-001:             100% ✅  DAY 160 — vault_provider.so 
 DEBT-JENKINS-PROD-001:                    0% ⏳  P0 post-hardware (Jenkins CI/CD en hardware físico)
 DEBT-EMECAS-TEST-TO-MERGE-001:            0% ⏳  P1 (pirámide 4 niveles: unit+wire+integ+E2E)
 DEBT-WIRE-CRYPTO-INTEGRATION-TEST-001:    0% ⏳  P2 post-Suricata (test integración CryptoTransport+wire protocol)
-DEBT-CONFIG-JINJA2-PIPELINE-001:          0% ⏳  P2 — Jinja2 config pipeline, varios días, post-hardware UEx
+DEBT-CONFIG-JINJA2-PIPELINE-001:          100% ✅  CERRADA DAY367, con otro diseño
 DEBT-PACKAGE-DEB-001:                     0% ⏳  P2 post-FEDER — paquete .deb artefacto primario
 Jenkinsfile.dev + Jenkinsfile.prod:      100% ✅  DAY 161 — separación dev/prod, agent any vs argus-server
 DEBT-ETCD-REGISTRAR-REAL-001:                  100% ✅  DAY 164 — HttpEtcdRegistrar REST 5/5 tests, WatchState CONNECTED/DEGRADED/STALE
@@ -8322,7 +8322,7 @@ Plan (Alonso DAY314):
    entra en el inventario. Pseudo-distribuido: Jenkins con el inventario de preproducción (crearlo) o producción.
 3. `almacen.endpoints` en modo etcd sin defecto: `[ETCD-ALMACEN-FATAL]`, no arranca.
 
-### DEBT-CONFIG-JINJA2-PIPELINE-001 — ACTUALIZADA DAY314 (punto 4 del plan, diferido)
+### DEBT-CONFIG-JINJA2-PIPELINE-001 — CERRADA DAY367 (actualizada DAY314; ver «DAY367»)
 Cambio de enfoque: nada de plantillas completas que se desfasan (medido: las de DAY161 destruirían los JSON). El patrón
 es el del etcd-server: JSON del repo como única fuente + solo los campos del despliegue sustituidos desde el inventario.
 Aplicarlo a sniffer y ml-detector (y al resto de la lista de DAY161) cuando toque.
@@ -13108,7 +13108,7 @@ Mergeados #307, #308 y #309 (la pila) y #310 (deshace el #306); main en `b605d71
 - **Orden (decisión de Alonso DAY366): después de la cabeza de ransomware.** Antes de tocar código, el ataque reproducido en el lab.
 
 ### Deudas y notas
-- **DEBT-AVISO-URGENTE-ADMIN-001 — NUEVA DAY366** (petición de Alonso): hoy ninguna alerta de Wazuh sale hacia nadie; una vuelta atrás
+- **DEBT-AVISO-URGENTE-ADMIN-001 — NUEVA DAY366, CERRADA DAY367** (petición de Alonso): hoy ninguna alerta de Wazuh sale hacia nadie; una vuelta atrás
   queda solo en el log. Las alertas de nivel 12 o más, a Discord: hora, máquina, componente, qué ha pasado, si sigue protegido y qué
   hacer; sin IP ni configuración. Se comprueba la respuesta, se reintenta y se registra; si no sale, también se registra. El webhook,
   en Vault o en un fichero de root, nunca en el repo. Los avisos se guardan para la futura admin-gui. `alert_client.hpp` (DAY158) solo
@@ -13131,3 +13131,87 @@ Mergeados #307, #308 y #309 (la pila) y #310 (deshace el #306); main en `b605d71
 - **El paso en curso se lee en el log, no se deduce del que falta** (dije `emecas-config-resumen` y era otro).
 - **Una deuda «lenta por diseño» se mide con números**: DEBT-DDOS-SLOW-RAMP-001 no era solo para rampas lentas.
 - **ggshield toma por una contraseña un `NOPASSWD` seguido de una ruta**: se separa el texto en dos; nunca `SKIP`.
+
+## DAY367 — avisos urgentes a Discord, y el pipeline con los JSON que despliega Ansible [AVISO-ADMIN-D367] [JSON-DESPLEGADOS-D367]
+
+Cuatro ramas apiladas, un PR por tema: #312 (`fix/d367-aviso-admin`), #313 (`fix/d367-deploy-defender`), #314
+(`fix/d367-json-desplegados`) y #315 (`fix/d367-falco-config`). Un EMECAS+++ **VERDE en
+5h14m40s** sobre `30eb0676` (82 pasos, Acto IV incluido). main, tras los cuatro merges, es idéntico a ese commit (`diff` vacío).
+
+### Hecho
+- **DEBT-AVISO-URGENTE-ADMIN-001, CERRADA** (#312): `argus-aviso`, en la VM wazuh y sin root, manda a Discord las alertas de Wazuh de
+  nivel 12 o más, sin IP ni configuración. Reintenta, agrupa las repeticiones (`ventana_s`, 600) y lo registra todo. No se usa el
+  integrador de Wazuh: empieza por el final del fichero y no reintenta (leído en 4.14.10).
+- **Punto c, el acceso al defender** (#313): Ansible entra por SSH como `argus-deploy`, que solo puede ejecutar como root
+  `argus-aplicar-config` con sus cuatro componentes (`provisioning/aplicar-config/defender.json`, `arranque: manual`).
+- **Puntos c y d, los JSON** (#314): Ansible despliega los de sniffer, ml-detector, isolate y firewall, validados, `0440`, de root y con
+  la cabecera `_despliegue` (sin fecha: desplegar dos veces es `sin_cambios`). `pipeline-start` despliega antes de arrancar;
+  `provision.sh` ya no los enlaza al repo. Los E2E que cambian `firewall.json` vuelven a desplegar el bueno al terminar.
+- **Punto d, Falco** (#315): `argus_lab_config_tocada_ajeno`, CRITICAL si algo que no es `argus-aplicar-config` toca un JSON desplegado.
+- **Punto e: DEBT-CONFIG-JINJA2-PIPELINE-001, CERRADA**: el diseño de DAY161 lo sustituye el JSON del repo con los campos del inventario.
+  Los valores según el hardware siguen en BACKLOG-DEPLOY-CALCULATOR-001 y su ADR pendiente; las combinaciones, en deuda propia (abajo).
+- Dos pasos nuevos en el EMECAS (82): `test-json-desplegados` y `test-vigilancia-aviso`. Casos C9 y C10 de `lab-e2e-vigilancia`.
+- **Cambio para producción**: `deploy_configs.yml` exige en el inventario el grupo `pipeline` y `argus_env`; sin ellos no despliega nada.
+
+### El agente de Wazuh perdía líneas del journal (arreglado en el #313)
+- La 100562 (despliegue rechazado) del defender no llegaba. Con `only-future-events=yes`, el defecto, el agente salta al final cada
+  vez que el journal gana o pierde un fichero (rotación, primer mensaje de un usuario) y pierde lo no leído.
+- Afectaba también a los nodos de control: podía perderse el aviso de una vuelta atrás. Provocado rotando justo antes: sin el
+  arreglo no llega ninguna alerta nueva; con `only-future-events=no`, sí. Lo exige C9.
+
+### Medido
+- Alertas de nivel 12 o más en un EMECAS (el de DAY366): 51 (100530, 31; 100551, 15; 100513, 3; 100520, 2). Con `ventana_s` 600 salen 11
+  mensajes; con 300, 16.
+- 14 de esas 100551 son CRITICAL de Falco en el defender durante los Actos I (10) y III (4) del EMECAS+++: el etcd-server de esos actos
+  lee allí las claves. Es lo ya apuntado en DEBT-VAULT-ENTERPRISE-SMOKE-VM-001 (DAY359), ahora con números; no es
+  DEBT-FALCO-FIM-COMO-SYSTEMD-001. Falco acierta y la regla no se toca.
+- `deploy-configs-pipeline`: 7,081 s con los cuatro aplicados.
+- El EMECAS+++, desde cero: `provision.sh` completo con los cuatro enlaces que quedan; primer despliegue de los cinco JSON, `aplicado`;
+  repetido, 4 de 4 `sin_cambios`; pipeline 4/4 RUNNING; `falco-silencio`, 0 CRITICAL en las cuatro VMs con la regla nueva.
+- `lab-e2e` 1h53m (1h47m la última vez), con C9 y C10. `bootstrap` 27m16s, `test-all` 15m23s, `audit` 25m13s.
+- `mitre-check` 18m46s, frente a 11m12s la última vez, **sin explicar**: 18096 eventos de argus en el grafo, 32 de suricata y 1281 de
+  zeek; 1257 flujos corroborados, invariante 0. Mirarlo en el próximo EMECAS.
+
+### Decisiones de Alonso (DAY367)
+- El webhook, en un fichero de root de la VM wazuh y no en Vault: uno de los avisos es que Vault falla.
+- Los EMECAS no avisan a su Discord. El webhook se pierde al rehacer el lab: `make aviso-webhook` y `make aviso-prueba`.
+- Los puntos c y d, apilados con el aviso y un solo EMECAS+++.
+- Los JSON desplegados son de root, no de `jenkins` (cambia lo dicho en DAY363).
+
+### Deudas
+- **DEBT-PROVISION-FULL-REPETIBLE-001 — NUEVA DAY367** (anterior a estos cambios): `tools/provision.sh full` no se puede repetir en una
+  máquina ya provisionada; con `noclobber`, se para al ir a sobrescribir `fingerprint.txt`. Y el aprovisionador
+  `cryptographic-provisioning` del `Vagrantfile` no mira su resultado: escribe «completed» y sale con 0, así que un fallo en una VM
+  nueva tampoco se vería ahí. Arreglar los dos, con un test que lo repita y otro que lo haga fallar.
+- **DEBT-DESPLIEGUE-CABECERA-ETCD-001 — NUEVA DAY367** (menor): el JSON del etcd-server se despliega sin `_despliegue` y con `0640`; los
+  otros cuatro, con ella y `0440`.
+- **DEBT-DESPLIEGUE-COMBINACIONES-001 — NUEVA DAY367** (pendiente desde DAY362 sin nombre propio; decisión de Alonso: al fondo de la cola,
+  justo antes de BACKLOG-DEPLOY-CALCULATOR-001). Es parte del algoritmo de despliegue, dominio de Jenkins, y es **un proceso distinto del que
+  forja los JSON**: comprueba lo forjado. Si hay una combinación de campos imposible (primer caso: `bind` con `push_sockets` > 1), un
+  rango imposible, un formato inadecuado o cualquier otro error, le dice a Jenkins que pare el build y avisa al admin por Discord, con el
+  fichero, los campos y qué tocar.
+  - **Las reglas, en un sitio común: un DSL para los JSON** (decisión de Alonso DAY367): tipos, rangos, formatos y combinaciones.
+  - **Las comprobaciones de los binarios siguen mientras se afina el proceso**; después, probablemente se quiten, porque los valores
+    llegarán ya calculados y comprobados desde Jenkins.
+  - **El defecto del código no se pierde nunca**: si un valor no llega en el JSON, se aplica el suyo, con su aviso (regla DAY291).
+  - **`--check-config` puede validar con ese DSL** (idea de Alonso DAY367): la opción se queda y cambia de dónde salen sus reglas, así
+    que `argus-aplicar-config` sigue igual. Jenkins usaría las mismas reglas antes del build, sin el binario. Reglas y binario, del
+    mismo commit.
+  - **Un valor que llega mal pese a todo** (decisión de Alonso DAY367): el componente aplica su valor por defecto y arranca. Significa que
+    el despliegue aún tiene un problema, y tiene que verse fácilmente, sin investigar en el código. Hoy no se ve: `[CONFIG-DEFAULT]` se
+    queda en el log del componente y ninguna regla de Wazuh del repo lo recoge. Falta una alerta de nivel 12, que llega a Discord por
+    `argus-aviso`, con la máquina, el componente, el campo, el valor que llegó, el límite que incumple, el defecto aplicado y, de
+    `_despliegue`, el fichero de origen y su sha256.
+  - El aviso de Jenkins podría salir por el mismo camino (journal, regla de Wazuh de nivel 12 y `argus-aviso`).
+- **BACKLOG-DEPLOY-CALCULATOR-001, al final de la cola** (decisión de Alonso DAY367): se aprende a hacerlo con el hardware del laboratorio,
+  sin esperar a otro, y de ahí salen las lecciones. Incluye el ADR de los valores según el hardware (DAY359).
+- **DEBT-CONFIG-JSON-ESTRICTO-001, a medias**: `argus-aplicar-config` ya rechaza claves repetidas y texto detrás del cierre, y todos los
+  JSON del pipeline pasan por él. Los componentes, por su cuenta, los siguen aceptando.
+- **La regla nueva de Falco fija `python3.11`** (Debian 12): al pasar a Debian 13 hay que actualizarla.
+- Dependabot: GitHub cuenta 7 alertas (1 alta y 6 moderadas), una más que en DAY366. Sin mirar cuál es la nueva.
+
+### Lecciones DAY367
+- **«salida 0» no prueba que se ejecutara lo nuevo**: se busca en la salida la línea que solo escribe el código nuevo.
+- **Una alerta que no llega se persigue hasta la causa**: parecía una espera corta y era el agente perdiendo líneas.
+- **Un CRITICAL se atribuye por su hora y su proceso, no por parecido con una deuda conocida** (las 14 de los Actos).
+- **Ansible 2.14 convierte en objeto una variable con texto JSON**: se lee con `lookup` dentro de cada expresión.

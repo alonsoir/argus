@@ -1,48 +1,21 @@
 # DEBT-CONFIG-JINJA2-PIPELINE-001
 
 ## Estado
-Abierta — DAY 161
+**CERRADA — DAY367.** Abierta en DAY161. El diseño de entonces (plantillas Jinja2 completas, con valores por perfil de
+hardware) no se llegó a usar; el historial de git lo conserva.
 
-## Descripción
-Sistema de plantillas Jinja2 para generación de configuraciones por perfil hardware.
+## Cómo se resolvió
+- Las plantillas de DAY161 se desfasaban de los JSON y los habrían sobrescrito; se borraron en DAY315.
+- El patrón en vigor: **el JSON del repo es la ley** y Ansible sustituye solo los campos que dependen del despliegue, con
+  valores del inventario y sin defecto. En DAY315, para el etcd-server; en DAY367, para sniffer, ml-detector, firewall e
+  `isolate.json`.
+- Dónde está: `ansible/playbooks/deploy_configs.yml` (qué se despliega) y `argus-aplicar-config` (lo valida con el
+  `--check-config` del componente y lo aplica). Forma del inventario: `ansible/inventory/ejemplo-preprod/`.
 
-## Motivación
-Los ficheros JSON en `*/config/` son sagrados — nunca se modifican directamente.
-En producción (RPi5, N100, servidor FEDER) no existirán los JSON originales.
-El script generará el fichero correcto calculando valores óptimos para el hardware destino.
-
-## Diseño acordado DAY 161
-- `json-templates/` — plantillas Jinja2 con {{variables}} extraídas de los JSON originales
-- `json-values/naive.json` — valores dev actuales (extraídos de los originales)
-- `json-values/edge-low.json` — ≤4GB RAM (RPi5 4GB)
-- `json-values/edge-medium.json` — 8GB RAM (RPi5 8GB / N100)
-- `json-values/edge-high.json` — ≥16GB RAM (servidor FEDER)
-- `json-generated/` — salida (.gitignore), nombrada `component-DDMMYYYY.json`
-- `tools/generate_config.py` — orquesta Jinja2: template + values → generated
-
-## Ficheros a templatear (en orden de prioridad)
-1. firewall-acl-agent/config/firewall.json         (parámetros ZMQ + batch + threads)
-2. etcd-server/config/etcd-server.json             (worker_threads)
-3. ml-detector/config/ml_detector_config.json      (threads + queues + memory)
-4. sniffer/config/sniffer.json                     (pendiente)
-5. sniffer/config/sniffer-libpcap.json             (pendiente)
-6. rag-ingester/config/rag-ingester.json           (pendiente)
-7. etcd-client/config/etcd_client_config.json      (pendiente)
-8. rag/config/rag-config.json                      (pendiente)
-9. ml-detector/config/rag_logger_config.json       (pendiente)
-
-## Prerequisitos
-- BACKLOG-ZMQ-TUNING-001: benchmarks físicos en hardware UEx antes de valores reales
-- Hardware físico disponible (RPi5x2 + N100x2) — pendiente adquisición FEDER
-
-## Notas
-- En dev: el binario usa los JSON originales (comportamiento actual, sin cambios)
-- En prod: SOLO existen los JSON generados — los originales no se distribuyen
-- El script debe calcular valores óptimos en función del hardware detectado
-- Jinja2 3.1.6 disponible en el entorno Mac del fundador
-
-## Prioridad
-P2 — después de DEBT-WIRE-PROTOCOL-TEST-001 y Jenkinsfile
-
-## Deadline
-Antes de primera demo FEDER con hardware físico UEx
+## Lo que no cubre, y dónde sigue
+- **Valores óptimos según el hardware de destino**, el motivo original de esta deuda: BACKLOG-DEPLOY-CALCULATOR-001 y el ADR
+  que falta por escribir. Al final de la cola; se empezará con el hardware del laboratorio (decisión de Alonso DAY367).
+- **Combinaciones entre campos** (primer caso: `bind` con `push_sockets` > 1): DEBT-DESPLIEGUE-COMBINACIONES-001,
+  un proceso aparte que comprueba los JSON ya forjados y para el build de Jenkins si algo no vale.
+- **`sniffer-libpcap.json`**: sigue enlazado al repo; va con DEBT-SNIFFER-LIBPCAP-CAMPOS-001.
+- **La cabecera `_despliegue` del etcd-server**: DEBT-DESPLIEGUE-CABECERA-ETCD-001.

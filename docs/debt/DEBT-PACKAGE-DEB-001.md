@@ -21,7 +21,7 @@ Jenkins debe archivar el .deb y make deploy-vagrant-test debe instalarlo en VM l
 ## Prerequisitos
 - Hardware físico UEx disponible (RPi5x2 + N100x2)
 - Servidor Jenkins real (DEBT-JENKINS-PROD-001)
-- DEBT-CONFIG-JINJA2-PIPELINE-001 resuelto (configs generadas, no originales)
+- ~~DEBT-CONFIG-JINJA2-PIPELINE-001~~: resuelto DAY367 (los JSON los despliega Ansible, validados)
 
 ## Prioridad
 P2 — post hardware UEx
