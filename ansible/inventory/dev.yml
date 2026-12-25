@@ -1,17 +1,18 @@
 # aRGus NDR -- inventario dev (laboratorio Vagrant)
-# [DEPLOY-SSH-D315] [JENKINS-SIN-ROOT-D364] Ansible corre en el defender como jenkins, nunca como root: el defender en local
-# y la VM etcd por SSH con la clave de despliegue de jenkins (provisioner deploy-key del defender) y la huella publicada
-# por la VM (provisioner deploy-access). El grupo etcd_servers es el que usa el play del etcd-server (paso 2b).
+# [DEPLOY-SSH-D315] [JENKINS-SIN-ROOT-D364] Ansible corre en el defender como jenkins, nunca como root, y entra en todas las
+# máquinas por SSH con la clave de despliegue de jenkins (provisioner deploy-key del defender) y la huella publicada por
+# cada una (provisioner deploy-access), también en el propio defender [DEPLOY-DEFENDER-D367]: jenkins no tiene sudo, y
+# argus-deploy solo el de las órdenes del despliegue. El grupo etcd_servers es el del play del etcd-server (paso 2b).
 all:
   children:
     argus_dev:
       hosts:
         defender:
-          ansible_host: 192.168.56.20
-          ansible_user: vagrant
-          ansible_connection: local
-          ansible_ssh_private_key_file: .vagrant/machines/defender/virtualbox/private_key
-          ansible_ssh_common_args: "-o StrictHostKeyChecking=no"
+          ansible_host: 192.168.100.1
+          ansible_user: argus-deploy
+          ansible_ssh_private_key_file: /var/lib/jenkins/.ssh/argus_deploy_ed25519
+          ansible_host_key_checking: true
+          ansible_ssh_common_args: "-o UserKnownHostsFile=/vagrant/dist/deploy/known_hosts_defender -o StrictHostKeyChecking=yes"
         control-1:
           ansible_host: 192.168.100.20
           ansible_user: argus-deploy

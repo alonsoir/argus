@@ -1,0 +1,41 @@
+{
+  "max_bytes": 1048576,
+  "espera_validacion_s": 30,
+  "espera_arranque_s": 60,
+  "estable_s": 10,
+  "espera_turno_s": 120,
+  "componentes": {
+    "sniffer": {
+      "binario": "/vagrant/sniffer/build-production/sniffer",
+      "bibliotecas": "/usr/local/lib",
+      "destino": "/etc/ml-defender/sniffer/sniffer.json",
+      "modo": "0440",
+      "arranque": "manual",
+      "unidad": "ml-defender-sniffer.service"
+    },
+    "ml-detector": {
+      "binario": "/vagrant/ml-detector/build-production/ml-detector",
+      "bibliotecas": "/usr/local/lib",
+      "destino": "/etc/ml-defender/ml-detector/ml_detector_config.json",
+      "modo": "0440",
+      "arranque": "manual",
+      "unidad": "ml-defender-ml-detector.service"
+    },
+    "isolate": {
+      "binario": "/vagrant/firewall-acl-agent/build-production/firewall-acl-agent",
+      "bibliotecas": "/usr/local/lib",
+      "destino": "/etc/ml-defender/firewall-acl-agent/isolate.json",
+      "modo": "0440",
+      "arranque": "manual",
+      "unidad": "ml-defender-firewall-acl-agent.service"
+    },
+    "firewall-acl-agent": {
+      "binario": "/vagrant/firewall-acl-agent/build-production/firewall-acl-agent",
+      "bibliotecas": "/usr/local/lib",
+      "destino": "/etc/ml-defender/firewall-acl-agent/firewall.json",
+      "modo": "0440",
+      "arranque": "manual",
+      "unidad": "ml-defender-firewall-acl-agent.service"
+    }
+  }
+}
