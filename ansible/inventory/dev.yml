@@ -35,6 +35,10 @@ all:
           ansible_ssh_private_key_file: /var/lib/jenkins/.ssh/argus_deploy_ed25519
           ansible_host_key_checking: true
           ansible_ssh_common_args: "-o UserKnownHostsFile=/vagrant/dist/deploy/known_hosts_control-3 -o StrictHostKeyChecking=yes"
+    # [JSON-DESPLEGADOS-D367] las máquinas donde corren sniffer, ml-detector y firewall-acl-agent
+    pipeline:
+      hosts:
+        defender:
     etcd_servers:
       hosts:
         control-1:
