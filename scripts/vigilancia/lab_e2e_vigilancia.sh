@@ -21,7 +21,11 @@
 #   C4 vigía: una divergencia (E1 de d320_vigia_e2e.sh) da la 100511 y luego la 100512 del agente defender.
 #   C9 [WAZUH-JOURNAL-D367] un despliegue rechazado justo después de rotar el journal da la 100562, en el defender y en
 #      control-1, en < 30 s (con only-future-events=yes, el agente de Wazuh se saltaba esa línea).
-# [AVISO-ADMIN-D367] C3 y C5 exigen además que argus-aviso recoja la alerta (nivel 12), en < 30 s.
+#   C10 [FALCO-CONFIG-D367] tocar un JSON desplegado fuera de argus-aplicar-config da la 100551
+#      (argus_lab_config_tocada_ajeno) en < 30 s, tanto al abrirlo para escribir como al renombrar otro encima. Se le
+#      ponen los mismos bytes: la configuración no cambia. Tras C4, que despliega con argus-aplicar-config un JSON
+#      distinto y después el del repo, siguen siendo 2: el despliegue no da ninguna.
+# [AVISO-ADMIN-D367] C3, C5 y C10 exigen además que argus-aviso recoja la alerta (nivel 12), en < 30 s.
 # Trap: deshace todo lo de la VM etcd (lab_e2e_vigilancia_etcd.sh restaurar); C4 y C7 llevan su propio trap. El
 # pipeline queda PARADO, como los demás E2E con la mitigación real (lab-e2e lo vuelve a arrancar al final).
 # Parámetros (entorno), enteros: VIG_ESPERA_S [10, 600] defecto 45 (espera de cada alerta); VIG_ESPERA_DISCO_S
@@ -123,6 +127,21 @@ for m in defender control-1; do
   alerta "$m" "$ESPERA" 100562 "comp=$c resultado=rechazado"
 done
 
+log "C10 un JSON desplegado, tocado fuera de argus-aplicar-config (Falco CRITICAL)"
+J10=/etc/ml-defender/sniffer/sniffer.json
+V defender "sudo python3 -I /vagrant/scripts/despliegue/test_json_desplegados.py" > "$T"
+if grep -qx '\[JSON-DESPLEGADOS\] RESULTADO PASA' "$T"; then echo "  ✅ los JSON del defender son los desplegados"
+else echo "  ❌ los JSON del defender no son los desplegados (make deploy-configs-pipeline)"; FALLOS=$((FALLOS + 1)); fi
+marca; D10=$DESDE; I10=$INODO
+V defender "sudo sh -c ': >> $J10'"
+alerta defender "$ESPERA" 100551 'tocada fuera del despliegue (proc=/usr/bin/dash'; aviso defender 100551
+marca
+V defender "sudo cp -p $J10 /etc/ml-defender/sniffer/vigilancia-e2e.copia && sudo mv -f /etc/ml-defender/sniffer/vigilancia-e2e.copia $J10"
+alerta defender "$ESPERA" 100551 'tocada fuera del despliegue (proc=/usr/bin/mv'
+V defender "sudo python3 -I /vagrant/scripts/despliegue/test_json_desplegados.py" > "$T"
+if grep -qx '\[JSON-DESPLEGADOS\] RESULTADO PASA' "$T"; then echo "  ✅ y siguen siendo los desplegados"
+else echo "  ❌ C10 ha dejado otro JSON"; grep FALLA "$T"; FALLOS=$((FALLOS + 1)); fi
+
 log "C8 trazas de un etcd-vm-check con etcd parado (máximo $C8_MAX, y todas en el manager)"
 marca; D8=$DESDE; I8=$INODO
 V control-1 "bash $HE falco-lineas" > "$T"; pinta; L8=$(valor LINEAS)
@@ -166,6 +185,12 @@ grep -E '^(PASA|FALLA|PARADA)' "$DM/c4_vigia.txt" | sed 's/^/     d320: /'
 [ "$r" = 0 ] || { echo "  ❌ C4 d320_vigia_e2e.sh rc=$r ($DM/c4_vigia.txt)"; FALLOS=$((FALLOS + 1)); }
 alerta defender "$ESPERA" 100511 PROTEGIDOS-DIVERGENCIA
 alerta defender "$ESPERA" 100512 PROTEGIDOS-RECONCILIADO
+
+log "C10 (fin) los despliegues de C4 no cuentan como cambios ajenos"
+A4=$(V defender "sudo journalctl -t argus-aplicar-config --since @$EPOCA -o cat --no-pager" | grep -c 'comp=firewall-acl-agent resultado=aplicado ')
+V wazuh "bash $HW contar $D10 $I10 defender 100551 argus_lab_config_tocada_ajeno" > "$T"; N10=$(valor CUENTA)
+if [ "$A4" -ge 2 ] && [ "$N10" = 2 ]; then echo "  ✅ $A4 firewall.json aplicados en C4 y solo las 2 alertas provocadas"
+else echo "  ❌ $A4 firewall.json aplicados en C4 (mínimo 2) y ${N10:-?} alertas argus_lab_config_tocada_ajeno (tienen que ser 2)"; FALLOS=$((FALLOS + 1)); fi
 
 echo
 if [ "$FALLOS" = 0 ]; then log "✅ PASA lab-e2e-vigilancia — $DM/"; exit 0

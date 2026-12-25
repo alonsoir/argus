@@ -42,7 +42,7 @@
     },
     "100551": {
       "componente": "Falco",
-      "que": "Falco ha visto algo que no debería pasar en un proceso o en una clave de aRGus.",
+      "que": "Falco ha visto algo que no debería pasar en un proceso, en una clave o en la configuración de aRGus.",
       "protegido": "aRGus sigue funcionando, pero puede haber alguien dentro de esa máquina.",
       "hacer": "Mira el evento en el log de Falco de esa máquina: qué proceso fue y quién lo lanzó. Si no lo reconoces, aísla la máquina. Falco puede dar falsos avisos: compruébalo antes."
     },
