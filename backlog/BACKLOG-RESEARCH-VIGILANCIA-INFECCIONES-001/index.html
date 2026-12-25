@@ -1,0 +1,1085 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Open-source embedded-ML NDR for hospitals and schools">
+      
+      
+        <meta name="author" content="Alonso Isidoro Roman">
+      
+      
+        <link rel="canonical" href="https://alonsoir.github.io/argus/backlog/BACKLOG-RESEARCH-VIGILANCIA-INFECCIONES-001/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>BACKLOG-RESEARCH-VIGILANCIA-INFECCIONES-001 — Reconocer y cruzar infecciones entre instalaciones - ML Defender (aRGus NDR)</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-purple" data-md-color-accent="amber">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#backlog-research-vigilancia-infecciones-001-reconocer-y-cruzar-infecciones-entre-instalaciones" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="ML Defender (aRGus NDR)" class="md-header__button md-logo" aria-label="ML Defender (aRGus NDR)" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ML Defender (aRGus NDR)
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              BACKLOG-RESEARCH-VIGILANCIA-INFECCIONES-001 — Reconocer y cruzar infecciones entre instalaciones
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+    
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/alonsoir/argus" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    alonsoir/argus
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../README.md" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../docs/ARCHITECTURE.md" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Architecture
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../docs/BACKLOG.md" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Backlog
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../docs/SECURITY_MODEL.md" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Security Model
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/adr/ADR-013 seed distribution component authentication.md" class="md-tabs__link">
+          
+  
+  
+  ADRs
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/contracts/Protobuf contracts.md" class="md-tabs__link">
+          
+  
+  
+  Contracts
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ML Defender (aRGus NDR)" class="md-nav__button md-logo" aria-label="ML Defender (aRGus NDR)" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ML Defender (aRGus NDR)
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/alonsoir/argus" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    alonsoir/argus
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../README.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/ARCHITECTURE.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/BACKLOG.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backlog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/SECURITY_MODEL.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADRs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    ADRs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/adr/ADR-013 seed distribution component authentication.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-013 Seed Distribution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/adr/ADR-021-deployment-topology-seed-families.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-021 Topology SSOT
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/adr/ADR-022-threat-model-opcion2-descartada.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-022 Threat Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/contracts/Protobuf contracts.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protobuf
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/contracts/JSON contracts.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JSON
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/contracts/Rag security commands.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-la-idea-alonso" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. La idea (Alonso)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-ciclo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Ciclo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-que-hay-ya-en-el-repo-y-que-falta" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Qué hay ya en el repo y qué falta
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-problemas-que-hay-que-resolver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Problemas que hay que resolver
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-argus-como-instrumento-de-medida" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. aRGus como instrumento de medida
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-primer-experimento" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Primer experimento
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-literatura-primera-pasada-solo-extractos-del-buscador" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Literatura: primera pasada, solo extractos del buscador
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="backlog-research-vigilancia-infecciones-001-reconocer-y-cruzar-infecciones-entre-instalaciones">BACKLOG-RESEARCH-VIGILANCIA-INFECCIONES-001 — Reconocer y cruzar infecciones entre instalaciones</h1>
+<p><strong>Estado:</strong> APARCADO, prioridad MÍNIMA (Alonso, DAY358). No toca el núcleo ni EMECAS.
+<strong>Disparo:</strong> núcleo de aRGus estable y, en todo caso, después de julio de 2027.</p>
+<ul>
+<li>Guardado: 16-dic-2026 (DAY358), de una conversación de Alonso con Claude.</li>
+<li>De esta línea depende BACKLOG-RESEARCH-ADVERSARIAL-CORPUS-001.</li>
+</ul>
+<h2 id="1-la-idea-alonso">1. La idea (Alonso)</h2>
+<ul>
+<li>Reconocer <strong>cómo ocurre una infección</strong>, como en la gripe: síntomas conocidos, síntomas desconocidos y evolución.</li>
+<li>Interesa la infección que tiene éxito, <strong>parcial o total</strong>.</li>
+<li>Ante síntomas desconocidos, lo primero es <strong>verlo</strong>: unir grafos ocurridos a lo largo del tiempo cuando llega un
+  evento nuevo con una sintomatología parecida a otra anterior, y reconocer así una variante nueva. «Como ver por
+  primera vez la gripe A».</li>
+<li>Es un trabajo <strong>asíncrono, en segundo plano, en los servidores de la nube de aRGus</strong>. No ocurre en los agentes.</li>
+<li>Los agentes dan los primeros datos de la infección; en la empresa se cruzan esos grafos para explicar lo ocurrido.</li>
+<li>Con el núcleo estable, aRGus sirve además como <strong>herramienta científica de pura medición</strong>.</li>
+</ul>
+<h2 id="2-ciclo">2. Ciclo</h2>
+<ol>
+<li>El agente detecta un caso sospechoso y envía su grafo seudonimizado.</li>
+<li>La nube lo compara con los casos anteriores. Tres salidas: <strong>conocido</strong>, <strong>candidato a variante</strong>, <strong>no se parece a
+   nada</strong>. La tercera va a una persona: buscando parecidos no se encuentra una enfermedad nueva de verdad.</li>
+<li>El laboratorio lo reproduce. Parecerse no demuestra que sea una variante; reproducirlo, sí.</li>
+<li>Del caso confirmado salen las variantes (ADVERSARIAL-CORPUS), el modelo candidato y, si se aprueba, la vacuna.</li>
+</ol>
+<p>Mientras tanto, el agente protege con lo que ya sabe y no depende de la nube.</p>
+<h2 id="3-que-hay-ya-en-el-repo-y-que-falta">3. Qué hay ya en el repo y qué falta</h2>
+<table>
+<thead>
+<tr>
+<th>Pieza</th>
+<th>Hay</th>
+<th>Falta</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Memoria distribuida</td>
+<td>ADR-043: instalación → servidor central, seudónimos, cola local</td>
+<td>Deja <code>Campaign</code> fuera y la remite a investigación de la siguiente fase: es esta línea</td>
+</tr>
+<tr>
+<td>Unidad</td>
+<td><code>Episode</code> (ADR-043) es la foto <strong>mensual</strong> de un nodo</td>
+<td>El <strong>caso</strong>: una o varias máquinas a lo largo del tiempo. Con otro nombre, para no chocar con <code>Episode</code></td>
+</tr>
+<tr>
+<td>Plazo de envío</td>
+<td>Paquete mensual por nodo (ADR-043, D4)</td>
+<td>Un canal propio para casos: un mes es tarde</td>
+</tr>
+<tr>
+<td>Red ↔ host</td>
+<td>ADR-052 §3.2 define la arista host↔flujo</td>
+<td>No está en <code>correlation-engine/schema/schema.cypher</code>, que solo une flujos por <code>community_id</code>; Wazuh tiene su esquema aparte</td>
+</tr>
+<tr>
+<td>Pasos en el tiempo</td>
+<td>ADR-043 ordena por periodo</td>
+<td>Enlaces entre pasos distintos de una misma infección</td>
+</tr>
+<tr>
+<td>Técnicas</td>
+<td><code>MitreTechnique</code> en <code>host-engine/schema/host_domain_v1.cypher</code></td>
+<td>El equivalente en el grafo de red</td>
+</tr>
+</tbody>
+</table>
+<p>El grafo de ADR-043 está escrito para Neo4j; el motor actual es Kuzu.</p>
+<h2 id="4-problemas-que-hay-que-resolver">4. Problemas que hay que resolver</h2>
+<ol>
+<li><strong>Los seudónimos no casan entre instalaciones.</strong> <code>K_pseudo</code> es distinta en cada una (ADR-043, D3) y el destino
+   externo se guarda como <code>"external"</code>. Entre hospitales solo se puede comparar la <strong>forma</strong> del caso; el servidor de
+   mando compartido, que sería la pista más directa, se pierde. Decidir si los indicadores externos del atacante viajan
+   aparte. Es también una pregunta legal.</li>
+<li><strong>La nube solo ve lo que el agente envía.</strong> Hace falta un historial local para preguntar hacia atrás («¿habéis tenido
+   esto antes?»). ABIERTO: cuánto guarda cada agente, en días, semanas o meses. Decide si se puede seguir una
+   infección lenta.</li>
+<li><strong>Coste.</strong> No comparar grafos enteros todos contra todos: primero una huella de cada caso con búsqueda por índice, y
+   la comparación completa solo con los pocos más parecidos.</li>
+<li><strong>Los síntomas no son exclusivos.</strong> Una copia de seguridad se parece a una exfiltración. Cuenta la combinación y el
+   orden, y hace falta la línea base sana de cada máquina.</li>
+<li><strong>El atacante se adapta</strong>: oculta síntomas y espera entre pasos.</li>
+<li><strong>Un host comprometido miente</strong> (ADR-052 §3.4.1): su Wazuh no basta para confirmar hasta dónde llegó.</li>
+<li><strong>Envenenamiento.</strong> Un caso falso acabaría en la vacuna de todos. No se salta la reproducción en laboratorio.</li>
+</ol>
+<h2 id="5-argus-como-instrumento-de-medida">5. aRGus como instrumento de medida</h2>
+<ul>
+<li>Versión congelada por experimento: commit, configuración y modelo. Cambiar una cabeza es cambiar de instrumento.</li>
+<li>Error conocido: pérdidas, ritmo máximo y lo que no puede ver. «No se detectó» solo vale si el dato llegó.</li>
+<li>Observación y veredicto guardados por separado, para reanalizar casos antiguos con modelos nuevos.</li>
+<li>El instrumento no es su propio juez: otra fuente confirma que la infección ocurrió y hasta qué paso.</li>
+</ul>
+<h2 id="6-primer-experimento">6. Primer experimento</h2>
+<p>Varias instalaciones simuladas, cada una con su tráfico benigno y su <code>K_pseudo</code>. La misma infección, con variaciones, en
+algunas; en otras, infecciones distintas o ninguna.</p>
+<table>
+<thead>
+<tr>
+<th>Pregunta</th>
+<th>Resultado que refuta la idea</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>¿Agrupa los casos de la misma infección?</td>
+<td>No mejora a agrupar por técnica MITRE a secas</td>
+</tr>
+<tr>
+<td>¿Evita juntar casos sin relación?</td>
+<td>Junta benigno o infecciones distintas por encima del límite fijado antes de medir</td>
+</tr>
+<tr>
+<td>¿Reconoce «no se parece a nada»?</td>
+<td>Asigna la infección nueva a un grupo conocido</td>
+</tr>
+<tr>
+<td>¿En qué paso se reconoce?</td>
+<td>Solo después del daño</td>
+</tr>
+</tbody>
+</table>
+<p>Métrica principal propuesta: <strong>paso de la infección en el que se reconoce</strong>, con un límite fijo de agrupaciones falsas.
+Caso natural: ransomware con movimiento lateral. DDoS no sirve aquí: es un golpe, no una infección.</p>
+<h2 id="7-literatura-primera-pasada-solo-extractos-del-buscador">7. Literatura: primera pasada, solo extractos del buscador</h2>
+<table>
+<thead>
+<tr>
+<th>Trabajo</th>
+<th>Qué hace</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HOLMES, arXiv:1810.01594</td>
+<td>Une flujos de información sospechosos según la kill chain y resume la campaña en un grafo</td>
+</tr>
+<tr>
+<td>Ostinato, arXiv:2312.09321</td>
+<td>Correlaciona hosts por similitud aproximada de grafos</td>
+</tr>
+<tr>
+<td>Kill Chain State Machines, arXiv:2103.14628</td>
+<td>Ataques en varias etapas a partir de alertas y topología de red</td>
+</tr>
+<tr>
+<td>Preuveneers y Joosen, KU Leuven</td>
+<td>Cruce de grafos entre organizaciones con intersección privada</td>
+</tr>
+<tr>
+<td>arXiv:2609.04815</td>
+<td>Recupera campañas entre clientes federados sin intercambiar indicadores</td>
+</tr>
+</tbody>
+</table>
+<p>Las piezas existen por separado. Candidato a aportación: casos de red y host, cruzados entre instalaciones seudonimizadas,
+confirmados en laboratorio y con la salida «no se parece a nada». Leer los originales antes de citarlos o de afirmar que
+es nuevo.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
