@@ -206,3 +206,46 @@
     usuario=%user.name res=%evt.res cmd=%proc.cmdline)
   priority: WARNING
   tags: [argus, secretos, intento, adr-060]
+
+# ── 4. Configuración desplegada tocada por otro ────────────────────────────────────────────────────────────────────
+# [FALCO-CONFIG-D367] (decisión de Alonso DAY364) los JSON desplegados solo los cambia argus-aplicar-config, que los
+# valida antes. Quien los toque de otro modo puede apagar la protección (dry_run, listas blancas) sin que nadie lo vea.
+# Cuenta lo que TUVO ÉXITO: abrirlos para escribir, renombrar algo encima (así escriben sed -i y los editores) o
+# quitarlos de su sitio, borrarlos, enlazarlos y cambiarles el dueño o los permisos. La orden escribe en un fichero
+# aparte, en el mismo directorio, y lo pone con rename.
+# proc.args, no proc.cmdline ni el nombre, como argus_lab_es_desellado: con -I y la ruta de la orden, es la orden de
+# verdad (de root, 0755). Python de Debian 12: con Debian 13 vuelve a dar CRITICAL y se mide.
+# No lo ve todo: una escritura a través de un enlace o de un montaje puestos antes sale con otra ruta. El FIM de Wazuh
+# vigila además /etc/ml-defender en el defender.
+- list: argus_lab_config_desplegada
+  items: [/etc/ml-defender/sniffer/sniffer.json, /etc/ml-defender/ml-detector/ml_detector_config.json,
+          /etc/ml-defender/firewall-acl-agent/firewall.json, /etc/ml-defender/firewall-acl-agent/isolate.json,
+          /etc/ml-defender/etcd-server/etcd-server.json]
+
+- macro: argus_lab_es_aplicar_config
+  condition: >
+    (proc.exepath = /usr/bin/python3.11 and
+     proc.args in ("-I /usr/local/sbin/argus-aplicar-config sniffer",
+                   "-I /usr/local/sbin/argus-aplicar-config ml-detector",
+                   "-I /usr/local/sbin/argus-aplicar-config isolate",
+                   "-I /usr/local/sbin/argus-aplicar-config firewall-acl-agent",
+                   "-I /usr/local/sbin/argus-aplicar-config etcd-server"))
+
+- macro: argus_lab_toca_config
+  condition: >
+    (evt.type in (open, openat, openat2) and evt.is_open_write=true and fd.num>=0 and
+     fd.name in (argus_lab_config_desplegada)) or
+    (evt.type in (rename, renameat, renameat2, link, linkat, symlink, symlinkat) and
+     (fs.path.source in (argus_lab_config_desplegada) or fs.path.target in (argus_lab_config_desplegada))) or
+    (evt.type in (unlink, unlinkat, chmod, fchmod, fchmodat, chown, lchown, fchown, fchownat) and
+     fs.path.name in (argus_lab_config_desplegada))
+
+- rule: argus_lab_config_tocada_ajeno
+  desc: Un JSON de configuración desplegado lo cambia, lo sustituye o lo borra algo que no es argus-aplicar-config
+  condition: argus_lab_toca_config and not argus_lab_es_aplicar_config
+  output: >
+    aRGus configuración desplegada tocada fuera del despliegue (proc=%proc.exepath padre=%proc.pexepath op=%evt.type
+    fichero=%fd.name ruta=%fs.path.name origen=%fs.path.source destino=%fs.path.target usuario=%user.name
+    cmd=%proc.cmdline cmd_padre=%proc.pcmdline)
+  priority: CRITICAL
+  tags: [argus, config, despliegue]
