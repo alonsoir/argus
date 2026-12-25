@@ -19,6 +19,7 @@
 #      VIG_C8_MAX_TRAZAS y todas llegan al manager (alertas 100553 = trazas).
 #   C7 d322_reinicio_vault.sh PASA (R1-R6).
 #   C4 vigía: una divergencia (E1 de d320_vigia_e2e.sh) da la 100511 y luego la 100512 del agente defender.
+# [AVISO-ADMIN-D367] C3 y C5 exigen además que argus-aviso recoja la alerta (nivel 12), en < 30 s.
 # Trap: deshace todo lo de la VM etcd (lab_e2e_vigilancia_etcd.sh restaurar); C4 y C7 llevan su propio trap. El
 # pipeline queda PARADO, como los demás E2E con la mitigación real (lab-e2e lo vuelve a arrancar al final).
 # Parámetros (entorno), enteros: VIG_ESPERA_S [10, 600] defecto 45 (espera de cada alerta); VIG_ESPERA_DISCO_S
@@ -60,13 +61,16 @@ pinta() {  # lee $T: muestra las líneas E2E y cuenta las FALLA
   cat "$T" >> "$DM/salida.txt"
 }
 valor() { sed -n "s/^E2E|$1|//p" "$T" | head -n 1; }
-DESDE=""; INODO=""
+DESDE=""; INODO=""; EPOCA=""
 marca() {  # punto de partida de un caso en el alerts.json
-  V wazuh "bash $HW posicion" > "$T"; DESDE=$(valor DESDE); INODO=$(valor INODO)
+  V wazuh "bash $HW posicion" > "$T"; DESDE=$(valor DESDE); INODO=$(valor INODO); EPOCA=$(valor EPOCH)
   [[ "$DESDE" =~ ^[0-9]+$ ]] && [[ "$INODO" =~ ^[0-9]+$ ]] || { pinta; log "❌ no leo la posición de alerts.json"; exit 1; }
 }
 alerta() {  # agente espera_s regla [texto]
   V wazuh "bash $HW esperar $DESDE $INODO $2 $1 $3 '${4:-}'" > "$T"; pinta
+}
+aviso() {  # agente regla: [AVISO-ADMIN-D367] la alerta urgente llega también a argus-aviso (sin webhook: sin_destino)
+  V wazuh "bash $HW aviso ${EPOCA:-x} $ESPERA $1 $2" > "$T"; pinta
 }
 etcd() { V control-1 "bash $HE $*" > "$T"; pinta; }
 fin() {
@@ -97,11 +101,11 @@ marca; etcd disco-bajar; alerta control-1 "$ESPERA_DISCO" 100541 'estado=ALTO'
 etcd disco-restaurar
 
 log "C3 audit de fichero de Vault inmutable"
-marca; etcd audit-romper; alerta control-1 "$ESPERA" 100520
+marca; etcd audit-romper; alerta control-1 "$ESPERA" 100520; aviso control-1 100520
 etcd audit-restaurar
 
 log "C5 lectura ajena de una clave (Falco CRITICAL)"
-marca; etcd clave-copiar; alerta control-1 "$ESPERA" 100551 argus_lab_clave_leida_ajeno
+marca; etcd clave-copiar; alerta control-1 "$ESPERA" 100551 argus_lab_clave_leida_ajeno; aviso control-1 100551
 
 log "C6 intento fallido de leer una clave (Falco WARNING)"
 marca; etcd clave-intento; alerta control-1 "$ESPERA" 100552 argus_lab_clave_intento_fallido
