@@ -19,6 +19,8 @@
 #      VIG_C8_MAX_TRAZAS y todas llegan al manager (alertas 100553 = trazas).
 #   C7 d322_reinicio_vault.sh PASA (R1-R6).
 #   C4 vigía: una divergencia (E1 de d320_vigia_e2e.sh) da la 100511 y luego la 100512 del agente defender.
+#   C9 [WAZUH-JOURNAL-D367] un despliegue rechazado justo después de rotar el journal da la 100562, en el defender y en
+#      control-1, en < 30 s (con only-future-events=yes, el agente de Wazuh se saltaba esa línea).
 # [AVISO-ADMIN-D367] C3 y C5 exigen además que argus-aviso recoja la alerta (nivel 12), en < 30 s.
 # Trap: deshace todo lo de la VM etcd (lab_e2e_vigilancia_etcd.sh restaurar); C4 y C7 llevan su propio trap. El
 # pipeline queda PARADO, como los demás E2E con la mitigación real (lab-e2e lo vuelve a arrancar al final).
@@ -109,6 +111,17 @@ marca; etcd clave-copiar; alerta control-1 "$ESPERA" 100551 argus_lab_clave_leid
 
 log "C6 intento fallido de leer una clave (Falco WARNING)"
 marca; etcd clave-intento; alerta control-1 "$ESPERA" 100552 argus_lab_clave_intento_fallido
+
+log "C9 despliegue rechazado justo tras rotar el journal (la orden sin JSON no toca nada)"
+for m in defender control-1; do
+  c=sniffer; [ "$m" = control-1 ] && c=etcd-server
+  marca
+  V "$m" "sudo journalctl --rotate; sudo runuser -u argus-deploy -- sudo -n /usr/local/sbin/argus-aplicar-config $c < /dev/null" > "$T"
+  cat "$T" >> "$DM/salida.txt"
+  if grep -q "comp=$c resultado=rechazado " "$T"; then echo "  ✅ $m: journal rotado y argus-aplicar-config $c sin JSON, rechazado"
+  else echo "  ❌ $m: argus-aplicar-config $c no respondió lo esperado: $(tail -n 1 "$T")"; FALLOS=$((FALLOS + 1)); fi
+  alerta "$m" "$ESPERA" 100562 "comp=$c resultado=rechazado"
+done
 
 log "C8 trazas de un etcd-vm-check con etcd parado (máximo $C8_MAX, y todas en el manager)"
 marca; D8=$DESDE; I8=$INODO
