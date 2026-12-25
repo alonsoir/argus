@@ -881,6 +881,7 @@ test-invariant-seed:
 
 pipeline-start: test-provision-1
 	@$(MAKE) --no-print-directory etcd-vm-aviso  # [ETCD-VM-D317] avisa si la VM etcd no está sana; no para el arranque
+	@$(MAKE) --no-print-directory deploy-configs-pipeline  # [JSON-DESPLEGADOS-D367] arrancan con el JSON del repo de ahora
 	@$(MAKE) ml-detector-start VERBOSE=$(VERBOSE) FORCE_ALL_HEADS=$(FORCE_ALL_HEADS)
 	@$(MAKE) firewall-start
 	@sleep 2
@@ -893,6 +894,7 @@ pipeline-start: test-provision-1
 
 pipeline-start-x86-libpcap: test-provision-1
 	@$(MAKE) --no-print-directory etcd-vm-aviso  # [ETCD-VM-D317]
+	@$(MAKE) --no-print-directory deploy-configs-pipeline  # [JSON-DESPLEGADOS-D367]
 	@$(MAKE) ml-detector-start
 	@$(MAKE) firewall-start
 	@sleep 2
@@ -1304,6 +1306,23 @@ deploy-configs:
 	@echo "🚀 Desplegando configs por entorno (Ansible) (dev)..."
 	@vagrant ssh defender -- -t "cd /vagrant && sudo -H -u jenkins ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/deploy_configs.yml --diff"
 
+# [JSON-DESPLEGADOS-D367] (Mac): solo los JSON del defender (sniffer, ml-detector, isolate y firewall), con el mismo playbook.
+# Los componentes los leen de /etc/ml-defender, no del repo: pipeline-start lo hace siempre antes de arrancar. Si el
+# pipeline está en marcha, sigue con el JSON con el que arrancó (reinicio=pendiente).
+#   DEPLOY_LIMITE_S: segundos como mucho; entero > 0. Defecto 300: cuatro validaciones de hasta 30 s
+#   (espera_validacion_s) más las conexiones.
+# test-json-desplegados: lo desplegado es lo del repo, ficheros de root y no enlaces; y desplegar otra vez no cambia nada.
+.PHONY: deploy-configs-pipeline test-json-desplegados
+DEPLOY_LIMITE_S ?= 300
+deploy-configs-pipeline:
+	@perl scripts/emecas/con_limite.pl $(DEPLOY_LIMITE_S) vagrant ssh defender -c "cd /vagrant && sudo -H -u jenkins ansible-playbook -i ansible/inventory/dev.yml ansible/playbooks/deploy_configs.yml --limit localhost,pipeline" < /dev/null
+
+test-json-desplegados:
+	@$(MAKE) --no-print-directory deploy-configs-pipeline > /tmp/argus_json_desplegados.txt 2>&1 || { cat /tmp/argus_json_desplegados.txt; exit 1; }
+	@n=$$(grep -c 'resultado=sin_cambios' /tmp/argus_json_desplegados.txt); [ "$$n" = 4 ] || { cat /tmp/argus_json_desplegados.txt; echo "❌ desplegar otra vez: $$n de 4 sin_cambios"; exit 1; }; echo "PASA  desplegar otra vez: 4 de 4 sin_cambios"
+	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
+	  vagrant ssh defender -c "cd /tmp && sudo python3 -I /vagrant/scripts/despliegue/test_json_desplegados.py" < /dev/null
+
 # [INVENTARIO-FUERA-D315] preproducción/producción: el inventario NO está en este repo (es público). Uso:
 #   make deploy-configs-prod INVENTARIO=/ruta/fuera/del/repo/hosts.yml   (forma: ansible/inventory/ejemplo-preprod/)
 deploy-configs-prod:
@@ -1394,6 +1413,8 @@ emecas:
 	@# [APLICAR-CONFIG-D366] la orden con la que se despliega, con el etcd-server en marcha
 	@$(EMECAS_PASO) test-aplicar-config -- $(MAKE) test-aplicar-config
 	@$(EMECAS_PASO) test-argus-deploy -- $(MAKE) test-argus-deploy
+	@# [JSON-DESPLEGADOS-D367] el pipeline corre con lo que despliega Ansible, no con enlaces al repo
+	@$(EMECAS_PASO) test-json-desplegados -- $(MAKE) test-json-desplegados
 	@$(EMECAS_PASO) test-pki-nodos -- $(MAKE) test-pki-nodos
 	@# [EMECAS-PLANO-CONTROL-D327] DEBT-EMECAS-PLANO-CONTROL-001 (decisión de Alonso DAY326): el clúster etcd de verdad y
 	@# su reinicio de uno en uno, en cada EMECAS. Medido DAY327: 55 s y 198 s; 0 CRITICAL de Falco; sus trazas Notice

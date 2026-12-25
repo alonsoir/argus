@@ -2,13 +2,15 @@
 # aRGus NDR -- Playbook: configuraciones por entorno
 # [ANSIBLE-D315] DEBT-ANSIBLE-DEPLOY-CONFIGS-001: nada de plantillas completas (las de sniffer y ml-detector, DAY161,
 # sobrescribían los JSON y se borraron). Patrón: el JSON del repo es la ley y Ansible sustituye solo los campos que
-# dependen del despliegue. DEBT-CONFIG-JINJA2-PIPELINE-001: el mismo patrón para sniffer y ml-detector.
+# dependen del despliegue. [JSON-DESPLEGADOS-D367] el mismo patrón para sniffer, ml-detector, isolate y firewall.
 # Variables: ansible/inventory/group_vars/<grupo>.yml (Ansible las carga junto al inventario).
-# Uso dev:  make deploy-configs        (ansible/inventory/dev.yml)
+# Uso dev:  make deploy-configs            (ansible/inventory/dev.yml, todo)
+#           make deploy-configs-pipeline   (solo el defender; lo hace make pipeline-start antes de arrancar)
 # Uso prod: make deploy-configs-prod INVENTARIO=<ruta fuera del repo>   (forma: ansible/inventory/ejemplo-preprod/)
 
-# [INVENTARIO-FUERA-D315] nunca un éxito vacío: si el inventario no trae máquinas del etcd-server, se falla aquí.
-- name: aRGus NDR -- el inventario trae las máquinas del etcd-server
+# [INVENTARIO-FUERA-D315] nunca un éxito vacío: si el inventario no trae máquinas del etcd-server o del pipeline, se falla
+# aquí.
+- name: aRGus NDR -- el inventario trae las máquinas del etcd-server y del pipeline
   hosts: localhost
   gather_facts: false
   tasks:
@@ -20,6 +22,16 @@
         fail_msg: >-
           [ETCD-CONFIG-ENTORNO] el inventario {{ ansible_inventory_sources | join(', ') }} no tiene el grupo
           etcd_servers o está vacío: no se despliega nada. Forma: ansible/inventory/ejemplo-preprod/
+        quiet: true
+    - name: "El grupo pipeline existe y tiene al menos una máquina"
+      assert:
+        that:
+          - groups['pipeline'] is defined
+          - groups['pipeline'] | length > 0
+        fail_msg: >-
+          [JSON-DESPLEGADOS] el inventario {{ ansible_inventory_sources | join(', ') }} no tiene el grupo pipeline (las
+          máquinas de sniffer, ml-detector y firewall-acl-agent) o está vacío: no se despliega nada. Forma:
+          ansible/inventory/ejemplo-preprod/
         quiet: true
 
 # [ETCD-CONFIG-ENTORNO-D315] etcd-server: etcd-server.json del repo con almacen.endpoints y almacen.prefijo del
@@ -74,3 +86,66 @@
     - name: "Resultado y configuración efectiva del almacén"
       debug:
         msg: "{{ es_aplicar.stdout_lines | select('search', 'APLICAR-CONFIG|ETCD-CONFIG-CHECK|\\[ETCD-ALMACEN\\]|\\[ETCD-PROTEGIDOS\\]') | list }}"
+
+# [JSON-DESPLEGADOS-D367] mantenimiento de deploy-configs, puntos c y d: los JSON de sniffer, ml-detector y
+# firewall-acl-agent, y el isolate.json del IRP. Cada uno es el del repo, con protegidos.hospital_id del inventario (solo
+# el del firewall) y, delante, la cabecera _despliegue: de qué fichero sale y con qué sha256 (decisión de Alonso DAY363).
+# Sin fecha ni usuario: el mismo repo da siempre los mismos bytes, y desplegar dos veces es sin_cambios. Los valida cada
+# componente con --check-config (argus-aplicar-config, como arriba). isolate.json, antes que firewall.json, que se valida
+# con el isolate.json que esté puesto (decisión de Alonso DAY364).
+- name: aRGus NDR -- sniffer, ml-detector y firewall (JSON del repo + inventario)
+  hosts: pipeline
+  gather_facts: false
+  become: false
+
+  vars:
+    raiz: "{{ playbook_dir }}/../.."
+    pl_json:
+      - { comp: sniffer, origen: sniffer/config/sniffer.json, ajustes: {} }
+      - { comp: ml-detector, origen: ml-detector/config/ml_detector_config.json, ajustes: {} }
+      - { comp: isolate, origen: tools/argus-network-isolate/config/isolate.json, ajustes: {} }
+      - comp: firewall-acl-agent
+        origen: firewall-acl-agent/config/firewall.json
+        ajustes: { protegidos: { hospital_id: "{{ argus_hospital_id }}" } }
+
+  tasks:
+    - name: "argus_env y argus_hospital_id vienen del inventario (sin defecto)"
+      assert:
+        that:
+          - argus_env is defined
+          - argus_env is string
+          - argus_env is match('^[a-z0-9-]{1,32}$')
+          - argus_hospital_id is defined
+          - argus_hospital_id is string
+          - argus_hospital_id is match('^[a-z0-9-]{1,64}$')
+        fail_msg: >-
+          [JSON-DESPLEGADOS] {{ inventory_hostname }}: faltan o están mal argus_env ([a-z0-9-], de 1 a 32: el nombre del
+          entorno) o argus_hospital_id ([a-z0-9-], de 1 a 64) en el group_vars del inventario. No hay defecto: sin ellos no
+          se despliega.
+        quiet: true
+
+    - name: "argus-aplicar-config: validar y aplicar"
+      vars:
+        # el fichero se lee dentro de cada expresión: Ansible 2.14 convierte en objeto una variable con texto JSON
+        fichero: "{{ raiz }}/{{ item.origen }}"
+        cabecera:
+          _despliegue:
+            _doc: >-
+              Generado por ansible/playbooks/deploy_configs.yml. No editar aquí: se cambia origen y se despliega otra vez.
+            entorno: "{{ argus_env }}"
+            hospital: "{{ argus_hospital_id }}"
+            maquina: "{{ inventory_hostname }}"
+            origen: "{{ item.origen }}"
+            origen_sha256: "{{ lookup('file', fichero, rstrip=False) | hash('sha256') }}"
+      command:
+        argv: [sudo, -n, /usr/local/sbin/argus-aplicar-config, "{{ item.comp }}"]
+        stdin: "{{ cabecera | combine(lookup('file', fichero) | from_json, item.ajustes, recursive=True) | to_nice_json(indent=2, sort_keys=False) }}"
+      loop: "{{ pl_json }}"
+      loop_control:
+        label: "{{ item.comp }}"
+      register: pl_aplicar
+      changed_when: "'resultado=aplicado' in pl_aplicar.stdout"
+
+    - name: "Resultado"
+      debug:
+        msg: "{{ pl_aplicar.results | map(attribute='stdout_lines') | flatten | select('search', 'APLICAR-CONFIG') | list }}"

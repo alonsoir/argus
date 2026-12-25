@@ -64,6 +64,8 @@ restaurar() {
   if [ "$JSON_TOCADO" = 1 ] && [ -f "$BAK" ]; then
     cp "$BAK" "$JSON"
     if cmp -s "$BAK" "$JSON"; then echo "    JSON restaurado (cmp 0)"; else echo "    ERROR: el JSON NO coincide con $BAK"; fi
+    # [JSON-DESPLEGADOS-D367] el firewall lee el desplegado: que no quede en /etc el de la prueba
+    make deploy-configs-pipeline > "/tmp/${N}_deploy_trap.txt" 2>&1; echo "    JSON desplegado de nuevo rc=$?"
   fi
   echo "    el pipeline queda PARADO (como d302/d320); make pipeline-start PROFILE=production para levantarlo"
 }

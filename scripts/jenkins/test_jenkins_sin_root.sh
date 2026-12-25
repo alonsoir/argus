@@ -6,7 +6,7 @@
 #   J3 nada de /var/lib/jenkins es de otro usuario (si ha corrido como root, queda rastro y como jenkins no arrancaría);
 #   J4 jenkins no puede usar sudo;
 #   J5 la clave de despliegue es de jenkins (0600, en un directorio 0700) y no queda ninguna en /root/.ssh;
-#   J6 el Makefile lanza sus dos ansible-playbook del lab como jenkins, y ningún inventario apunta a /root.
+#   J6 el Makefile lanza sus tres ansible-playbook del lab como jenkins, y ningún inventario apunta a /root.
 # J1-J3, solo con Jenkins instalado (EMECAS no depende de él, decisión de Alonso DAY323); el resto, siempre. J1, J2, J4 y J6
 # se prueban también contra datos malos: una comprobación que los diera por buenos es un fallo.
 set -u
@@ -28,7 +28,7 @@ repo_bien() {  # $1 = raíz: Makefile e inventarios
   local n m
   n=$(grep -c 'sudo -H -u jenkins ansible-playbook ' "$1/Makefile")
   m=$(grep -cE 'sudo (-H )?ansible-playbook' "$1/Makefile")
-  [ "$n" = 2 ] && [ "$m" = 0 ] && ! grep -qF /root/ "$1/ansible/inventory/dev.yml" "$1/ansible/inventory/ejemplo-preprod/hosts.yml"
+  [ "$n" = 3 ] && [ "$m" = 0 ] && ! grep -qF /root/ "$1/ansible/inventory/dev.yml" "$1/ansible/inventory/ejemplo-preprod/hosts.yml"
 }
 
 if dpkg-query -W -f='${Status}' jenkins 2> /dev/null | grep -q 'install ok installed'; then

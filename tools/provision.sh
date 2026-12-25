@@ -1041,43 +1041,30 @@ provision_full() {
     done
     log_info "Seeds sincronizados (todos los componentes usan el seed de etcd-server)"
 
-    # ── FIX DAY 107: symlinks JSON /etc/ml-defender/* → /vagrant/*/config/ ──
-    log_section "Symlinks JSON config (4 componentes)"
-    declare -A CONFIG_MAP=(
-        ["etcd-server"]="/vagrant/etcd-server/config"
-        ["sniffer"]="/vagrant/sniffer/config"
-        ["ml-detector"]="/vagrant/ml-detector/config"
-        ["firewall-acl-agent"]="/vagrant/firewall-acl-agent/config"
-    )
+    # ── Enlaces a los JSON que no despliega Ansible ────────────────────────────
+    # [JSON-DESPLEGADOS-D367] sniffer.json, ml_detector_config.json, firewall.json e isolate.json los escribe Ansible
+    # (make deploy-configs-pipeline, que hace make pipeline-start): si queda un enlace de antes (FIX DAY 107), se quita,
+    # porque argus-aplicar-config no escribe a través de un enlace. Los demás JSON (libpcap, feature_mapping, el
+    # etcd-server de las pruebas) siguen enlazados al repo.
+    log_section "Enlaces a los JSON que no despliega Ansible"
+    local desplegados=" sniffer/sniffer.json ml-detector/ml_detector_config.json firewall-acl-agent/firewall.json "
     for component in "${COMPONENTS[@]}"; do
-        local link_dir="${KEYS_ROOT}/${component}"
-        local target="${CONFIG_MAP[$component]}"
-        if [[ -d "$target" ]]; then
-            # Crear symlinks para cada JSON en el directorio config
-            for json_file in "${target}"/*.json; do
-                [[ -f "$json_file" ]] || continue
-                local fname
-                fname=$(basename "$json_file")
-                local link_path="${link_dir}/${fname}"
-                if [[ ! -L "$link_path" ]]; then
-                    ln -sf "$json_file" "$link_path"
-                    log_item "Symlink: ${link_path} → ${json_file}"
+        local target="/vagrant/${component}/config"
+        [[ -d "$target" ]] || { mkdir -p "$target"; log_item "Config dir creado: ${target}"; }
+        for json_file in "${target}"/*.json; do
+            [[ -f "$json_file" ]] || continue
+            local relativo="${component}/${json_file##*/}"
+            local link_path="${KEYS_ROOT}/${relativo}"
+            if [[ "$desplegados" == *" ${relativo} "* ]]; then
+                if [[ -L "$link_path" ]]; then
+                    rm -f "$link_path"
+                    log_item "Quitado el enlace ${link_path}: lo despliega Ansible"
                 fi
-            done
-        else
-            mkdir -p "$target"
-            log_item "Config dir creado: ${target}"
-            for json_file in "${target}"/*.json; do
-                [[ -f "$json_file" ]] || continue
-                local fname
-                fname=$(basename "$json_file")
-                local link_path="${link_dir}/${fname}"
-                if [[ ! -L "$link_path" ]]; then
-                    ln -sf "$json_file" "$link_path"
-                    log_item "Symlink: ${link_path} → ${json_file}"
-                fi
-            done
-        fi
+            elif [[ ! -L "$link_path" ]]; then
+                ln -sf "$json_file" "$link_path"
+                log_item "Symlink: ${link_path} → ${json_file}"
+            fi
+        done
     done
 
     # FIX DAY 107 (libsodium.so.23 -> la 1.0.19): lo hace scripts/terceros/libsodium_instalar.sh [TERCEROS-SODIUM-D331]
@@ -1110,41 +1097,25 @@ provision_full() {
         log_warn "libcrypto_transport.so no encontrada en ${lib_path}"
     fi
 
-    # ── ADR-042 IRP: instalar isolate.json + directorio forense ─────────────
-    log_section "argus-network-isolate — ADR-042 IRP config"
-    local irp_dir="/etc/ml-defender/firewall-acl-agent"
-    local irp_config="${irp_dir}/isolate.json"
-    local src_config="/vagrant/tools/argus-network-isolate/config/isolate.json"
-    mkdir -p "${irp_dir}"
-    if [[ ! -f "${irp_config}" ]]; then
-        if [[ -f "${src_config}" ]]; then
-            cp "${src_config}" "${irp_config}"
-            chmod 640 "${irp_config}"
-            chown root:vagrant "${irp_config}" 2>/dev/null || true
-            log_item "isolate.json instalado en ${irp_config}"
-        # DEBT-IRP-BACKUP-DIR-001: directorios IRP seguros
-        mkdir -p /run/argus/irp
-        chmod 0700 /run/argus/irp
-        chown argus:argus /run/argus/irp 2>/dev/null || chown root:root /run/argus/irp
-        mkdir -p /var/lib/argus/irp
-        chmod 0700 /var/lib/argus/irp
-        chown argus:argus /var/lib/argus/irp 2>/dev/null || chown root:root /var/lib/argus/irp
-        log_item "IRP dirs: /run/argus/irp (tmpfs) + /var/lib/argus/irp (persistente)"
-        # DEBT-IRP-TMPFILES-001: tmpfiles.d para recrear /run/argus/irp en reboot
-        cat > /etc/tmpfiles.d/argus.conf << 'TMPEOF'
+    # ── ADR-042 IRP: directorios del aislamiento ─────────────────────────────
+    # [JSON-DESPLEGADOS-D367] el isolate.json lo despliega Ansible, como los demás JSON del defender
+    log_section "argus-network-isolate — ADR-042 IRP"
+    # DEBT-IRP-BACKUP-DIR-001: directorios IRP seguros
+    mkdir -p /run/argus/irp
+    chmod 0700 /run/argus/irp
+    chown argus:argus /run/argus/irp 2>/dev/null || chown root:root /run/argus/irp
+    mkdir -p /var/lib/argus/irp
+    chmod 0700 /var/lib/argus/irp
+    chown argus:argus /var/lib/argus/irp 2>/dev/null || chown root:root /var/lib/argus/irp
+    log_item "IRP dirs: /run/argus/irp (tmpfs) + /var/lib/argus/irp (persistente)"
+    # DEBT-IRP-TMPFILES-001: tmpfiles.d para recrear /run/argus/irp en reboot
+    cat > /etc/tmpfiles.d/argus.conf << 'TMPEOF'
 # aRGus NDR — ADR-042 IRP runtime directories (DEBT-IRP-TMPFILES-001)
 d /run/argus     0755 root root -
 d /run/argus/irp 0700 root root -
 TMPEOF
-        systemd-tmpfiles --create /etc/tmpfiles.d/argus.conf
-        log_item "tmpfiles.d instalado: /run/argus/irp se recreará en reboot"
-        else
-            log_error "isolate.json no encontrado en ${src_config} — despliegue abortado (ADR-042)"
-            exit 1
-        fi
-    else
-        log_item "isolate.json ya presente en ${irp_config}"
-    fi
+    systemd-tmpfiles --create /etc/tmpfiles.d/argus.conf
+    log_item "tmpfiles.d instalado: /run/argus/irp se recreará en reboot"
     mkdir -p /var/log/argus
     chmod 750 /var/log/argus
     chown root:vagrant /var/log/argus 2>/dev/null || true
