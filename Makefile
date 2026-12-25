@@ -1434,6 +1434,8 @@ emecas:
 	@$(EMECAS_PASO) test-audit-limites -- $(MAKE) test-audit-limites
 	@$(EMECAS_PASO) test-vigilancia-reglas -- $(MAKE) test-vigilancia-reglas
 	@$(EMECAS_PASO) test-vigilancia-disco -- $(MAKE) test-vigilancia-disco
+	@# [AVISO-ADMIN-D367] los avisos urgentes a Discord, con un receptor falso: el EMECAS no manda nada fuera
+	@$(EMECAS_PASO) test-vigilancia-aviso -- $(MAKE) test-vigilancia-aviso
 	@$(EMECAS_PASO) test-veredicto-reinicio -- $(MAKE) test-veredicto-reinicio
 	@$(EMECAS_PASO) test-parar-componente -- $(MAKE) test-parar-componente
 	@$(EMECAS_PASO) test-vault-acto1 -- $(MAKE) test-vault-acto1
@@ -2800,6 +2802,24 @@ test-vigilancia-reglas:
 # configuración (rangos, tipos, defectos), medida como df y las líneas que leen el decoder y las reglas de Wazuh
 test-vigilancia-disco:
 	@vagrant ssh control-1 -c "cd /tmp && python3 -I /vagrant/scripts/vigilancia/test_argus_disco.py"
+
+# [AVISO-ADMIN-D367] (Mac): argus-aviso, las alertas urgentes de Wazuh a Discord (VM wazuh). Primero sus unittest, con un
+# receptor falso en 127.0.0.1; después, el servicio de verdad: usuario, credencial, lectura de alerts.json y reinicio.
+#   aviso-webhook         pide el webhook por teclado, sin enseñarlo, y lo deja en la VM (0600 root). Se pierde al destruirla
+#   aviso-prueba          manda a Discord un mensaje de prueba DE VERDAD
+#   aviso-webhook-quitar  lo borra: los avisos siguientes solo se registran
+.PHONY: test-vigilancia-aviso aviso-webhook aviso-prueba aviso-webhook-quitar
+test-vigilancia-aviso:
+	@L=$$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null); \
+	  perl scripts/emecas/con_limite.pl $$L vagrant ssh wazuh -c "cd /tmp && python3 -I /vagrant/scripts/vigilancia/test_argus_aviso.py" < /dev/null && \
+	  perl scripts/emecas/con_limite.pl $$L vagrant ssh wazuh -c "sudo bash /vagrant/scripts/vigilancia/test_aviso_vm.sh" < /dev/null
+
+aviso-webhook:
+	@vagrant ssh wazuh -c "sudo bash /vagrant/scripts/vigilancia/argus_aviso_webhook.sh poner" -- -t
+
+aviso-prueba aviso-webhook-quitar:
+	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
+	  vagrant ssh wazuh -c "sudo bash /vagrant/scripts/vigilancia/argus_aviso_webhook.sh $(if $(filter aviso-prueba,$@),prueba,quitar)" < /dev/null
 
 # Mac: binario + librerías + material (d312_etcd_vm_deploy.sh), JSON por Ansible (deploy-configs), reinicio y control estricto
 etcd-vm-deploy:

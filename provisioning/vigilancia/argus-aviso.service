@@ -1,0 +1,37 @@
+# provisioning/vigilancia/argus-aviso.service — [AVISO-ADMIN-D367] las alertas urgentes de Wazuh, a Discord
+# (scripts/vigilancia/argus_aviso.py). Lo instala scripts/vigilancia/argus_aviso_instalar.sh en la VM wazuh.
+# Sin root: un usuario dinámico que solo lee alerts.json (grupo wazuh). El webhook lo lee systemd, que sí es root, y se lo
+# pasa como credencial: no está en el entorno, ni en los argumentos, ni en el log. Sin fichero, vale el SetCredential.
+[Unit]
+Description=aRGus: avisos urgentes al administrador (argus-aviso)
+After=network-online.target wazuh-manager.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -u /opt/argus/vigilancia/argus_aviso.py /etc/argus-vigilancia/aviso.json
+SyslogIdentifier=argus-aviso
+LoadCredential=discord-webhook:/etc/argus-vigilancia/discord.webhook
+SetCredential=discord-webhook:ninguno
+Restart=always
+RestartSec=10s
+DynamicUser=yes
+SupplementaryGroups=wazuh
+StateDirectory=argus-aviso
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

@@ -1443,6 +1443,11 @@ BASHRC_EOF
     # agentes a su grupo y test de las reglas. Todo o nada; mismo script que make vigilancia-manager-deploy.
     wazuh.vm.provision "shell", name: "argus-vigilancia", run: "always",
       inline: "bash /vagrant/scripts/vigilancia/wazuh_manager_desplegar.sh"
+
+    # [AVISO-ADMIN-D367] DEBT-AVISO-URGENTE-ADMIN-001: las alertas de nivel 12 o más, a Discord (argus-aviso.service, sin
+    # root). El webhook no está en el repo ni en /vagrant: make aviso-webhook. Sin él, los avisos solo se registran.
+    wazuh.vm.provision "shell", name: "argus-aviso", run: "always",
+      inline: "bash /vagrant/scripts/vigilancia/argus_aviso_instalar.sh"
   end  # End wazuh VM
 
 
