@@ -1,0 +1,62 @@
+{
+  "_doc": "[AVISO-ADMIN-D367] argus-aviso: las alertas urgentes de Wazuh, a Discord. Campos y rangos, en scripts/vigilancia/argus_aviso.py. El webhook NO va aquí: make aviso-webhook.",
+  "_nivel_min": "Entero en [1, 16]: nivel de Wazuh desde el que se avisa.",
+  "nivel_min": 12,
+  "_ventana_s": "Entero en [60, 86400]. Segundos en que las repeticiones de una regla en una máquina se agrupan en un resumen. Medido DAY367 en un EMECAS (51 alertas): 16 mensajes con 60 y 300; 11 con 600 y 3600.",
+  "ventana_s": 600,
+  "_periodo_s": "Entero en [1, 60]. Segundos entre lecturas de alerts.json.",
+  "periodo_s": 5,
+  "_limite_s": "Entero en [1, 60]. Segundos de espera de cada envío.",
+  "limite_s": 10,
+  "_textos": "Por id de regla de Wazuh. Los cuatro campos, de 1 a 400 caracteres, sin IP ni configuración. Toda regla de aRGus de nivel 12 o más tiene el suyo (lo exige el test).",
+  "textos": {
+    "100513": {
+      "componente": "firewall-acl-agent",
+      "que": "Alguien envía tráfico haciéndose pasar por una máquina protegida.",
+      "protegido": "Sí, si el antispoofing está en modo descarta: esos paquetes no entran. En otro modo, solo se cuentan.",
+      "hacer": "Mira en esa máquina, con journalctl -k, las líneas ARGUS-SPOOF: dicen por qué interfaz llega. Busca el equipo que lo envía."
+    },
+    "100514": {
+      "componente": "firewall-acl-agent",
+      "que": "El firewall ha rechazado la lista firmada de máquinas protegidas.",
+      "protegido": "Sí, con la lista anterior, si había una. Sin ninguna, el firewall no bloquea ataques.",
+      "hacer": "Si acabas de publicar una lista, revisa su firma y su versión. Si no la has publicado tú, trátalo como un intento de manipulación."
+    },
+    "100517": {
+      "componente": "firewall-acl-agent",
+      "que": "Las reglas del firewall en el kernel no coinciden con la lista de máquinas protegidas y no se han podido corregir.",
+      "protegido": "No está garantizado: una máquina protegida podría quedar bloqueada o sin protección.",
+      "hacer": "Mira las líneas PROTEGIDOS-VIGIA del log del firewall en esa máquina: dicen qué orden falló."
+    },
+    "100520": {
+      "componente": "vault",
+      "que": "Vault no puede escribir uno de sus dos registros de auditoría.",
+      "protegido": "Sí, mientras funcione el otro registro. Si fallan los dos, Vault deja de responder.",
+      "hacer": "Comprueba el espacio y los permisos del directorio del registro de Vault en esa máquina."
+    },
+    "100530": {
+      "componente": "kernel (antispoofing)",
+      "que": "Han llegado paquetes con el origen falsificado de una máquina protegida.",
+      "protegido": "Sí, si el antispoofing está en modo descarta: esos paquetes no entran. En otro modo, solo se cuentan.",
+      "hacer": "Mira en esa máquina, con journalctl -k, las líneas ARGUS-SPOOF: dicen por qué interfaz llega. Busca el equipo que lo envía."
+    },
+    "100551": {
+      "componente": "Falco",
+      "que": "Falco ha visto algo que no debería pasar en un proceso o en una clave de aRGus.",
+      "protegido": "aRGus sigue funcionando, pero puede haber alguien dentro de esa máquina.",
+      "hacer": "Mira el evento en el log de Falco de esa máquina: qué proceso fue y quién lo lanzó. Si no lo reconoces, aísla la máquina. Falco puede dar falsos avisos: compruébalo antes."
+    },
+    "100564": {
+      "componente": "despliegue",
+      "que": "El componente no arranca con la configuración nueva.",
+      "protegido": "Sí: ha vuelto a la configuración anterior y está en marcha.",
+      "hacer": "No repitas el despliegue sin mirar antes las líneas APLICAR-CONFIG del log de esa máquina: dicen por qué falló."
+    },
+    "100565": {
+      "componente": "despliegue",
+      "que": "El componente está CAÍDO tras un despliegue: no arranca ni con la configuración anterior.",
+      "protegido": "NO: esa máquina no tiene la protección de ese componente.",
+      "hacer": "Entra ya en esa máquina. Mira las líneas APLICAR-CONFIG y el log del componente, y arráncalo a mano."
+    }
+  }
+}
