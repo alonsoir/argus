@@ -444,7 +444,7 @@ crypto-transport-clean:
 
 crypto-transport-test:
 	@echo "🧪 Testing crypto-transport..."
-	@vagrant ssh -c "cd /vagrant/crypto-transport/build && ctest --output-on-failure"
+	@vagrant ssh -c "cd /vagrant/crypto-transport/build && ctest --no-tests=error --output-on-failure"
 
 # ADR-025: sincroniza MLD_PLUGIN_PUBKEY_HEX en CMakeLists.txt con el keypair activo en VM
 # Ejecutar SIEMPRE tras vagrant destroy+up o provision.sh --reset
@@ -592,7 +592,7 @@ etcd-client-clean:
 
 etcd-client-test:
 	@echo "🧪 Testing etcd-client..."
-	@vagrant ssh -c "cd /vagrant/etcd-client/build && ctest --output-on-failure"
+	@vagrant ssh -c "cd /vagrant/etcd-client/build && ctest --no-tests=error --output-on-failure"
 
 # ============================================================================
 # Component Builds (Profile-Aware)
@@ -1103,7 +1103,7 @@ test-argus-network-isolate-perfil:
 
 argus-network-isolate-test:
 	@echo "── argus-network-isolate: unit tests ──"
-	@vagrant ssh -c "cd $(ARGUS_ISOLATE_BUILD_DIR) && ctest --output-on-failure"
+	@vagrant ssh -c "cd $(ARGUS_ISOLATE_BUILD_DIR) && ctest --no-tests=error --output-on-failure"
 	@echo "── argus-network-isolate: status ──"
 	@vagrant ssh -c "sudo $(ARGUS_ISOLATE_BUILD_DIR)/argus-network-isolate status --config /vagrant/tools/argus-network-isolate/config/isolate.json"
 	@echo "── argus-network-isolate: dry-run eth1 ──"
@@ -1261,7 +1261,7 @@ test-libs:
 
 sniffer-ddos-agg-test:
 	@echo "🧪 test_ddos_kernel_agg (parte pura, sin root)..."
-	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target test_ddos_kernel_agg && ctest -R test_ddos_kernel_agg --output-on-failure"
+	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target test_ddos_kernel_agg && ctest --no-tests=error -R test_ddos_kernel_agg --output-on-failure"
 
 sniffer-ddos-agg-bpf-test:
 	@echo "🧪 test_ddos_kernel_agg --bpf (requiere root y kernel con BPF)..."
@@ -1275,13 +1275,13 @@ sniffer-ddos-agg-bpf-test:
 
 sniffer-ddos-reader-test:
 	@echo "🧪 test_ddos_kernel_reader (hilo + CSV, sin root ni kernel)..."
-	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target test_ddos_kernel_reader && ctest -R test_ddos_kernel_reader --output-on-failure"
+	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target test_ddos_kernel_reader && ctest --no-tests=error -R test_ddos_kernel_reader --output-on-failure"
 
 .PHONY: sniffer-ddos-board-test
 # [DDOS-VWIN-D279:MAKE-TEST] tablero de ventanas por victima (snapshot + lookup, sin root ni kernel)
 sniffer-ddos-board-test:
 	@echo "🧪 test_ddos_victim_board (snapshot + lookup, sin root ni kernel)..."
-	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target test_ddos_victim_board && ctest -R test_ddos_victim_board --output-on-failure"
+	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target test_ddos_victim_board && ctest --no-tests=error -R test_ddos_victim_board --output-on-failure"
 
 test-components: correlation-engine-test
 	@echo ""
@@ -1290,16 +1290,16 @@ test-components: correlation-engine-test
 	@echo "╚════════════════════════════════════════════════════════════╝"
 	@echo ""
 	@echo "Testing Sniffer..."
-	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && ctest --output-on-failure"
+	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && ctest --no-tests=error --output-on-failure"
 	@echo ""
 	@echo "Testing ML Detector..."
-	@vagrant ssh -c "cd $(ML_DETECTOR_BUILD_DIR) && ctest --output-on-failure"
+	@vagrant ssh -c "cd $(ML_DETECTOR_BUILD_DIR) && ctest --no-tests=error --output-on-failure"
 	@echo ""
 	@echo "Testing etcd-server..."
-	@vagrant ssh -c "cd $(ETCD_SERVER_BUILD_DIR) && ctest --output-on-failure"
+	@vagrant ssh -c "cd $(ETCD_SERVER_BUILD_DIR) && ctest --no-tests=error --output-on-failure"
 	@echo ""
 	@echo "Testing Firewall ACL Agent..."
-	@vagrant ssh -c "cd $(FIREWALL_BUILD_DIR) && ctest -LE 'e2e|root|perf' --output-on-failure"
+	@vagrant ssh -c "cd $(FIREWALL_BUILD_DIR) && ctest --no-tests=error -LE 'e2e|root|perf' --output-on-failure"
 	@echo ""
 
 # [JENKINS-SIN-ROOT-D364] Ansible corre en el defender como jenkins, no como root (también etcd-cluster-deploy): la clave de
@@ -2990,8 +2990,8 @@ tsan-all:
 tsan-quick:
 	@echo "⚡ TSAN Quick Check..."
 	@$(MAKE) PROFILE=tsan sniffer ml-detector
-	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && ctest --output-on-failure"
-	@vagrant ssh -c "cd $(ML_DETECTOR_BUILD_DIR) && ctest --output-on-failure"
+	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && ctest --no-tests=error --output-on-failure"
+	@vagrant ssh -c "cd $(ML_DETECTOR_BUILD_DIR) && ctest --no-tests=error --output-on-failure"
 	@echo "✅ Quick TSAN check complete"
 
 tsan-clean:
@@ -3131,7 +3131,7 @@ seed-client-build:
 
 seed-client-test:
 	@echo "─── seed-client tests ───────────────────────"
-	@vagrant ssh -c 'cd /vagrant/libs/seed-client/build && ctest --output-on-failure'
+	@vagrant ssh -c 'cd /vagrant/libs/seed-client/build && ctest --no-tests=error --output-on-failure'
 
 seed-client-clean:
 	@vagrant ssh -c 'rm -rf /vagrant/libs/seed-client/build'
@@ -3638,7 +3638,7 @@ correlation-engine-build: vault-client-build
 correlation-engine-test: correlation-engine-build
 	@echo "── correlation-engine: ctest (el de NTP, en vault-client-test) ──"
 	@vagrant ssh -c "cd /vagrant/correlation-engine/build && \
-		ctest --output-on-failure"
+		ctest --no-tests=error --output-on-failure"
 
 correlation-engine-clean:
 	@vagrant ssh -c "rm -rf /vagrant/correlation-engine/build"
@@ -3734,7 +3734,7 @@ correlation-v1-build:
 
 correlation-v1-test:
 	@echo "─── correlation-v1 tests ────────────────────"
-	@vagrant ssh -c 'cd /vagrant/libs/correlation-v1/build && ctest --output-on-failure'
+	@vagrant ssh -c 'cd /vagrant/libs/correlation-v1/build && ctest --no-tests=error --output-on-failure'
 
 correlation-v1-clean:
 	@vagrant ssh -c 'rm -rf /vagrant/libs/correlation-v1/build'
@@ -3782,7 +3782,7 @@ test-firewall:
 	@echo "🧪 firewall tests (perfil=$(PROFILE), sin root; e2e/root en test-firewall-e2e, perf en test-firewall-perf)"
 	@vagrant ssh -c 'cd $(FIREWALL_BUILD_DIR) && \
 		LD_LIBRARY_PATH=/usr/local/lib \
-		ctest -LE "e2e|root|perf" --output-on-failure'
+		ctest --no-tests=error -LE "e2e|root|perf" --output-on-failure'
 
 # e2e/root: integracion contra ipset real (canario de inyeccion H-2). Solo VM, con sudo.
 test-firewall-e2e:
@@ -3878,7 +3878,7 @@ suricata-adapter-build:
 
 suricata-adapter-test: suricata-adapter-build
 	@echo "── suricata-adapter: test_to_row ──"
-	@vagrant ssh suricata -c "cd $(SURICATA_ADAPTER_BUILD_DIR) && ctest --output-on-failure"
+	@vagrant ssh suricata -c "cd $(SURICATA_ADAPTER_BUILD_DIR) && ctest --no-tests=error --output-on-failure"
 
 suricata-adapter-clean:
 	@vagrant ssh suricata -c "rm -rf $(SURICATA_ADAPTER_BUILD_DIR)"
@@ -3908,7 +3908,7 @@ zeek-adapter-build:
 	@echo "✅ zeek-adapter built"
 zeek-adapter-test: zeek-adapter-build
 	@echo "── zeek-adapter: test_to_row ──"
-	@vagrant ssh zeek -c "cd $(ZEEK_ADAPTER_BUILD_DIR) && ctest --output-on-failure"
+	@vagrant ssh zeek -c "cd $(ZEEK_ADAPTER_BUILD_DIR) && ctest --no-tests=error --output-on-failure"
 zeek-adapter-clean:
 	@vagrant ssh zeek -c "rm -rf $(ZEEK_ADAPTER_BUILD_DIR)"
 	@echo "✅ zeek-adapter cleaned"
@@ -3936,7 +3936,7 @@ host-domain-v1-build:
 # volver al patrón sin prereq. Mientras, así EMECAS (test-all→test-libs) lo cubre solo.
 host-domain-v1-test: host-domain-v1-build
 	@echo "─── host-domain-v1 tests ────────────────────"
-	@vagrant ssh -c 'cd /vagrant/libs/host-domain-v1/build && ctest --output-on-failure'
+	@vagrant ssh -c 'cd /vagrant/libs/host-domain-v1/build && ctest --no-tests=error --output-on-failure'
 
 host-domain-v1-clean:
 	@vagrant ssh -c 'rm -rf /vagrant/libs/host-domain-v1/build'
@@ -3954,7 +3954,7 @@ wazuh-adapter-build: host-domain-v1-build
 	vagrant ssh wazuh -c 'cd /vagrant/wazuh-adapter && rm -rf build-wazuh && mkdir -p build-wazuh && cd build-wazuh && cmake -DCMAKE_BUILD_TYPE=Debug .. && make -j4'
 
 wazuh-adapter-test: wazuh-adapter-build
-	vagrant ssh wazuh -c 'cd /vagrant/wazuh-adapter/build-wazuh && ctest --output-on-failure'
+	vagrant ssh wazuh -c 'cd /vagrant/wazuh-adapter/build-wazuh && ctest --no-tests=error --output-on-failure'
 
 wazuh-adapter-clean:
 	vagrant ssh wazuh -c 'rm -rf /vagrant/wazuh-adapter/build-wazuh'
@@ -3979,7 +3979,7 @@ host-engine-build:
 	@echo "✅ host-engine built"
 host-engine-test: host-engine-build
 	@echo "── host-engine: ctest (test_host_row, test_kuzu_host_writer) ──"
-	@vagrant ssh -c "cd /vagrant/host-engine/build && ctest --output-on-failure"
+	@vagrant ssh -c "cd /vagrant/host-engine/build && ctest --no-tests=error --output-on-failure"
 host-engine-clean:
 	@vagrant ssh -c "rm -rf /vagrant/host-engine/build"
 	@echo "✅ host-engine cleaned"
