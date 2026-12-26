@@ -1473,6 +1473,7 @@ emecas:
 	@$(EMECAS_PASO) test-nombre-proceso -- $(MAKE) test-nombre-proceso
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
 	@$(EMECAS_PASO) test-firewall-perf -- $(MAKE) test-firewall-perf
+	@$(EMECAS_PASO) test-bronce-sin-sinteticos -- $(MAKE) test-bronce-sin-sinteticos
 	@$(EMECAS_PASO) test-e2e-synthetic -- $(MAKE) test-e2e-synthetic
 	@# [FALCO-SILENCIO-D327] 0 CRITICAL de reglas argus_* en las VMs con Falco desde que se crearon; justo antes de
 	@# lab-e2e, que las provoca a propósito (C5 de lab-e2e-vigilancia)
@@ -1952,6 +1953,13 @@ test-e2e-live:
 	@echo "║  ✅ TEST-E2E-LIVE PASSED                                  ║"
 	@echo "╚════════════════════════════════════════════════════════════╝"
 
+# [BRONCE-SINTETICO-D368] (Mac o Linux) DEBT-BRONCE-SINTETICO-EN-LAB-001: el inyector no deja filas en el bronce real del lab.
+# test-bronce-sin-sinteticos (Mac o Linux, sin VMs): la comprobación, con un bronce de mentira.
+.PHONY: test-bronce-sin-sinteticos
+E2E_BRONCE_MARCA = logs/lab/e2e_bronce.marca
+test-bronce-sin-sinteticos:
+	@bash scripts/testing/test_bronce_sin_sinteticos.sh
+
 test-e2e-synthetic-full:
 	@echo ""
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -1967,8 +1975,9 @@ test-e2e-synthetic-full:
 	@echo "── Snapshot de contadores ──"
 	@vagrant ssh -c "python3 /vagrant/scripts/check_e2e_pipeline.py snapshot"
 	@echo "── Inyectando 100 eventos vía synthetic_sniffer_injector ──"
+	@mkdir -p $(dir $(E2E_BRONCE_MARCA)) && touch $(E2E_BRONCE_MARCA)
 	@vagrant ssh -c "tmux kill-session -t e2e-sniffer-injector 2>/dev/null || true"
-	@vagrant ssh -c "tmux new-session -d -s e2e-sniffer-injector 'sudo env LD_LIBRARY_PATH=/usr/local/lib $(TOOLS_BUILD_DIR)/synthetic_sniffer_injector 100 10 > /vagrant/logs/lab/e2e-sniffer-injector.log 2>&1; tmux kill-session -t e2e-sniffer-injector 2>/dev/null || true'"
+	@vagrant ssh -c "tmux new-session -d -s e2e-sniffer-injector 'sudo env LD_LIBRARY_PATH=/usr/local/lib ARGUS_CID_MODE=none $(TOOLS_BUILD_DIR)/synthetic_sniffer_injector 100 10 > /vagrant/logs/lab/e2e-sniffer-injector.log 2>&1; tmux kill-session -t e2e-sniffer-injector 2>/dev/null || true'"
 	@echo "   Esperando fin de inyeccion (~20s)..."
 	@vagrant ssh -c "timeout 60 bash -c 'until grep -q \"Injection complete\" /vagrant/logs/lab/e2e-sniffer-injector.log 2>/dev/null; do sleep 1; done'"
 	@vagrant ssh -c "tail -3 /vagrant/logs/lab/e2e-sniffer-injector.log"
@@ -1976,6 +1985,9 @@ test-e2e-synthetic-full:
 	@sleep 65
 	@echo "── Verificando delta E2E ──"
 	@vagrant ssh -c "python3 /vagrant/scripts/check_e2e_pipeline.py check" || \
+	  (echo "❌ TEST-E2E-SYNTHETIC-FULL FAILED" && exit 1)
+	@echo "── El bronce, sin filas del inyector ──"
+	@bash scripts/testing/bronce_sin_sinteticos.sh ml-detector/config/ml_detector_config.json $(E2E_BRONCE_MARCA) || \
 	  (echo "❌ TEST-E2E-SYNTHETIC-FULL FAILED" && exit 1)
 	@echo "── Restaurando sniffer ──"
 	@$(MAKE) sniffer-start

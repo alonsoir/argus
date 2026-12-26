@@ -89,14 +89,17 @@ private:
     // ── community_id mode (DAY 176) ──────────────────────────────────────────
     // default=isomorphic: community_id es feature que se calcula SIEMPRE.
     // ARGUS_CID_MODE=mock -> formato auto-identificable "synth:test:<id>".
-    enum class CidMode { Isomorphic, Mock };
+    // [BRONCE-SINTETICO-D368] ARGUS_CID_MODE=none -> sin community_id, como un protocolo no soportado: el ml-detector procesa el
+    // evento y lo manda al firewall, pero no lo escribe en el bronce. Es el que usa make test-e2e-synthetic-full.
+    enum class CidMode { Isomorphic, Mock, None };
     static CidMode parse_cid_mode() {
         const char* e = std::getenv("ARGUS_CID_MODE");
         std::string v = e ? std::string(e) : std::string("isomorphic");
         if (v == "isomorphic") return CidMode::Isomorphic;
         if (v == "mock")       return CidMode::Mock;
+        if (v == "none")       return CidMode::None;
         std::cerr << "[FATAL] ARGUS_CID_MODE invalido: '" << v
-                  << "' (esperado: isomorphic|mock)\n";
+                  << "' (esperado: isomorphic|mock|none)\n";
         std::exit(2);  // fail-closed: no swallowear typo de env var
     }
     protobuf::NetworkSecurityEvent create_synthetic_event(
@@ -166,7 +169,7 @@ private:
         if (cid_mode == CidMode::Mock) {
             // auto-identificable: el correlation-engine lo descarta antes de Kuzu
             nf->set_community_id("synth:test:" + std::to_string(event_id));
-        } else {
+        } else if (cid_mode == CidMode::Isomorphic) {
             // ISOMORFO: misma funcion pura que el sniffer real (NO reimplementacion)
             if (auto cid = sniffer::flow::compute_community_id(
                     nf->source_ip(), nf->destination_ip(),
@@ -534,6 +537,9 @@ private:
     }
 
 public:
+    // valida ARGUS_CID_MODE: con un valor desconocido termina con 2 (la regla, solo en parse_cid_mode)
+    static void comprobar_modo() { (void)parse_cid_mode(); }
+
     // [ETCD-CLIENTE-D316] E1=c: el inyector sustituye al sniffer en las pruebas e2e, así que habla con el etcd-server
     // con la identidad del sniffer (su cert/CN y su bloque etcd de sniffer.json). Fuera el "localhost:2379" fijo.
     SyntheticSnifferInjector()
@@ -694,16 +700,8 @@ int main(int argc, char* argv[]) {
     bool     is_attack    = (argc == 4 && std::string(argv[3]) == "--attack");
     bool     is_ransomware = (argc == 4 && std::string(argv[3]) == "--ransomware");
 
-    // fail-closed ANTES de tocar etcd/crypto/ZMQ (DAY 176): valida ARGUS_CID_MODE.
-    {
-        const char* e = std::getenv("ARGUS_CID_MODE");
-        std::string v = e ? std::string(e) : std::string("isomorphic");
-        if (v != "isomorphic" && v != "mock") {
-            std::cerr << "[FATAL] ARGUS_CID_MODE invalido: '" << v
-                      << "' (esperado: isomorphic|mock)\n";
-            return 2;  // fail-closed antes de construir el injector
-        }
-    }
+    // fail-closed ANTES de tocar etcd/crypto/ZMQ (DAY 176)
+    SyntheticSnifferInjector::comprobar_modo();
 
     try {
         SyntheticSnifferInjector injector;
