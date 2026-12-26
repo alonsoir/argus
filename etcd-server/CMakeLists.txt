@@ -394,6 +394,13 @@ add_test(NAME test_autonomy_integration COMMAND test_autonomy_integration)
     target_include_directories(test_vigia_vault PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include /usr/local/include)
     target_link_libraries(test_vigia_vault PRIVATE GTest::gtest_main)
     add_test(NAME test_vigia_vault COMMAND test_vigia_vault)
+    # [COMMON-CTEST-D368] common/include/alert_client.hpp, el SOS a Discord y Telegram. Aquí porque el etcd-server es su único
+    # usuario; en common/tests no lo compilaba nadie desde 40f1b75f. No sale a la red (medido: ningún connect)
+    add_executable(test_alert_client tests/test_alert_client.cpp)
+    target_include_directories(test_alert_client PRIVATE /usr/local/include)
+    target_link_libraries(test_alert_client PRIVATE GTest::gtest_main Threads::Threads OpenSSL::SSL OpenSSL::Crypto)
+    add_test(NAME test_alert_client COMMAND test_alert_client)
+    set_tests_properties(test_alert_client PROPERTIES TIMEOUT 30)
     # [RUTA-CONFIG-D357] el binario de verdad con -c bueno, vacío, fuera del prefijo y con --check-config. No llega a
     # escuchar en ningún puerto ni escribe fuera de su temporal
     add_test(NAME test_etcd_server_ruta

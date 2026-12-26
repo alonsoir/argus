@@ -43,7 +43,8 @@ int main() {
         pub.publish(OperationalMode::NORMAL, OperationalMode::AUTONOMOUS);
 
         std::string topic, payload;
-        assert(recv_two(sub, topic, payload));
+        const bool recibido = recv_two(sub, topic, payload);  // [COMMON-CTEST-D368] fuera del assert
+        assert(recibido);
         assert(topic == AutonomyPublisher::TOPIC);
         std::cout << "T1 PASS: topic correcto — " << topic << "\n";
     }
@@ -61,7 +62,8 @@ int main() {
         pub.publish(OperationalMode::NORMAL, OperationalMode::AUTONOMOUS);
 
         std::string topic, payload;
-        assert(recv_two(sub, topic, payload));
+        const bool recibido = recv_two(sub, topic, payload);  // [COMMON-CTEST-D368] fuera del assert
+        assert(recibido);
         assert(payload.find("\"state\":\"AUTONOMOUS\"") != std::string::npos);
         assert(payload.find("\"from\":\"NORMAL\"")      != std::string::npos);
         assert(payload.find("\"component\":\"test-component\"") != std::string::npos);
@@ -83,7 +85,8 @@ int main() {
         sm.on_vault_unreachable();  // NORMAL → AUTONOMOUS
 
         std::string topic, payload;
-        assert(recv_two(sub, topic, payload));
+        const bool recibido = recv_two(sub, topic, payload);  // [COMMON-CTEST-D368] fuera del assert
+        assert(recibido);
         assert(payload.find("\"state\":\"AUTONOMOUS\"") != std::string::npos);
         std::cout << "T3 PASS: make_callback() publica en transición de SM\n";
     }
@@ -101,7 +104,8 @@ int main() {
         pub.publish(OperationalMode::AUTONOMOUS, OperationalMode::DEGRADED);
 
         std::string topic, payload;
-        assert(recv_two(sub, topic, payload));
+        const bool recibido = recv_two(sub, topic, payload);  // [COMMON-CTEST-D368] fuera del assert
+        assert(recibido);
         assert(payload.find("\"state\":\"DEGRADED\"")   != std::string::npos);
         assert(payload.find("\"from\":\"AUTONOMOUS\"")  != std::string::npos);
         std::cout << "T4 PASS: payload DEGRADED correcto\n";

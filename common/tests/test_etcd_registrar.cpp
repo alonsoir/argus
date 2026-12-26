@@ -22,14 +22,16 @@ int main() {
     // T1: register_status devuelve true
     {
         auto mat = make_material();
-        assert(reg.register_status(mat, "etcd-server", false) == true);
+        const bool registrado = reg.register_status(mat, "etcd-server", false);  // [COMMON-CTEST-D368] fuera del assert
+        assert(registrado);
         std::cout << "T1 PASS: register_status OK\n";
     }
 
     // T2: started_with_cache=true también devuelve true
     {
         auto mat = make_material();
-        assert(reg.register_status(mat, "sniffer", true) == true);
+        const bool registrado = reg.register_status(mat, "sniffer", true);  // [COMMON-CTEST-D368] fuera del assert
+        assert(registrado);
         std::cout << "T2 PASS: started_with_cache=true OK\n";
     }
 
