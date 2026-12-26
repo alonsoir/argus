@@ -1395,6 +1395,8 @@ emecas:
 	@# vuelve a montar /vagrant) y después el aprovisionamiento entero, ya sobre ese kernel. kernel-homogeneo lo comprueba
 	@$(EMECAS_PASO) vagrant-up -- vagrant up --provision-with apt-espera,debian-fecha $(EMECAS_VMS)
 	@$(EMECAS_PASO) vagrant-reload -- vagrant reload --no-provision $(EMECAS_VMS)
+	@# [RELOAD-ESTADO-D368] el reload sale con 0 aunque se caiga VBoxSVC y deje VMs apagadas (DAY356 y DAY361)
+	@$(EMECAS_PASO) vms-en-marcha -- $(MAKE) vms-en-marcha
 	@$(EMECAS_PASO) vagrant-provision -- vagrant provision $(EMECAS_VMS)
 	@$(EMECAS_PASO) kernel-homogeneo -- $(MAKE) kernel-homogeneo
 	@$(EMECAS_PASO) montaje-vagrant -- $(MAKE) montaje-vagrant
@@ -1430,6 +1432,7 @@ emecas:
 	@$(EMECAS_PASO) test-anfitrion-recursos -- $(MAKE) test-anfitrion-recursos
 	@$(EMECAS_PASO) test-kernel-homogeneo -- $(MAKE) test-kernel-homogeneo
 	@$(EMECAS_PASO) test-montaje-vagrant -- $(MAKE) test-montaje-vagrant
+	@$(EMECAS_PASO) test-vms-en-marcha -- $(MAKE) test-vms-en-marcha
 	@$(EMECAS_PASO) test-c7-limite -- $(MAKE) test-c7-limite
 	@$(EMECAS_PASO) test-onnxruntime-instalar -- $(MAKE) test-onnxruntime-instalar
 	@$(EMECAS_PASO) test-vault-instalar -- $(MAKE) test-vault-instalar
@@ -1535,6 +1538,15 @@ montaje-vagrant:
 
 test-montaje-vagrant:
 	@bash scripts/emecas/test_montaje_vagrant.sh
+
+# [RELOAD-ESTADO-D368] (Mac o Linux) DEBT-EMECAS-RELOAD-ESTADO-001: todas las VMs del lab en running; si no, cuáles, desde
+# cuándo y cuándo arrancó VBoxSVC. test-vms-en-marcha (Mac o Linux, sin VMs): con un vagrant y un VBoxManage falsos.
+.PHONY: vms-en-marcha test-vms-en-marcha
+vms-en-marcha:
+	@bash scripts/emecas/vms_en_marcha.sh ansible/inventory/group_vars/all.yml $(EMECAS_VMS)
+
+test-vms-en-marcha:
+	@bash scripts/emecas/test_vms_en_marcha.sh
 
 # [C7-LIMITE-D329] (Mac) DEBT-E2E-VAGRANT-SSH-SIN-LIMITE-001: el examinador de C7 (d322_reinicio_vault.sh) con un
 # vagrant falso: con la VM sana PASA; con la previa, systemd, el arranque o la VM entera sin contestar da ❌ con el paso
