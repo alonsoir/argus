@@ -10813,7 +10813,7 @@ una rama de archivo; EMECAS+++ verde desde cero.
   `logs/correlation` modificado antes del 24-jul-2026 tiene `src_ip`/`dst_ip` invertidas en el texto en parte de sus
   filas. Todo uso de esos ficheros para entrenar, comparar o reproducir resultados tiene que saberlo; decidir si se
   marcan, se apartan o se reescriben (nunca en silencio).
-- **DEBT-BRONCE-SINTETICO-EN-LAB-001 — ABIERTA (nueva DAY339)**: medir qué generador escribe filas `synthetic-*` /
+- **DEBT-BRONCE-SINTETICO-EN-LAB-001 — CERRADA DAY368 (nueva DAY339; ver «DAY368»)**: medir qué generador escribe filas `synthetic-*` /
   `synth-node-*` en `/vagrant/logs/correlation` (el bronce real del lab) y por qué queda un `.csv.tmp`; los datos de
   prueba, fuera del directorio del bronce real.
 - **DEBT-LAB-TERCEROS-DESCARGA-SIN-VERIFICAR-001**: sin cambios; queda la lente pip **D** (semgrep).
@@ -11375,7 +11375,7 @@ una rama de archivo; EMECAS+++ verde desde cero.
   `clang-analyzer-*`) en el defender, con el `compile_commands.json` de cada componente (hoy solo lo exporta
   ml-detector); no está instalado y `apt-cache policy` no dio candidata (sin medir por qué).
 - **DEBT-AUDIT-EN-EMECAS-001 — ABIERTA (nueva DAY346)**: `make audit` dentro del EMECAS, después de las dos anteriores.
-- **DEBT-COMMON-CTEST-SIN-LANZAR-001 — ABIERTA (nueva DAY346, menor)**: los tests de `common/` (entre ellos
+- **DEBT-COMMON-CTEST-SIN-LANZAR-001 — CERRADA DAY368 (nueva DAY346, menor; ver «DAY368»)**: los tests de `common/` (entre ellos
   `test_ntp_health_check`) se compilan en `common/build` pero ningún paso lanza su `ctest`; y el rótulo «test_ntp_gate»
   de `correlation-engine-test` es solo un `echo` (debajo, el `ctest` de correlation-engine, sin tests de NTP).
 - **DEBT-IRP-ISOLATE-AUTOISO-DEFECTO-001 — ABIERTA (nueva DAY346, menor)**: en `isolate.hpp`, `auto_isolate` tiene
@@ -12242,7 +12242,7 @@ una rama de archivo; EMECAS+++ verde desde cero.
   `VBoxSVC.log.1`, `vbox_version.txt`).
 - Decisión de Alonso: relanzar el EMECAS tal cual (18:48; VERDE en 4h55m, sin otro `.ips` de VBoxSVC); si se repite, abrir un issue en
   `github.com/VirtualBox/virtualbox/issues` (borrador redactado DAY356: versiones, secuencia de horas, pila, adjuntos).
-- **DEBT-EMECAS-RELOAD-ESTADO-001** (nueva, menor): tras `vagrant-reload`, comprobar que todas las VMs de `EMECAS_VMS`
+- **DEBT-EMECAS-RELOAD-ESTADO-001** (nueva, menor; **CERRADA DAY368**): tras `vagrant-reload`, comprobar que todas las VMs de `EMECAS_VMS`
   están `running`; si no, fallar en ese paso diciendo cuáles y si `VBoxSVC` se reinició (hora de su `Log opened`, informe
   en DiagnosticReports). Hoy el fallo apareció cuatro minutos después, como uno de NTP.
 
@@ -13215,3 +13215,56 @@ Cuatro ramas apiladas, un PR por tema: #312 (`fix/d367-aviso-admin`), #313 (`fix
 - **Una alerta que no llega se persigue hasta la causa**: parecía una espera corta y era el agente perdiendo líneas.
 - **Un CRITICAL se atribuye por su hora y su proceso, no por parecido con una deuda conocida** (las 14 de los Actos).
 - **Ansible 2.14 convierte en objeto una variable con texto JSON**: se lee con `lookup` dentro de cada expresión.
+
+## DAY368 — tests que nadie corría, el reload comprobado y el bronce sin filas sintéticas [COMMON-CTEST-D368] [RELOAD-ESTADO-D368] [BRONCE-SINTETICO-D368]
+
+Tres ramas apiladas, un PR por tema: #317 (`fix/d368-common-ctest`), #318 (`fix/d368-reload-estado`) y #319
+(`fix/d368-bronce-sintetico`). Un EMECAS+++ **VERDE en 5h26m03s** sobre `15f9208a` (85 pasos). main, tras los tres merges, es
+idéntico a ese commit (`diff` vacío).
+
+### Hecho
+- **DEBT-COMMON-CTEST-SIN-LANZAR-001, CERRADA** (#317): los 14 tests de `common/` entran en `test-libs`, y con ello en el EMECAS.
+  - `test_ntp_health_check` solo se registraba con `ARGUS_VAULT_ENABLED=ON`: el pipeline no lo compilaba (el BACKLOG de DAY346 decía que
+    sí). NTP-2 exigía un offset distinto de 0, y chrony da `0.000000000` cuando tira de su reloj local: habría sido un intermitente.
+  - `test_alert_client` (10 casos) pasa al etcd-server, el único que usa `alert_client.hpp`. `ff67ee16` lo registró y `40f1b75f` lo quitó
+    sin decirlo (DAY158). No abre conexiones (medido con `strace`).
+  - Un `common/tests/test_*.cpp` sin `add_test` no deja configurar. `ctest` sin tests sale con 0: ahora, `--no-tests=error`.
+  - 6 llamadas fuera del `assert`: cppcheck pasa de 12 avisos a 6 en todo el repo, con 0 `[error]`.
+- **DEBT-EMECAS-RELOAD-ESTADO-001, CERRADA** (#318): paso `vms-en-marcha` detrás de `vagrant-reload`. Si una VM no está `running`, el EMECAS
+  para ahí y dice cuál, desde cuándo, y cuándo arrancó `VBoxSVC`. Lee cada VM una vez: no ve una caída posterior.
+- **DEBT-BRONCE-SINTETICO-EN-LAB-001, CERRADA** (#319): las filas las escribía `synthetic_sniffer_injector`, lanzado dos veces por EMECAS+++.
+  Con `ARGUS_CID_MODE=none` no pone `community_id`: el evento llega al ml-detector y al firewall, pero no al bronce. El test lo comprueba
+  al acabar; en el EMECAS, limpio las dos veces.
+- Tres pasos nuevos en el EMECAS (85): `vms-en-marcha`, `test-vms-en-marcha` (18 casos) y `test-bronce-sin-sinteticos` (15).
+
+### Medido
+- El bronce tenía 193 ficheros con filas sintéticas: 183 solo con ellas y 10 mezclados, 19 704 filas sintéticas y 17 543 reales. Alonso
+  borró los 183 (4,9 MB). Quedan los 10: al entrenar se descartan las filas cuyo `event_id` empieza por `synthetic-`.
+- Los `.csv.tmp` abandonados eran 1314 (245 vacíos), ninguno posterior al 22-dic: el #303 (DAY365) los cortó de raíz.
+- `mitre-check` 12m41s, frente a 18m46s en DAY367, que quedó sin explicar: hoy, 14 610 eventos de argus en el grafo (allí, 18 096), 31 de
+  suricata y 1244 de zeek; 1220 flujos corroborados, invariante 0. La causa sigue sin medirse.
+- `lab-e2e` 2h00m, `audit` 30m56s (25m13s en DAY367), `bootstrap` 26m58s, `test-all` 16m07s.
+- El Mac (`medir_mac.sh`): CPU limitada por macOS en 314 de 325 muestras, media del 62,7 %; 293 771 MB escritos en disco.
+
+### Rama lista para la siguiente pila: `fix/d368-tests-dormidos` (`96b34deb`, en GitHub, sin PR)
+- **DEBT-PLUGIN-LOADER-TESTS-SIN-COMPILAR-001 — NUEVA DAY368, HECHA en la rama**; se cierra al mergearla con su EMECAS (decisión de Alonso
+  DAY368). El `ctest` de `plugin-loader` decía `No tests were found!!!` y el paso salía verde: `BUILD_TESTS` estaba en `OFF`, y
+  `test_invoke_all` pedía `libplugin_hello.so`, que el lab no instala.
+- Ahora se compila, usa `libplugin_test_message.so` y exige su firma: cae sin firma, con ella alterada y con tres defectos provocados.
+- Fuera cuatro ficheros de test que nadie compila (tres vacíos del firewall y `test_payload_analyzer_no_gtest.cpp`, un duplicado) y
+  `--no-tests=error` en los otros 21 `ctest` del `Makefile`; los de tsan, no.
+- Probada en el lab: `pipeline-build`, `sign-plugins`, `test-libs`, `test-components` y los tres adaptadores, todo en verde.
+
+### Deudas y notas
+- **DEBT-SNIFFER-PAYLOAD-ANALYZER-001, sigue ABIERTA** (DAY309): `test_payload_analyzer` se compila y nadie lo ejecuta; falla 4 de 18, los
+  mismos. Se decide con la cabeza de ransomware.
+- **Por decidir por Alonso**: qué hacer con los 1314 `.csv.tmp` antiguos del bronce.
+- Dependabot: siguen las 7 alertas (1 alta y 6 moderadas) de DAY367.
+
+### Lecciones DAY368
+- **Un paso verde no prueba que se ejecutara un test**: `ctest` sin tests sale con 0; se busca el número de tests en la salida.
+- **Un test dormido se lee antes de despertarlo**: dos de los tres traían un fallo propio (el offset 0 y el plugin que no existe).
+- **Antes de proponer un cambio, buscar su deuda en el BACKLOG**: `test_payload_analyzer` ya la tenía desde DAY309.
+- **`pipeline-build` reinstala el plugin e invalida su firma**: `make sign-plugins` antes de los tests.
+- **`vagrant up --no-provision` no arranca el Vault de desarrollo del defender**: `pipeline-status` lo da por parado, y no es un fallo.
+- **`paso N/M`: la M sale de la última corrida verde**, no del `Makefile` actual.
