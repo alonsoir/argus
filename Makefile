@@ -1230,8 +1230,8 @@ distclean: clean-all
 # ============================================================================
 
 test-alert-client:
-	@echo "Testing alert-client..."
-	@vagrant ssh -c "cd /vagrant/common/build && ctest --output-on-failure"
+	@echo "Testing alert-client..."  # [COMMON-CTEST-D368] va en el etcd-server; antes lanzaba el ctest de common, sin él
+	@vagrant ssh -c "cd $(ETCD_SERVER_BUILD_DIR) && ctest --no-tests=error -R '^test_alert_client$$' --output-on-failure"
 
 test-libs:
 	@echo "Testing seed-client..."
