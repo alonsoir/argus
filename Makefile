@@ -468,7 +468,7 @@ plugin-loader-build:
 		rm -rf build && \
 		mkdir -p build && \
 		cd build && \
-		cmake -DCMAKE_BUILD_TYPE=Release .. && \
+		cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON .. && \
 		make -j4'
 	@echo "Installing system-wide..."
 	@vagrant ssh -c "cd /vagrant/plugin-loader/build && sudo make install && sudo ldconfig"
@@ -489,7 +489,7 @@ plugin-loader-test:
 	@vagrant ssh -c "/vagrant/contrib/safe-path/build/test_safe_path_property" || (echo "❌ safe-path property tests FAILED" && exit 1)
 	@echo ""
 	@echo "🧪 Testing plugin-loader..."
-	@vagrant ssh -c "cd /vagrant/plugin-loader/build && ctest --output-on-failure"
+	@vagrant ssh -c "cd /vagrant/plugin-loader/build && ctest --no-tests=error --output-on-failure"
 
 
 # ADR-025: firma todos los plugins instalados en /usr/lib/ml-defender/plugins/
