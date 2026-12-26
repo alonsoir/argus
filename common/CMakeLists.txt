@@ -63,20 +63,6 @@ set(CRYPTO_PROVIDER_SOURCES
 )
 if(ARGUS_VAULT_ENABLED)
     list(APPEND CRYPTO_PROVIDER_SOURCES vault_provider.cpp)
-
-    # NTP-1/2/3 — DEBT-ARGUSPP-NTP-001 (DAY 167)
-    add_executable(test_ntp_health_check
-            tests/test_ntp_health_check.cpp
-            ntp_health_check.cpp
-    )
-    target_include_directories(test_ntp_health_check PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    target_link_libraries(test_ntp_health_check PRIVATE
-            ntp_utils
-    )
-    add_test(NAME test_ntp_health_check COMMAND test_ntp_health_check)
-    set_tests_properties(test_ntp_health_check PROPERTIES TIMEOUT 10)
 endif()
 
 add_library(crypto_provider SHARED
@@ -296,7 +282,6 @@ add_executable(test_vault_client
         )
         add_test(NAME test_crypto_provider_enterprise
                 COMMAND test_crypto_provider_enterprise)
-        # NTP-1/2/3 — DEBT-ARGUSPP-NTP-001 (DAY 167)
     endif()
 
     # test_autonomy_state_writer — DEBT-AUTONOMY-STATE-PERSISTENCE-001 (DAY 157)
@@ -358,7 +343,26 @@ add_executable(test_vault_client
     )
     add_test(NAME test_e2e_rotation COMMAND test_e2e_rotation)
 
-    # NTP-1/2/3 — DEBT-ARGUSPP-NTP-001 (DAY 167)
+    # NTP-1/2/3 — DEBT-ARGUSPP-NTP-001 (DAY 167). [COMMON-CTEST-D368] antes, solo con ARGUS_VAULT_ENABLED=ON: el pipeline no
+    # lo compilaba. Necesita chrony en marcha (lo hay en el defender; lo exige también el correlation-engine).
+    add_executable(test_ntp_health_check
+            tests/test_ntp_health_check.cpp
+    )
+    target_link_libraries(test_ntp_health_check PRIVATE
+            ntp_utils
+    )
+    add_test(NAME test_ntp_health_check COMMAND test_ntp_health_check)
+    set_tests_properties(test_ntp_health_check PROPERTIES TIMEOUT 10)
+
+    # [COMMON-CTEST-D368] todo tests/test_*.cpp tiene su add_test, o no se configura: test_alert_client.cpp estuvo desde el DAY 158
+    # sin compilarse y nadie lo vio. test_crypto_provider.cpp da test_crypto_provider_community (y _enterprise).
+    file(GLOB COMMON_TESTS_FUENTES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)
+    foreach(fuente IN LISTS COMMON_TESTS_FUENTES)
+        get_filename_component(nombre ${fuente} NAME_WE)
+        if(NOT TEST ${nombre} AND NOT TEST ${nombre}_community)
+            message(FATAL_ERROR "[COMMON-CTEST] ${fuente} no tiene add_test: no lo ejecutaría nadie")
+        endif()
+    endforeach()
 endif()
 
 # [DAY182] -UNDEBUG: assert() vivo en production (regla DAY 144)

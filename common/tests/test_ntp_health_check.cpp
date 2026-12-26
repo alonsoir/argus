@@ -1,6 +1,6 @@
 // Tests NtpHealthCheck — ADR-046 P0 (DAY 167)
 // NTP-1: offset nominal en VM con chrony activo → no lanza, offset < 1s
-// NTP-2: threshold=0.0 → siempre false (cualquier offset > 0 la falla)
+// NTP-2: threshold=-1.0 → siempre false (el offset es >= 0)
 // NTP-3: threshold=1.0 nominal → true en VM sincronizada
 
 #include <cassert>
@@ -37,16 +37,17 @@ int main() {
         }
     }
 
-    // ── NTP-2: threshold=0.0 → is_synchronized siempre false ─────────────
-    // No necesita mock: cualquier offset real > 0.0 falla el threshold.
+    // ── NTP-2: threshold=-1.0 → is_synchronized siempre false ────────────
+    // No necesita mock: el offset es siempre >= 0. [COMMON-CTEST-D368] antes, 0.0, y fallaba con un offset de
+    // 0.000000000, que es lo que da chrony cuando tira de su reloj local (local stratum, como en el defender).
     // Cubre el caso de arranque abortado correctamente.
     {
-        bool result = argus::NtpHealthCheck::is_synchronized(0.0);
+        bool result = argus::NtpHealthCheck::is_synchronized(-1.0);
         if (!result) {
-            std::cout << "[NTP-2] PASS — threshold=0.0 correctamente rechazado\n";
+            std::cout << "[NTP-2] PASS — threshold=-1.0 correctamente rechazado\n";
             ++passed;
         } else {
-            std::cerr << "[NTP-2] FAIL — offset exactamente 0.0 (imposible en práctica)\n";
+            std::cerr << "[NTP-2] FAIL — aceptado un offset por encima del umbral\n";
             ++failed;
         }
     }

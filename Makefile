@@ -1240,6 +1240,8 @@ test-libs:
 	@$(MAKE) crypto-transport-test  # [ASSERT-CRYPTO-D350] sin «|| echo»: tapaba cualquier fallo (los 5 pasan, DAY350)
 	@echo "Testing etcd-client..."
 	@$(MAKE) etcd-client-test  # [ETCD-CLIENTE-GATE-D359] los 5, también el transporte mTLS y el lector del bloque etcd
+	@echo "Testing common (vault-client, crypto_provider, autonomía, NTP)..."
+	@$(MAKE) vault-client-test  # [COMMON-CTEST-D368] existían y el EMECAS no los lanzaba
 	@echo "Testing plugin-loader..."
 	@$(MAKE) plugin-loader-test
 	@echo "Testing correlation-v1..."
@@ -3093,7 +3095,7 @@ vault-client-clean:
 	@echo "✅ vault-client limpiado"
 
 vault-client-test:
-	@vagrant ssh -c 'cd /vagrant/common/build && ctest --output-on-failure'
+	@vagrant ssh -c 'cd /vagrant/common/build && ctest --no-tests=error --output-on-failure'
 
 seed-client-build:
 	@echo "╔══════════════════════════════════════════════╗"
@@ -3610,7 +3612,7 @@ correlation-engine-build: vault-client-build
 	@echo "✅ correlation-engine built"
 
 correlation-engine-test: correlation-engine-build
-	@echo "── correlation-engine: test_ntp_gate ──"
+	@echo "── correlation-engine: ctest (el de NTP, en vault-client-test) ──"
 	@vagrant ssh -c "cd /vagrant/correlation-engine/build && \
 		ctest --output-on-failure"
 
