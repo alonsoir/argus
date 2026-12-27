@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY369 (sigue de DAY368)
+# aRGus NDR — prompt de continuidad DAY370 (sigue de DAY369)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -15,6 +15,17 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY369** (detalle en `docs/BACKLOG.md`, sección DAY369): main en el merge del PR de docs; antes, `61fcc0e5` (merge del #325). Cinco PR en dos
+  pilas, con dos EMECAS+++ **VERDES**: 5h22m36s sobre `7b31872c` (85 pasos) y **5h46m32s sobre `a8403f2b`** (87 pasos).
+  - **#321 y #322**: DEBT-PLUGIN-LOADER-TESTS-SIN-COMPILAR-001 y DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001, **CERRADAS**. Un flujo, un `flow_uid`.
+  - **#323**: DEBT-CONFIG-JSON-ESTRICTO-001, **CERRADA**. Clave repetida o texto detrás del cierre: aviso en el log y arranca.
+  - **#324**: DEBT-TEST-PLANO-CONTROL-ROJO-001, **CERRADA**. El test, en el EMECAS.
+  - **#325**: DEBT-SNIFFER-FILTRO-PUERTOS-001, abierta y **CERRADA**. Fuera `capture.filter`: el sensor mira todos los puertos.
+  - Nueva: DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001 (**ALTA**): el Raft es el 91,88 % del bronce; se resume sin dejar de mirarlo.
+  - **Decisiones de Alonso**: los problemas de seguridad se cierran antes de ransomware, con prioridad ALTA; mientras uno siga abierto, su
+    detalle no va al repo (ni BACKLOG, ni commits, ni ramas subidas): la rama se sube con su EMECAS verde y se mergea seguido.
+  - Ramas mergeadas (borrar en local): `fix/d369-json-estricto`, `-plano-control` y `-sniffer-filtro`. Archivo: `archivo/parcheadores-d369`.
+    Lab: el del EMECAS verde de `a8403f2b`.
 - **DAY368** (detalle en `docs/BACKLOG.md`, sección DAY368): main en el merge del PR de docs; antes, `46906385` (merge del #319). Tres PR
   apilados con un EMECAS+++ **VERDE en 5h26m03s** sobre `15f9208a` (85 pasos).
   - **#317**: DEBT-COMMON-CTEST-SIN-LANZAR-001, **CERRADA**. Los 14 tests de `common/` van en `test-libs`; `test_alert_client`, en el etcd-server.
@@ -362,6 +373,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 - Pendiente de Alonso (DAY336): revocar sesiones y claves en OpenAI y en el proveedor de opencode; vaciar la Papelera.
 
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY362)
+-1. **Lo primero, con prioridad ALTA y antes de ransomware** (decisión de Alonso DAY369):
+   a. **Lo que dice la nota privada de Alonso para DAY370** (fuera del repo; la pega él junto a este prompt). Si no la pega, pedírsela.
+   b. **DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001**: resumir el Raft sin dejar de verlo; diseño antes que código.
 0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362): HECHO** (DAY363 a DAY367; puntos a, b, b2, c, d y e).
    **Por colocar en el orden** (pedido por Alonso DAY364 y DAY365): DEBT-EMECAS-MAQUINA-PROPIA-001 (el PR con lo que depende de
    macOS, hecho, #309; falta la máquina), DEBT-EMECAS-ANFITRION-POR-PASO-001 (qué escribe tanto en el disco) y
@@ -372,20 +386,18 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    Los otros defectos de `isolate.hpp`: hechos DAY355 (#251). Nueva DEBT-PAPER-EVIDENCIA-DDOS-V2-001: los 44 scripts de la evidencia DDoS v2
    de la raíz, a un sitio propio con sus targets (decisión de Alonso DAY354).
 2. Menores. **Propuesta de Claude DAY366, sin decidir por Alonso**: solo estas antes del PR2c, y el resto cuando se pueda, para llegar a
-   ransomware en enero. **Hechas DAY368**: el reload, los tests de `common/` y el bronce sintético. **Quedan**: la rama
-   `fix/d368-tests-dormidos` (DEBT-PLUGIN-LOADER-TESTS-SIN-COMPILAR-001, primera de la siguiente pila), el punto 3 (los datos con los que se
-   entrenará ransomware), DEBT-CONFIG-JSON-ESTRICTO-001 (en el despliegue ya se comprueba, DAY367; falta en los componentes) y, justo antes
+   ransomware en enero. **Hechas DAY368**: el reload, los tests de `common/` y el bronce sintético. **Hechas DAY369**: los tests de
+   `plugin-loader`, el punto 3 y el JSON estricto. **Queda**, justo antes
    del PR2c, DEBT-AUTONOMIA-AVISO-ENTRE-VMS-001 (medir; toca Vault, como el PR2c). Lista completa: DEBT-PROVISION-FULL-REPETIBLE-001 (nueva DAY367: un fallo de
    `provision.sh` no se ve en el `Vagrantfile`), DEBT-DESPLIEGUE-CABECERA-ETCD-001 (nueva DAY367), DEBT-CODIGO-AVISOS-CLANG-TIDY-001 (nueva DAY350), DEBT-LAB-RUNTIME-STANDARD-001 (DAY296; hechas a, b y c1
    DAY356, c2 y c3 DAY357, d y e DAY359: **CERRADA**), DEBT-CONFIG-OBSOLETOS-RETIRAR-001 (nueva DAY356: solo `alerting` del firewall, cuando las
    plantillas de Jenkins estén al día; `scoring` de ml-detector NO es obsoleto, corrección DAY357),
    DEBT-FALCO-FIM-COMO-SYSTEMD-001 (nueva DAY357: la regla no se toca sin reproducirlo), DEBT-TSAN-INTEGRACION-SIN-SUDO-001
-   (nueva DAY357), DEBT-TEST-PLANO-CONTROL-ROJO-001 (nueva DAY358),
+   (nueva DAY357),
    DEBT-AUTONOMIA-AVISO-ENTRE-VMS-001 (nueva DAY359: medir si el aviso de autonomía llega de control-N al firewall), DEBT-LOG-I18N-001 (nueva DAY356: catálogo de
    `msg` por `id`, gettext o JSON, campo `log.idioma` con defecto `es_ES`; sin prisa), la
    limpieza de los ficheros ignorados `.orig`/`.backup`/`.bak` del Mac (28 solo en `firewall-acl-agent`, `git status --ignored`; los borra
    Alonso),
-   DEBT-CONFIG-JSON-ESTRICTO-001 (nueva DAY364: jsoncpp acepta texto detrás del cierre y claves repetidas),
    DEBT-COMPONENTES-SIN-ROOT-001 (nueva DAY363: el sniffer necesita `CAP_BPF` y `CAP_NET_ADMIN`, no root),
    DEBT-EMECAS-ANFITRION-POR-PASO-001 (nueva DAY363: carga, swap, `pmset -g therm` y MB escritos por paso; preocupa el
    desgaste del Mac), DEBT-TEST-INTEG-SIGN-ABORTA-001 (nueva DAY349), DEBT-ML-RESUMEN-INTERVALO-JSON-001, DEBT-TEST-IPS-REALES-LAB-001 (nueva
@@ -398,12 +410,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
    DEBT-TERCEROS-PIP-COMUN-001 (`me_*`, `pya_*`, `sg_*` a una biblioteca), DEBT-AUDIT-SEMGREP-DEPENDABOT-001 (vigilar
    cada semgrep nuevo). En DEBT-LAB-VERSIONES-TERCEROS-001, Jenkins (se
    instala la última de pkg.jenkins.io; clave por huella, versión sin fijar; medido DAY340).
-3. **DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001**: medir cuántos paquetes lleva cada flujo partido en el bronce (un número fijo
-   apunta al tope de DEBT-SNIFFER-FLOW-PACKET-CAP-200; un tiempo fijo, a la caducidad de DAY307).
+3. **DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001: HECHA DAY369** (#322).
 4. **PR2c** (Vault en clúster Raft; se borran `disco-sin-vault.json` y `VIGILANCIA_DISCO_JSON`): épico, partido si se
    puede. Dos o tres semanas (estimación de Alonso).
-5. **Cabezas** (decisión de Alonso DAY337; datos etiquetados con ARTEX, BACKLOG-RESEARCH-ARTEX-TRAFICO-ETIQUETADO-001,
-   después del inventario): la siguiente es **ransomware**. Su ruta llena la ventana que lee DDoS
+5. **Cabezas** (decisión de Alonso DAY337; datos etiquetados, BACKLOG-RESEARCH-ARTEX-TRAFICO-ETIQUETADO-001, con ARTEX descartado
+   DAY368, después del inventario): la siguiente es **ransomware**. Su ruta llena la ventana que lee DDoS
    (`ring_consumer.cpp`: `set_aggregator(ransomware_processor_->get_aggregator())`, el único `add_event`), así que se
    mide que DDoS v2 y ransomware funcionan bien a la par. Justo antes de empezarla, un **inventario por cabeza** (DDoS
    v2, ransomware, internal, traffic): qué features consume, de dónde sale cada una (ventana del aggregator,
@@ -470,7 +481,13 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     primero, con el hardware del laboratorio, para aprender a hacerlo. El ADR junta ADR-041, ADR-034, ADR-006,
     BACKLOG-BENCHMARK-CAPACITY-001, el barrido de `flow_table` y los rangos provisionales de DAY360 y DAY361.
 
-## Lecciones medidas (DAY334-368)
+## Lecciones medidas (DAY334-369)
+- **Lo que un sensor deja de mirar lo acaba eligiendo el atacante** (DAY369, `capture.filter`): una exclusión «por ruido» es un hueco.
+- **Un test fuera del EMECAS se pudre** (DAY369: `test-plano-control`, en rojo desde DAY334).
+- **«Menor» se dice después de leer el código**, no por el título de la deuda (DAY369, el JSON estricto).
+- **El eBPF se prueba en el entorno de Claude** (DAY369): qemu con el `linux-image` de Debian 12 del lab (bajado por apt, con su firma) y
+  clang 14; `test-sniffer-puertos` da allí lo mismo que en el defender. Hay que montarlo en cada sesión.
+- **Un paso nuevo del EMECAS se comprueba en el `Makefile`**: `make -n emecas` se corta antes de llegar si no hay Vagrant (DAY369).
 - **Un paso verde no prueba que se ejecutara un test** (DAY368, `plugin-loader`): `ctest` sin tests sale con 0; mirar cuántos ha corrido.
 - **Un test dormido se lee antes de despertarlo** (DAY368): dos de tres traían un fallo propio.
 - **Antes de proponer un cambio, buscar su deuda en el BACKLOG** (DAY368: `test_payload_analyzer`, abierta desde DAY309).
@@ -840,7 +857,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY368 #317+#318+#319 5h26m (85 pasos); DAY367 #312+#313+#314+#315 5h14m (82 pasos); DAY366 #307+#308+#309 5h00m (80 pasos); DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY369 #323+#324+#325 5h46m (87 pasos), #321+#322 5h22m (85 pasos); DAY368 #317+#318+#319 5h26m (85 pasos); DAY367 #312+#313+#314+#315 5h14m (82 pasos); DAY366 #307+#308+#309 5h00m (80 pasos); DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;
