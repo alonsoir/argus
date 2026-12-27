@@ -293,15 +293,6 @@ sudo tail -f /var/log/ml-defender/sniffer-stdout.log
 }
 ```
 
-2. **Desactivar filtros temporalmente:**
-```json
-{
-  "filter": {
-    "mode": "passthrough"
-  }
-}
-```
-
 ---
 
 ## ZMQ Communication Issues

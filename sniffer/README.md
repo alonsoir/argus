@@ -163,12 +163,6 @@ Edit `config/sniffer.json`:
 {
   "interface": "eth0",
   "profile": "lab",
-  "filter": {
-    "mode": "hybrid",
-    "excluded_ports": [22, 4444, 8080],
-    "included_ports": [8000],
-    "default_action": "capture"
-  },
   "ransomware_detection": {
     "enabled": true,
     "fast_detector_window_ms": 10000,
@@ -386,11 +380,7 @@ sudo setcap cap_net_admin,cap_bpf=eip ./sniffer
 ```bash
 # Check event rate
 # Expected: 50-100 evt/s (normal)
-# High: >200 evt/s → Consider port filtering
-
-# Adjust filter to exclude high-volume ports
-vim config/sniffer.json
-# Add: "excluded_ports": [80, 443]
+# High: >200 evt/s
 ```
 
 ### Memory Growth
