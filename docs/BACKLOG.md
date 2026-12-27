@@ -9795,7 +9795,7 @@ existir curl. Sustituirlos por herramientas propias en Python estándar, como `c
   adelante en modo distribuido en producción».
 - La reutilización de nonce de crypto-transport va al BACKLOG como deuda, con la medida como primer paso.
 
-### DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001 — ABIERTA (nueva DAY327)
+### DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001 — CERRADA DAY369 (#322; nueva DAY327; ver «DAY369»)
 Una conexión TCP larga y con tráfico continuo (el Raft entre nodos etcd: latido cada 100 ms) sale en el bronce como
 ~11 flujos nuevos por segundo y sentido, cada uno con su `flow_uid` (medido DAY327: 2120 nodos `NetworkFlow` para una
 sola 5-tupla en 96 s). Es carga en todo el pipeline (sniffer, ml-detector, bronce, oro, grafo) y en producción, con el
@@ -12387,7 +12387,7 @@ Dos PR apilados con un EMECAS+++ **VERDE en 5h05m35s** sobre `cddb31c00` (16-dic
   del lanzador no se ve). Con su test.
 
 ### Otras nuevas
-- **DEBT-TEST-PLANO-CONTROL-ROJO-001** (menor): `make test-plano-control` falla también en main limpio, por dos líneas de
+- **DEBT-TEST-PLANO-CONTROL-ROJO-001 — CERRADA DAY369 (#324; ver «DAY369»)** (menor): `make test-plano-control` falla también en main limpio, por dos líneas de
   `scripts/terceros/etcd_instalar.sh` (14 y 91), falso positivo aparente. No está en el EMECAS.
 
 ### Lecciones DAY357-358
@@ -12710,7 +12710,7 @@ Cuatro PR apilados (#287-#290, ramas `fix/d361-fw-retirados-1` a `-4`) con un EM
 - **DEBT-PAPER-EVIDENCIA-DDOS-V2-001** (DAY354), decisiones de Alonso DAY360: después del firewall y del sniffer, y con un
   README que explique cada script «para la posteridad» (de dónde salen, qué mide cada uno, qué lee, cómo se encadenan y qué
   cifra del paper sostiene). Medido DAY360: 45 ficheros `day287_*` a `day294_*` (32 `.sh`, 13 `.py`); el EMECAS no usa
-  ninguno; `scripts/timebase/lab_corrida.sh` y `lab_frio.sh` llaman por su ruta en la raíz a `day288_esperar_estable.sh` y
+  ninguno (**corregido DAY369**: `day288_esperar_estable.sh` sí corre, en `lab-e2e`); `scripts/timebase/lab_corrida.sh` y `lab_frio.sh` llaman por su ruta en la raíz a `day288_esperar_estable.sh` y
   `day289_dataset_writer.py` (irían a `scripts/timebase/`). Destino sin decidir: `paper-artifacts/ddos-v2/` o
   `scripts/ddos_v2/`. Propuesta de Claude, sin decidir: juntarla en un EMECAS con los otros ficheros sueltos de la raíz y
   los 62 parcheadores `d312`-`d322` de `scripts/etcd_ha/`, cada una en su PR.
@@ -12940,7 +12940,7 @@ cuatro componentes tienen `--check-config`.
   `vagrant/hardened-*/scripts/setup-falco.sh`. La nueva, para los cuatro JSON y `isolate.json`, con un test que escriba en
   cada uno y compruebe la alerta. El FIM de Wazuh tiene `/etc/ml-defender` en tiempo real en el defender; sin probar con
   estos ficheros, y en el lab los de los componentes son enlaces a `/vagrant`.
-- **DEBT-CONFIG-JSON-ESTRICTO-001 — NUEVA DAY364** (menor): jsoncpp, con su configuración por defecto, da por bueno un JSON
+- **DEBT-CONFIG-JSON-ESTRICTO-001 — NUEVA DAY364, CERRADA DAY369 (#323; ver «DAY369»)** (menor): jsoncpp, con su configuración por defecto, da por bueno un JSON
   con texto detrás del cierre, dos objetos seguidos, comentarios, una coma final o una clave repetida (medido con jsoncpp
   1.9.5; el firewall arranca con texto detrás del cierre). El sniffer usa el mismo lector, sin medir. Un fichero pegado dos
   veces pasaría `--check-config`. Decidir si se exige el modo estricto solo ahí o también al arrancar.
@@ -13205,7 +13205,7 @@ Cuatro ramas apiladas, un PR por tema: #312 (`fix/d367-aviso-admin`), #313 (`fix
   - El aviso de Jenkins podría salir por el mismo camino (journal, regla de Wazuh de nivel 12 y `argus-aviso`).
 - **BACKLOG-DEPLOY-CALCULATOR-001, al final de la cola** (decisión de Alonso DAY367): se aprende a hacerlo con el hardware del laboratorio,
   sin esperar a otro, y de ahí salen las lecciones. Incluye el ADR de los valores según el hardware (DAY359).
-- **DEBT-CONFIG-JSON-ESTRICTO-001, a medias**: `argus-aplicar-config` ya rechaza claves repetidas y texto detrás del cierre, y todos los
+- **DEBT-CONFIG-JSON-ESTRICTO-001, a medias (CERRADA DAY369)**: `argus-aplicar-config` ya rechaza claves repetidas y texto detrás del cierre, y todos los
   JSON del pipeline pasan por él. Los componentes, por su cuenta, los siguen aceptando.
 - **La regla nueva de Falco fija `python3.11`** (Debian 12): al pasar a Debian 13 hay que actualizarla.
 - Dependabot: GitHub cuenta 7 alertas (1 alta y 6 moderadas), una más que en DAY366. Sin mirar cuál es la nueva.
@@ -13247,7 +13247,7 @@ idéntico a ese commit (`diff` vacío).
 - El Mac (`medir_mac.sh`): CPU limitada por macOS en 314 de 325 muestras, media del 62,7 %; 293 771 MB escritos en disco.
 
 ### Rama lista para la siguiente pila: `fix/d368-tests-dormidos` (`96b34deb`, en GitHub, sin PR)
-- **DEBT-PLUGIN-LOADER-TESTS-SIN-COMPILAR-001 — NUEVA DAY368, HECHA en la rama**; se cierra al mergearla con su EMECAS (decisión de Alonso
+- **DEBT-PLUGIN-LOADER-TESTS-SIN-COMPILAR-001 — NUEVA DAY368, HECHA en la rama, CERRADA DAY369 (#321)**; se cierra al mergearla con su EMECAS (decisión de Alonso
   DAY368). El `ctest` de `plugin-loader` decía `No tests were found!!!` y el paso salía verde: `BUILD_TESTS` estaba en `OFF`, y
   `test_invoke_all` pedía `libplugin_hello.so`, que el lab no instala.
 - Ahora se compila, usa `libplugin_test_message.so` y exige su firma: cae sin firma, con ella alterada y con tres defectos provocados.
@@ -13268,3 +13268,49 @@ idéntico a ese commit (`diff` vacío).
 - **`pipeline-build` reinstala el plugin e invalida su firma**: `make sign-plugins` antes de los tests.
 - **`vagrant up --no-provision` no arranca el Vault de desarrollo del defender**: `pipeline-status` lo da por parado, y no es un fallo.
 - **`paso N/M`: la M sale de la última corrida verde**, no del `Makefile` actual.
+
+## DAY369 — un inicio por flujo, el JSON estricto y el sniffer mira todos los puertos [FLOW-START-D369] [JSON-ESTRICTO-D369] [PLANO-CONTROL-D369] [SIN-FILTRO-D369]
+
+Cinco PR en dos pilas, cada una con su EMECAS+++ verde:
+- **5h22m36s** sobre `7b31872c` (85 pasos): #321 (`fix/d368-tests-dormidos`) y #322 (`fix/d369-flow-start`).
+- **5h46m32s** sobre `a8403f2b` (87 pasos): #323 (`fix/d369-json-estricto`), #324 (`fix/d369-plano-control`) y #325
+  (`fix/d369-sniffer-filtro`). En las dos, main es idéntico a la punta probada (`diff` vacío).
+
+### Hecho
+- **DEBT-PLUGIN-LOADER-TESTS-SIN-COMPILAR-001, CERRADA** (#321): la rama de DAY368.
+- **DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001, CERRADA** (#322): `flow_start` llevaba la hora de cada evento, no la del primer paquete del flujo.
+  Ahora sale de la tabla de flujos (`sniffer/include/flow_start.hpp`), y un flujo tiene un solo `flow_uid` hasta que caduca. Opción A de
+  Alonso; la B (juntar por tupla) mezclaba arranques. `mitre-check` exige que no haya flujos partidos (`scripts/flow_start_bronce.py`).
+- **DEBT-CONFIG-JSON-ESTRICTO-001, CERRADA** (#323): una clave repetida o texto detrás del cierre se avisa en el log y el proceso arranca;
+  `--check-config` lo rechaza (decisión de Alonso DAY369). `common/include/argus/json_estricto.hpp`, en los cinco lectores; caso C13.
+- **DEBT-TEST-PLANO-CONTROL-ROJO-001, CERRADA** (#324): el test tomaba `argus-etcd.sha256` por el nombre de una VM. Estaba en rojo desde
+  DAY334 y fuera del EMECAS; ahora es un paso.
+- **DEBT-SNIFFER-FILTRO-PUERTOS-001, abierta y CERRADA** (#325; decisión de Alonso DAY369): `capture.filter` dejaba al sensor sin ver los
+  paquetes con un puerto de la lista, también si era el de origen, que lo elige quien envía. Fuera el campo, los mapas y el código, sin
+  sustituto. Un JSON antiguo que lo traiga arranca con `[CONFIG-OBSOLETO]`. `test-sniffer-puertos`, en el EMECAS: el programa eBPF de verdad
+  con los 65 536 puertos, de origen y de destino, en TCP y en UDP.
+
+### Medido
+- Bronce antes del #322: 8 858 695 filas, 160 793 tuplas y 8 848 111 inicios distintos. Con la opción A serían 520 484 nodos.
+- `mitre-check`: 33 996 filas, 1881 tuplas y 1881 inicios en la primera corrida; 30 317, 1839 y 1839 en la segunda. 0 flujos partidos.
+- Tras el #325, `mitre-check` da 1355 filas del ataque de argus (antes, 1265) y 1232 flujos corroborados (antes, 1197); las de Zeek, 1069 y
+  1068. Encaja con que el sensor vea ahora el SSH, sin comprobarlo fila a fila.
+- `test-sniffer-puertos`: 262 144 paquetes, 262 144 eventos, 0 perdidos y 0 descartados (47 s). Contra el programa anterior, falla.
+- El tráfico Raft entre los nodos de control es el 91,88 % de las filas del bronce (8 140 094).
+- El 98,98 % de las filas de NTP son de los pcap de prueba: no es un fallo del lab.
+
+### Deudas y notas
+- **DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001 — NUEVA DAY369, prioridad ALTA, antes de ransomware** (decisión de Alonso): el Raft llena el bronce.
+  Se resume, sin dejar de mirarlo: ni se excluye ni se confía en él. Diseño antes que código.
+- **Ningún campo del JSON puede dejar al sensor sin ver parte del tráfico** (regla que sale del #325).
+- **Con el SSH a la vista, también se puede puntuar y bloquear**: la red de administración tiene que estar en el manifiesto de protegidos.
+- `sniffer/src/userspace/ebpf_backend.cpp` no está en ningún `CMakeLists.txt`. Candidato a borrarse, sin decidir.
+- **ARTEX, descartado** como herramienta (decisión de Alonso DAY368): ver `docs/backlog/BACKLOG-RESEARCH-ARTEX-TRAFICO-ETIQUETADO-001.md`.
+- Dependabot: siguen las 7 alertas (1 alta y 6 moderadas).
+
+### Lecciones DAY369
+- **Lo que un sensor deja de mirar lo acaba eligiendo el atacante**: una exclusión «por ruido» es un hueco.
+- **Un test fuera del EMECAS se pudre**: `test-plano-control` llevaba en rojo desde DAY334.
+- **«Menor» se dice después de leer el código**, no por el título de la deuda.
+- **El verificador del kernel se puede probar sin el lab**: qemu con el mismo paquete de kernel de Debian y clang 14; mismo resultado.
+- **Una hipótesis que la medida desmiente se dice y se cambia** (las reaperturas de flujo no venían de varios arranques).
