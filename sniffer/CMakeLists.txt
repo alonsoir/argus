@@ -1229,6 +1229,14 @@ if(NOT USE_LIBPCAP)
   )
   add_test(NAME test_ddos_kernel_agg COMMAND test_ddos_kernel_agg)
   message(STATUS "🧪 Unit Test: test_ddos_kernel_agg configured (DAY 273 - agregador DDoS en-kernel, parte pura)")
+
+  # [SIN-FILTRO-D369] todos los puertos se miran. Sin add_test: necesita root y BPF; la lanza make test-sniffer-puertos
+  add_executable(test_puertos_visibles tests/test_puertos_visibles.cpp)
+  target_include_directories(test_puertos_visibles PRIVATE ${LIBBPF_INCLUDE_DIRS})
+  if(LIBBPF_LIBRARY_DIRS)
+    target_link_directories(test_puertos_visibles PRIVATE ${LIBBPF_LIBRARY_DIRS})
+  endif()
+  target_link_libraries(test_puertos_visibles PRIVATE ${LIBBPF_LIBRARIES})
 endif()
 
 # ============================================================================
