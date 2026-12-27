@@ -292,7 +292,6 @@ set(SNIFFER_SOURCES
         src/userspace/payload_analyzer.cpp
         # ====================================================================
 
-        src/userspace/bpf_map_manager.cpp
         ${PROTO_SOURCES}
         ${ML_DEFENDER_SOURCES}
 )

@@ -28,25 +28,6 @@
 // ESTRUCTURAS DE CONFIGURACIÓN
 // ============================================================================
 
-// ============================================================================
-// Filter configuration structure (v3.2). [CONFIG-CAMPOS-D362] capture.filter, ya validado por el cargador
-// ============================================================================
-struct FilterConfiguration {
-    std::vector<uint16_t> excluded_ports;
-    std::vector<uint16_t> included_ports;
-    std::string default_action;  // "capture" or "drop"
-
-    // Convert string action to uint8_t for BPF
-    uint8_t get_default_action_value() const {
-        return (default_action == "capture") ? 1 : 0;
-    }
-
-    // Default constructor
-    FilterConfiguration()
-        : default_action("capture")
-    {}
-};
-
 struct StrictSnifferConfig {
     // Componente - TODOS REQUERIDOS
     std::string component_name;
@@ -57,7 +38,6 @@ struct StrictSnifferConfig {
 
     // Captura: capture.interface [CONFIG-RETIRADOS-D362] (antes la ponia el perfil activo)
     std::string capture_interface;
-    FilterConfiguration filter;  // [CONFIG-CAMPOS-D362] capture.filter (antes main.cpp volvia a abrir el JSON)
     sniffer::DespliegueConfig deployment;  // [CONFIG-CAMPOS-D362] deployment (antes lo leia DualNICManager)
 
     // Buffers - TODOS REQUERIDOS

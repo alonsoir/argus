@@ -1,9 +1,9 @@
 // sniffer/tests/test_config_retirados.cpp — [CONFIG-RETIRADOS-D362] los campos del sniffer.json que ningún código usaba
 // (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001). El cargador de verdad (strict_load_json_config) y DualNICManager. Predicciones
 // escritas antes de compilar:
-//   1 la lista tiene 85 entradas, sin repetidas; el sniffer.json del repo no trae ninguna: carga con 0 [CONFIG-OBSOLETO]
+//   1 la lista tiene 84 entradas, sin repetidas; el sniffer.json del repo no trae ninguna: carga con 0 [CONFIG-OBSOLETO]
 //     y 0 [CONFIG-DEFAULT];
-//   2 con todas devueltas al JSON: carga igual, una línea [CONFIG-OBSOLETO] por cada una (85), con el mensaje que pide
+//   2 con todas devueltas al JSON: carga igual, una línea [CONFIG-OBSOLETO] por cada una (84), con el mensaje que pide
 //     borrarlo y abrir una PR; ningún defecto nuevo y los valores que sí se usan, los mismos;
 //   3 los perfiles ya no cuentan: con profiles.lab.capture_interface "eth7" y profile "lab", la interfaz sigue siendo la
 //     de capture.interface, y los dos se dicen obsoletos;
@@ -93,7 +93,7 @@ const std::string kObs = "[CONFIG-OBSOLETO] comp=sniffer campo=";
 
 int main() {
     const auto retirados = sniffer::ConfigManager::campos_retirados();
-    comprueba(retirados.size() == 85, "1 la lista tiene 85 entradas", std::to_string(retirados.size()));
+    comprueba(retirados.size() == 84, "1 la lista tiene 84 entradas", std::to_string(retirados.size()));
     comprueba(std::set<std::string>(retirados.begin(), retirados.end()).size() == retirados.size(), "1 sin repetidas");
 
     const auto repo = cargar([](Json::Value&) {});
@@ -107,9 +107,9 @@ int main() {
         for (const auto& c : retirados) poner(r, c, Json::Value(1));
     });
     comprueba(todos.ok, "2 con todos los retirados, carga");
-    comprueba(cuenta(todos.log, kObs) == 85, "2 una línea [CONFIG-OBSOLETO] por cada uno (85)", std::to_string(cuenta(todos.log, kObs)));
+    comprueba(cuenta(todos.log, kObs) == 84, "2 una línea [CONFIG-OBSOLETO] por cada uno (84)", std::to_string(cuenta(todos.log, kObs)));
     for (const auto& c : retirados) comprueba(cuenta(todos.log, kObs + c + " ") == 1, "2 " + c + ", una vez");
-    comprueba(cuenta(todos.log, "abre una PR para que desaparezca también de la plantilla") == 85, "2 cada una pide la PR");
+    comprueba(cuenta(todos.log, "abre una PR para que desaparezca también de la plantilla") == 84, "2 cada una pide la PR");
     comprueba(cuenta(todos.log, "[CONFIG-DEFAULT]") == 0, "2 ningún defecto nuevo");
     const auto &a = repo.c, &b = todos.c;
     comprueba(a.capture_interface == b.capture_interface && a.node_id == b.node_id && a.cluster_name == b.cluster_name &&

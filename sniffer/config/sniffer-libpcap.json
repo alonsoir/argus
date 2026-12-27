@@ -33,17 +33,6 @@
       ],
       "rate": 1,
       "_sampling_note": "DEBT-VARIANT-B-SAMPLING-001: reservado. No implementado en esta versi\u00f3n."
-    },
-    "filter": {
-      "_comment": "BPF filter aplicado via pcap_setfilter(). Significativo en libpcap \u2014 reduce carga de procesamiento.",
-      "version": "1.0",
-      "bpf_expression": "",
-      "_bpf_note": "Vac\u00edo = captura todo. Ejemplo: 'tcp or udp or icmp'. Excluir SSH: 'not port 22'.",
-      "excluded_ports": [
-        22
-      ],
-      "included_ports": [],
-      "default_action": "capture"
     }
   },
   "network": {

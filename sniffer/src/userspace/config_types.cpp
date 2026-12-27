@@ -32,10 +32,7 @@ bool strict_load_json_config(const std::string& config_path, StrictSnifferConfig
 
         // [CONFIG-RETIRADOS-D362] la interfaz sale de capture.interface (antes la ponia el perfil activo)
         config.capture_interface = sniffer_config->capture.interface;
-        // [CONFIG-CAMPOS-D362] el filtro y el despliegue, ya validados por el cargador
-        config.filter.excluded_ports = sniffer_config->capture.filter.excluded_ports;
-        config.filter.included_ports = sniffer_config->capture.filter.included_ports;
-        config.filter.default_action = sniffer_config->capture.filter.default_action;
+        // [CONFIG-CAMPOS-D362] el despliegue, ya validado por el cargador
         config.deployment = sniffer_config->deployment;
 
         // Buffers

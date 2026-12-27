@@ -1,6 +1,7 @@
 //sniffer/src/kernel/sniffer.bpf.c
-// Enhanced eBPF sniffer v3.3 - Hybrid filtering + Dual-NIC deployment
-// Supports both blacklist (excluded_ports) and whitelist (included_ports)
+// Enhanced eBPF sniffer v3.3 - Dual-NIC deployment
+// [SIN-FILTRO-D369] Todos los puertos se miran: ni mapa ni campo del JSON que excluya alguno. Lo prueba, con los 65536,
+// tests/test_puertos_visibles.cpp.
 // Phase 1, Day 7: Added dual-NIC deployment support
 
 // Type definitions
@@ -45,10 +46,6 @@ struct __sk_buff;
 #define TCP_FLAG_URG 0x20
 #define TCP_FLAG_ECE 0x40
 #define TCP_FLAG_CWR 0x80
-
-// Filter actions
-#define ACTION_DROP 0
-#define ACTION_CAPTURE 1
 
 // ============================================================================
 // DUAL-NIC DEPLOYMENT SUPPORT - Phase 1, Day 7
@@ -107,36 +104,6 @@ struct simple_event {
     char source_interface[16]; // Interface name (e.g., "eth0", "eth1")
 } __attribute__((packed));
 
-// Filter configuration
-struct filter_config {
-    __u8 default_action;  // 0 = drop, 1 = capture
-    __u8 reserved[7];
-};
-
-// 🔥 MAP 1: Excluded ports (blacklist)
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, __u16);    // Port number
-    __type(value, __u8);   // 1 = excluded
-} excluded_ports SEC(".maps");
-
-// 🔥 MAP 2: Included ports (whitelist - HIGH PRIORITY)
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, __u16);    // Port number
-    __type(value, __u8);   // 1 = included
-} included_ports SEC(".maps");
-
-// 🔥 MAP 3: Global filter settings
-struct {
-    __uint(type, BPF_MAP_TYPE_ARRAY);
-    __uint(max_entries, 1);
-    __type(key, __u32);
-    __type(value, struct filter_config);
-} filter_settings SEC(".maps");
-
 // Ring buffer for events
 struct {
     __uint(type, BPF_MAP_TYPE_RINGBUF);
@@ -146,12 +113,12 @@ struct {
 // Statistics
 /* [RING-LOSS-D275:MAP] Claves de stats. Identidad medida en userspace:
  *   ddos_victims(suma) = stats[STAT_EVENTS] + stats[STAT_RESERVE_FAIL]
- *                        + stats[STAT_FILTER_DISCARD]
+ *                        + stats[STAT_L4_TRUNCADO]
  *                        + stats[STAT_FRAG_SKIPPED]   [IP-FRAG-D287]
  * STAT_EVENTS (0) conserva su significado y posicion historicos. */
 #define STAT_EVENTS          0
 #define STAT_RESERVE_FAIL    1
-#define STAT_FILTER_DISCARD  2
+#define STAT_L4_TRUNCADO  2
 #define STAT_FRAG_SKIPPED    3  /* [IP-FRAG-D287] fragmentos no-primeros: contados en ddos_victims, sin ring */
 #define STAT_MAX             4
 
@@ -193,31 +160,6 @@ struct {
     __type(key, struct ddos_key);
     __type(value, struct ddos_val);
 } ddos_victims SEC(".maps");
-
-// 🔥 FILTER LOGIC: Decide if port should be captured
-// Returns: 1 = capture, 0 = drop
-static __always_inline int should_capture_port(__u16 port) {
-    // STEP 1: Check whitelist (HIGHEST PRIORITY)
-    __u8 *included = bpf_map_lookup_elem(&included_ports, &port);
-    if (included && *included == 1) {
-        return ACTION_CAPTURE;  // ✅ Whitelist always wins
-    }
-
-    // STEP 2: Check blacklist
-    __u8 *excluded = bpf_map_lookup_elem(&excluded_ports, &port);
-    if (excluded && *excluded == 1) {
-        return ACTION_DROP;  // ❌ In blacklist, drop
-    }
-
-    // STEP 3: Apply default action
-    __u32 key = 0;
-    struct filter_config *config = bpf_map_lookup_elem(&filter_settings, &key);
-    if (config) {
-        return config->default_action;
-    }
-
-    return ACTION_CAPTURE;  // Fallback: capture
-}
 
 // Helper: Extract TCP flags
 static __always_inline __u8 extract_tcp_flags(void *tcp_start, void *data_end) {
@@ -268,8 +210,7 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
 
     /* [DDOS-KAGG-D273:COUNT] Conteo por victima ANTES del reserve: independiente del ring,
      * asi no hereda la perdida que queremos medir. Cuenta todo IPv4 de una
-     * interfaz activa, incluidos puertos que should_capture_port() descartaria
-     * mas abajo (el filtro por puerto es del camino ring, no de este). */
+     * interfaz activa. */
     {
         struct ddos_key dk = {
             .dst_ip = ((__u32)ip[16] << 24) | ((__u32)ip[17] << 16) |
@@ -334,7 +275,7 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
         // ============ TCP ============
         if (l4_start + 4 > data_end) {
             bpf_ringbuf_discard(event, 0);
-            stat_inc(STAT_FILTER_DISCARD); /* [RING-LOSS-D275:DISCARD] */
+            stat_inc(STAT_L4_TRUNCADO); /* [RING-LOSS-D275:DISCARD] */
             return XDP_PASS;
         }
 
@@ -343,20 +284,6 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
         // Extract ports
         event->src_port = (tcp[0] << 8) | tcp[1];
         event->dst_port = (tcp[2] << 8) | tcp[3];
-
-        // 🔥 APPLY FILTER - Check destination port
-        if (!should_capture_port(event->dst_port)) {
-            bpf_ringbuf_discard(event, 0);
-            stat_inc(STAT_FILTER_DISCARD); /* [RING-LOSS-D275:DISCARD] */
-            return XDP_PASS;
-        }
-
-        // 🔥 APPLY FILTER - Check source port
-        if (!should_capture_port(event->src_port)) {
-            bpf_ringbuf_discard(event, 0);
-            stat_inc(STAT_FILTER_DISCARD); /* [RING-LOSS-D275:DISCARD] */
-            return XDP_PASS;
-        }
 
         // Extract TCP flags
         event->tcp_flags = extract_tcp_flags(l4_start, data_end);
@@ -368,7 +295,7 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
         // ============ UDP ============
         if (l4_start + 4 > data_end) {
             bpf_ringbuf_discard(event, 0);
-            stat_inc(STAT_FILTER_DISCARD); /* [RING-LOSS-D275:DISCARD] */
+            stat_inc(STAT_L4_TRUNCADO); /* [RING-LOSS-D275:DISCARD] */
             return XDP_PASS;
         }
 
@@ -377,20 +304,6 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
         // Extract ports
         event->src_port = (udp[0] << 8) | udp[1];
         event->dst_port = (udp[2] << 8) | udp[3];
-
-        // 🔥 APPLY FILTER - Check destination port
-        if (!should_capture_port(event->dst_port)) {
-            bpf_ringbuf_discard(event, 0);
-            stat_inc(STAT_FILTER_DISCARD); /* [RING-LOSS-D275:DISCARD] */
-            return XDP_PASS;
-        }
-
-        // 🔥 APPLY FILTER - Check source port
-        if (!should_capture_port(event->src_port)) {
-            bpf_ringbuf_discard(event, 0);
-            stat_inc(STAT_FILTER_DISCARD); /* [RING-LOSS-D275:DISCARD] */
-            return XDP_PASS;
-        }
 
         // UDP header is always 8 bytes
         event->l4_header_len = 8;
