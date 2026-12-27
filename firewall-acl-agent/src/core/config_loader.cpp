@@ -8,6 +8,7 @@
 #include "argus/ip_cidr_validator.hpp"
 #include "argus/irp_config.hpp"  // [IRP-CARGADOR-D355]
 #include "argus/config_jsoncpp.hpp"  // [CONFIG-REGISTRO-D359]
+#include "argus/json_estricto.hpp"  // [JSON-ESTRICTO-D369]
 #include "firewall_observability_logger.hpp"  // los niveles de logging.level
 #include "argus/safe_exec.hpp"  // validate_chain_name [CONFIG-ARRANQUE-D361]
 #include <algorithm>
@@ -245,6 +246,7 @@ FirewallAgentConfig ConfigLoader::load_from_file(const std::string& config_path,
     
     FirewallAgentConfig config;
     Registro& reg = config.registro;  // [CONFIG-REGISTRO-D359]
+    ::argus::json_estricto::avisar(file, reg);  // [JSON-ESTRICTO-D369]
     avisar_obsoletos(root, reg);      // [CONFIG-RETIRADOS-D361] antes de leer nada, sobre el JSON tal cual llegó
     
     // [CONFIG-CAMPOS-D361] cada sección, también si falta: sus campos salen entonces con su defecto y el motivo

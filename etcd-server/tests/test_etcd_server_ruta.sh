@@ -4,6 +4,7 @@
 #   fuera de /etc/ml-defender/ o vacío: [CONFIG-ERROR], código 1 y ni llega a leer el JSON
 #   ruta buena que no existe, con --check-config: la lee (no la encuentra) y lo dice
 #   --check-config con un JSON fuera del prefijo: lo valida (Ansible comprueba así el temporal antes de instalarlo)
+#   [JSON-ESTRICTO-D369] una clave repetida se dice, y --check-config sale con 1; el JSON del repo, sin avisos de ese tipo
 # No ejecuta como root ni escribe fuera de su temporal.
 set -uo pipefail
 BIN=${1:?falta el binario}; JSON=${2:?falta el JSON}
@@ -36,10 +37,17 @@ comprobar "salir del prefijo con ..: motivo=prefijo" dice "valor=/etc/hostname o
 lanzar --check-config -c "$T/candidato.json"
 comprobar "--check-config fuera del prefijo: valida ese fichero" dice "[ETCD-CONFIG-CHECK] $T/candidato.json: "
 comprobar "--check-config fuera del prefijo: sin [CONFIG-ERROR]" calla "[CONFIG-ERROR]"
+comprobar "JSON del repo: ninguna clave repetida" calla "CFG_JSON_"
 
 lanzar --check-config -c "$T/no-existe.json"
 comprobar "--check-config de un fichero que no existe: código 1" sale 1
 comprobar "--check-config de un fichero que no existe: lo dice" dice "no se puede abrir $T/no-existe.json"
+
+{ printf '{"heartbeat": {"interval_seconds": 77}, '; tail -c +2 "$T/candidato.json"; } > "$T/repetida.json"
+lanzar --check-config -c "$T/repetida.json"
+comprobar "clave repetida: código 1" sale 1
+comprobar "clave repetida: la dice" dice "[CONFIG-AVISO] comp=etcd-server campo=heartbeat valor=\"\" origen=json motivo=formato id=CFG_JSON_REPETIDA "
+comprobar "clave repetida: vale la última" calla "campo=heartbeat.interval_seconds valor=77 "
 
 lanzar -c
 comprobar "-c sin ruta: código 2" sale 2

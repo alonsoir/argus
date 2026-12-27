@@ -8,7 +8,8 @@
 //   3 con los tres campos mal del C2 de la VM: defectos=3, sale con 1, resultado=con_defectos;
 //   4 con etcd.key_file ilegible: avisos=1, etcd_fatales=1, sale con 1 (un fatal del bloque etcd no se despliega);
 //   5 con un campo retirado (auto_tuner): un [CONFIG-OBSOLETO] y sale con 0 (los obsoletos solo avisan);
-//   6 un fichero que no existe y otro que no es JSON: ilegible, sale con 1, y una línea [CONFIG-ERROR] cada uno.
+//   6 un fichero que no existe y otro que no es JSON: ilegible, sale con 1, y una línea [CONFIG-ERROR] cada uno;
+//   7 [JSON-ESTRICTO-D369] una clave repetida y texto detrás: se lee (vale la última), avisos=2 y sale con 1.
 #include "comprobar_config.hpp"
 
 #include <nlohmann/json.hpp>
@@ -179,6 +180,18 @@ int main() {
         comprueba(!c2.r.leido && c2.rc == 1, "6 no es JSON: ilegible y sale con 1", std::to_string(c2.rc));
         comprueba(lineas_con(c2.log, "[CONFIG-ERROR] comp=sniffer campo=fichero ") == 1 && hay(c2.log, " motivo=no_json "),
                   "6 no es JSON: [CONFIG-ERROR] motivo=no_json");
+    }
+
+    // 7 [JSON-ESTRICTO-D369] lo que jsoncpp acepta sin decir nada
+    {
+        const std::string bueno = base.dump();
+        const auto c = correr(escribir(dir / "estricto.json", "{\"config_avisos\": {\"repetir_segundos\": 77}, " + bueno.substr(1) + " {}"));
+        comprueba(c.r.leido && c.rc == 1 && c.r.defectos == 0 && c.r.avisos == 2, "7 se lee, avisos=2 y sale con 1",
+                  std::to_string(c.rc) + " " + std::to_string(c.r.defectos) + "/" + std::to_string(c.r.avisos));
+        comprueba(lineas_con(c.log, "[CONFIG-AVISO] comp=sniffer campo=config_avisos ") == 1 && hay(c.log, "id=CFG_JSON_REPETIDA") &&
+                      lineas_con(c.log, "[CONFIG-AVISO] comp=sniffer campo=fichero ") == 1 && hay(c.log, "id=CFG_JSON_NO_ESTRICTO"),
+                  "7 y dice las dos cosas");
+        comprueba(!hay(c.log, "campo=config_avisos.repetir_segundos valor=77 "), "7 vale la última");
     }
 
     fs::remove_all(dir);

@@ -29,6 +29,7 @@
 #include "alert_client.hpp"
 #include "argus/ruta_config.hpp"   // [RUTA-CONFIG-D357]
 #include "argus/config_nlohmann.hpp"  // [CONFIG-REGISTRO-D359]
+#include "argus/json_estricto.hpp"  // [JSON-ESTRICTO-D369]
 #include <iomanip>
 #include <optional>
 #include <cstdio>
@@ -94,6 +95,7 @@ int main(int argc, char** argv) {
             try {
                 root = nlohmann::json::parse(f);
                 fichero_ok = true;
+                argus::json_estricto::avisar(f, registro);  // [JSON-ESTRICTO-D369]
             } catch (const std::exception& e) {
                 registro.aviso("fichero", "formato", config_path + " no es JSON válido (" + e.what() +
                                                          "): se usan los defectos de todos los campos");
