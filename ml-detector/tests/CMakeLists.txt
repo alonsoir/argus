@@ -349,6 +349,19 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_config_registro.cpp")
     ml_link_nlohmann(test_config_registro)
     add_test(NAME test_config_registro COMMAND test_config_registro)
 endif()
+# ── test_json_estricto — DAY369 [JSON-ESTRICTO-D369] claves repetidas y texto de más (argus/json_estricto.hpp) ──
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/unit/test_json_estricto.cpp")
+    add_executable(test_json_estricto
+            unit/test_json_estricto.cpp
+    )
+    target_include_directories(test_json_estricto PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../common/include
+    )
+    target_compile_features(test_json_estricto PRIVATE cxx_std_20)
+    target_compile_options(test_json_estricto PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+    ml_link_nlohmann(test_json_estricto)
+    add_test(NAME test_json_estricto COMMAND test_json_estricto)
+endif()
 
 # ── test_config_retirados — DAY360 [CONFIG-RETIRADOS-D360] los campos obligatorios que ningún código leía
 # (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001): el JSON del repo ya no los trae y, si un JSON antiguo los trae, cada uno sale con
