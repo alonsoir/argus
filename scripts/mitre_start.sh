@@ -84,6 +84,9 @@ vagrant ssh zeek -c "sudo bash /vagrant/scripts/mitre_zeek_cosecha.sh $T0 $T1 $L
 # 3) Oro de aRGus: bronce escrito desde T0 (mtime > marca), filtrado a la ventana, convertido con la clave real
 vagrant ssh defender -c "cat \$(find /vagrant/logs/correlation -name 'argus-*.csv' -newer $LAB/mitre-t0-$STAMP.marker | sort) > $LAB/argus-$STAMP.bronce.csv" \
   || die "aRGus: no se pudo juntar el bronce desde T0"
+# [FLOW-START-D369] cada flujo con un solo flow_start (lo juzga mitre_veredicto.sh); sobre el bronce sin filtrar, que es
+# de un solo arranque del pipeline (mitre-check parte de uno limpio)
+python3 -I scripts/flow_start_bronce.py --config sniffer/config/sniffer.json "$HLAB/argus-$STAMP.bronce.csv"
 ventana argus "$LAB/argus-$STAMP.bronce.csv" "$LAB/argus-$STAMP.bronce-ventana"
 convertir argus "$LAB/argus-$STAMP.bronce-ventana"
 

@@ -4,10 +4,12 @@
 //      + [CONFIG-DEFAULT] (clave=valor, [CONFIG-REGISTRO-D359]) si falta, no es entero o esta fuera de rango, reglas cruzadas, [CONFIG-OBSOLETO];
 //   2. ShardedFlowManager: limpieza por inactividad desde la cola de la LRU, tope de duracion activa (el flujo
 //      vuelve a cero y el paquete abre el nuevo), guarda de should_expire, desalojo LRU contado, marcas futuras
-//      contadas, y el matiz de la LRU con marcas desordenadas.
+//      contadas, y el matiz de la LRU con marcas desordenadas;
+//   3. [FLOW-START-D369] hora de inicio del flujo (add_packet la devuelve; flow_start.hpp la escribe).
 // Sin gtest: imprime cada fallo y devuelve 1 si hay alguno.
 #include "flow/sharded_flow_manager.hpp"
 #include "flow_manager.hpp"
+#include "flow_start.hpp"
 #include "flow_table_config.hpp"
 #include "main.h"
 
@@ -246,11 +248,94 @@ void pruebas_tabla() {
     }
 }
 
+// [FLOW-START-D369] Va detras de pruebas_tabla: usa su tabla (1 shard, 4 flujos, inactividad 10 s, tope activo 60 s).
+struct MarcaFalsa {
+    int64_t s = -1;
+    int32_t n = -1;
+    void set_seconds(int64_t v) { s = v; }
+    void set_nanos(int32_t v) { n = v; }
+};
+struct RasgosFalsos {
+    MarcaFalsa m;
+    MarcaFalsa* mutable_flow_start_time() { return &m; }
+};
+
+void pruebas_inicio() {
+    auto& mgr = ShardedFlowManager::instance();
+    constexpr int64_t ANCLA = 1'798'000'000'123'456'789;
+    const auto entra = [&](uint32_t id, uint64_t ts, int64_t ancla) {
+        return mgr.add_packet(clave(id), paquete(id, ts), ancla);
+    };
+    const auto epoch = [](uint64_t ts, int64_t ancla) { return ts + static_cast<uint64_t>(ancla); };
+    // una conexion larga: 600 paquetes cada 100 ms y el ancla movida en cada uno (hasta 510 us): un solo inicio
+    {
+        int distintos = 0;
+        for (uint64_t i = 0; i < 600; ++i) {
+            const int64_t ancla = ANCLA + static_cast<int64_t>((i * 7919) % 511) * 1000;
+            if (entra(40, 400 * S + i * (S / 10), ancla) != epoch(400 * S, ANCLA)) ++distintos;
+        }
+        comprobar(distintos == 0, "inicio: 600 paquetes de un flujo, un solo inicio aunque el ancla se mueva");
+        vaciar();
+    }
+    // dos flujos a la vez: cada uno el suyo, sin mezclarse
+    {
+        const uint64_t a = entra(41, 500 * S, ANCLA);
+        const uint64_t b = entra(42, 501 * S, ANCLA);
+        comprobar(a == epoch(500 * S, ANCLA) && b == epoch(501 * S, ANCLA) && entra(41, 502 * S, ANCLA) == a &&
+                      entra(42, 503 * S, ANCLA) == b,
+                  "inicio: dos flujos intercalados conservan cada uno el suyo");
+        vaciar();
+    }
+    // caducado: el paquete siguiente abre otro flujo, con su hora y el ancla de ese momento
+    {
+        const uint64_t a = entra(43, 600 * S, ANCLA);
+        mgr.cleanup_expired_flows(611 * S);
+        const uint64_t b = entra(43, 612 * S, ANCLA + 1000);
+        comprobar(a == epoch(600 * S, ANCLA) && b == epoch(612 * S, ANCLA + 1000), "inicio: tras caducar, inicio nuevo");
+        vaciar();
+    }
+    // tope de duracion activa: el corte abre flujo nuevo con inicio nuevo, y los siguientes lo conservan
+    {
+        entra(44, 700 * S, ANCLA);
+        const uint64_t antes = entra(44, 759 * S, ANCLA);
+        const uint64_t corte = entra(44, 761 * S, ANCLA + 2000);
+        const uint64_t luego = entra(44, 762 * S, ANCLA + 9000);
+        comprobar(antes == epoch(700 * S, ANCLA) && corte == epoch(761 * S, ANCLA + 2000) && luego == corte,
+                  "inicio: el tope activo abre inicio nuevo y se conserva");
+        vaciar();
+    }
+    // desalojado por la LRU (4 huecos) y vuelto: inicio nuevo
+    {
+        for (uint32_t id = 50; id < 55; ++id) entra(id, (800 + id) * S, ANCLA);
+        comprobar(entra(50, 860 * S, ANCLA) == epoch(860 * S, ANCLA), "inicio: tras un desalojo, inicio nuevo");
+        vaciar();
+    }
+    // salto del reloj de pared a mitad del flujo (NTP): el flujo abierto conserva su inicio; el nuevo, ancla nueva
+    {
+        const uint64_t a = entra(60, 900 * S, ANCLA);
+        const int64_t salto = ANCLA + static_cast<int64_t>(3600 * S);
+        comprobar(entra(60, 901 * S, salto) == a && entra(61, 901 * S, salto) == epoch(901 * S, salto),
+                  "inicio: un salto de reloj no parte el flujo abierto");
+        vaciar();
+    }
+    // escritura en el evento: la del flujo si la hay; si no (0), la del paquete
+    {
+        RasgosFalsos r;
+        argus::flowstart::escribir(r, 1'798'000'400'123'456'789ULL, 1'798'000'500'000'000'001ULL);
+        comprobar(r.m.s == 1'798'000'400 && r.m.n == 123'456'789, "escribir: la hora del flujo, no la del paquete");
+        argus::flowstart::escribir(r, 0, 1'798'000'500'000'000'001ULL);
+        comprobar(r.m.s == 1'798'000'500 && r.m.n == 1, "escribir: sin inicio, la hora del paquete");
+    }
+}
+
 }  // namespace
 
 int main() {
+    comprobar(ShardedFlowManager::instance().add_packet(clave(1), paquete(1, S), 1) == 0,
+              "inicio: con la tabla sin inicializar, 0");
     pruebas_lector();
     pruebas_tabla();
+    pruebas_inicio();
     std::printf("%s test_flow_expiry: %d pruebas, %d fallos\n", g_fallos == 0 ? "OK" : "FALLO", g_pruebas, g_fallos);
     return g_fallos == 0 ? 0 : 1;
 }

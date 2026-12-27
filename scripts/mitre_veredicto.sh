@@ -8,6 +8,7 @@
 # [MITRE-VENTANA-D323] además, cada sensor debe tener filas del ataque (atacante <-> víctima) en la ventana [T0, T1]
 # de la corrida: líneas «[MITRE-VENTANA] sensor=S ... ataque=K» de mitre_start.sh. Medido DAY323: con «eventos > 0»
 # pasaban Suricata con alertas de otro día y Zeek con solo etcd y NTP.
+# [FLOW-START-D369] y aRGus, un solo flow_start por flujo: línea «[FLOW-START] ... pares=P partidos=0» con P > 0.
 set -u
 export LC_ALL=C
 TAG=MITRE-VEREDICTO
@@ -31,6 +32,8 @@ tr -d '\r' < "$F" | awk -v rc="$RC" -v tag="$TAG" '
                                          for (i = 2; i <= NF; i++) { split($i, kv, "=")
                                            if (kv[1] == "sensor") sn = kv[2]; else if (kv[1] == "ataque") ak = kv[2] + 0 }
                                          if (sn != "") { at[sn] = ak; va[sn] = 1 }; next }
+  /^\[FLOW-START\] filas=/             { for (i = 2; i <= NF; i++) { split($i, kv, "=")
+                                           if (kv[1] == "pares") pa = kv[2] + 0; else if (kv[1] == "partidos") { pt = kv[2] + 0; vf = 1 } }; next }
   s == "sens" && /^[a-z_-]+\|[0-9]+$/  { split($0, a, "|"); n[a[1]] = a[2] + 0; next }
   s == "inv"  && /^[0-9]+$/            { inv = $0 + 0; vi = 1; next }
   s == "corr" && /^[0-9]+$/            { corr = $0 + 0; vc = 1; next }
@@ -40,6 +43,7 @@ tr -d '\r' < "$F" | awk -v rc="$RC" -v tag="$TAG" '
     split("argus suricata zeek", ss, " ")
     for (i = 1; i <= 3; i++) { v = n[ss[i]] + 0; c = (v > 0); printf "  %s  %s: eventos en el grafo > 0 (%d)\n", (c ? "OK   " : "FALLA"), ss[i], v; ok = ok && c }
     for (i = 1; i <= 3; i++) { c = (va[ss[i]] && at[ss[i]] > 0); printf "  %s  %s: filas del ataque en la ventana > 0 (%s)\n", (c ? "OK   " : "FALLA"), ss[i], (va[ss[i]] ? at[ss[i]] : "sin dato"); ok = ok && c }
+    c = (vf && pa > 0 && pt == 0); printf "  %s  argus: un solo flow_start por flujo (%s)\n", (c ? "OK   " : "FALLA"), (vf ? "pares=" pa " partidos=" pt : "sin dato"); ok = ok && c
     c = (vi && inv == 0); printf "  %s  invariante = 0 (%s)\n", (c ? "OK   " : "FALLA"), (vi ? inv : "sin dato"); ok = ok && c
     c = (vc && corr > 0); printf "  %s  flujos corroborados cross-sensor > 0 (%s)\n", (c ? "OK   " : "FALLA"), (vc ? corr : "sin dato"); ok = ok && c
     printf "[%s] VEREDICTO %s\n", tag, (ok ? "PASA" : "FALLA")

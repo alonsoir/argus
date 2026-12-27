@@ -54,6 +54,48 @@ espera "V7 T1 anterior a T0 -> rc 2" 2 $r "$s" 'anterior a T0'
 s=$($V --sensor x --desde 1 --hasta 5 --atacante $A --victima $VI "$T/no_existe.csv" "$T/o8.csv"); r=$?
 espera "V8 entrada inexistente -> rc 4" 4 $r "$s" 'FALLA'
 
+# --- [FLOW-START-D369] flow_start_bronce.py: un solo flow_start por flujo
+FS="python3 -I $RAIZ/scripts/flow_start_bronce.py"; CFG="$RAIZ/sniffer/config/sniffer.json"
+paq() { # mono_s inicio_s [puerto]   (fila de aRGus: event_id = <mono_ns>_<xor>)
+  echo "1,argus,${1}000000000_9,n,1:c=,$2,123456789,$A,$VI,${3:-40000},2382,TCP,BENIGN,RAW,0.0,0.0,0.0,D,h"
+}
+{ for i in 0 1 2 3 4; do paq $((5000 + i)) $T0; done; paq 5001 $((T0 + 1)) 41000; fila argus $T0 $A $VI; } > "$T/f1.csv"
+s=$($FS --config "$CFG" "$T/f1.csv"); r=$?
+espera "F1 la hora del flujo: 4 pares, 0 partidos; la fila sin hora de paquete no cuenta" 0 $r "$s" 'filas=6 otras=1 tuplas=2 pares=4 partidos=0 inicios=2'
+for i in 0 1 2 3 4; do paq $((5000 + i)) $((T0 + i)); done > "$T/f2.csv"
+s=$($FS --config "$CFG" "$T/f2.csv"); r=$?
+espera "F2 la hora de cada paquete (antes de DAY369) -> rc 1" 1 $r "$s" 'pares=4 partidos=4 inicios=5 .*FALLA'
+{ paq 5000 $T0; paq 5001 $T0; paq 5400 $((T0 + 400)); paq 5401 $((T0 + 400)); } > "$T/f3.csv"
+s=$($FS --config "$CFG" "$T/f3.csv"); r=$?
+espera "F3 caducado (400 s callado): otro inicio, y no es un fallo" 0 $r "$s" 'pares=2 partidos=0 inicios=2'
+{ paq 5001 $T0; paq 5000 $T0; paq 5002 $T0; } > "$T/f4.csv"
+s=$($FS --config "$CFG" "$T/f4.csv"); r=$?
+espera "F4 filas desordenadas del mismo flujo" 0 $r "$s" 'pares=2 partidos=0 inicios=1'
+s=$($FS --config "$CFG" "$T/b3.csv"); r=$?
+espera "F5 sin pares que comparar -> rc 3" 3 $r "$s" 'pares=0'
+echo '{"flow_table": {"idle_timeout_s": 300, "active_timeout_s": 600}}' > "$T/tope.json"
+s=$($FS --config "$T/tope.json" "$T/f1.csv"); r=$?
+espera "F6 con tope de duración no se puede comprobar -> rc 2" 2 $r "$s" 'active_timeout_s=600'
+s=$($FS --config "$CFG" "$T/no_existe.csv"); r=$?
+espera "F7 bronce inexistente -> rc 4" 4 $r "$s" 'FALLA'
+
+# --- [FLOW-START-D369] mitre_veredicto.sh --solo: la línea del control decide
+salida() { # linea_flow_start
+  for x in argus suricata zeek; do echo "[MITRE-VENTANA] sensor=$x filas=9 dentro=9 fuera=0 malas=0 ataque=5 -> x"; done
+  [ -z "$1" ] || echo "$1"
+  printf '%s\n' '-- sensores en el grafo --' 'argus|9' 'suricata|9' 'zeek|9' '(3 filas)' '-- invariante (debe ser 0) --' 0 '(1 filas)' \
+    '-- flujos corroborados cross-sensor (EL TITULAR) --' 7 '(1 filas)'
+}
+juzga() { salida "$1" > "$T/v.txt"; bash "$RAIZ/scripts/mitre_veredicto.sh" --solo "$T/v.txt" 2>&1; }
+s=$(juzga '[FLOW-START] filas=9 otras=0 tuplas=2 pares=7 partidos=0 inicios=2'); r=$?
+espera "R1 todo bien -> PASA" 0 $r "$s" 'un solo flow_start por flujo .pares=7 partidos=0.*VEREDICTO PASA'
+s=$(juzga '[FLOW-START] filas=9 otras=0 tuplas=2 pares=7 partidos=7 inicios=9'); r=$?
+espera "R2 flujos partidos -> FALLA" 1 $r "$s" 'FALLA  argus: un solo flow_start.*VEREDICTO FALLA'
+s=$(juzga '[FLOW-START] filas=9 otras=0 tuplas=9 pares=0 partidos=0 inicios=9'); r=$?
+espera "R3 nada que comparar -> FALLA" 1 $r "$s" 'FALLA  argus: un solo flow_start'
+s=$(juzga ''); r=$?
+espera "R4 sin la línea del control -> FALLA" 1 $r "$s" 'FALLA  argus: un solo flow_start por flujo .sin dato'
+
 # --- mitre_zeek_cosecha.sh (stubs: zeekctl no hace nada; pgrep dice «archivando» las N primeras veces)
 Z="$T/zeek"; mkdir -p "$Z/bin" "$Z/spool/tmp" "$T/stub"
 printf '#!/usr/bin/env bash\necho "stopping zeek ..."\n' > "$Z/bin/zeekctl"

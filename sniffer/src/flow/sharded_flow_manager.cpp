@@ -1,6 +1,7 @@
 // Day 44 - FIX #3: Thread-safe API implementation
 
 #include "flow/sharded_flow_manager.hpp"
+#include "timebase.hpp"  // [FLOW-START-D369] epoch_ns
 #include <iostream>
 #include <chrono>
 
@@ -46,10 +47,10 @@ uint64_t ShardedFlowManager::now_ns() const {
     ).count();
 }
 
-void ShardedFlowManager::add_packet(const FlowKey& key, const SimpleEvent& event) {
+uint64_t ShardedFlowManager::add_packet(const FlowKey& key, const SimpleEvent& event, int64_t ancla_ns) {
     if (!initialized_.load(std::memory_order_acquire)) {
         std::cerr << "[ShardedFlowManager] ERROR: Not initialized!" << std::endl;
-        return;
+        return 0;
     }
 
     size_t shard_id = get_shard_id(key);
@@ -77,12 +78,15 @@ void ShardedFlowManager::add_packet(const FlowKey& key, const SimpleEvent& event
 
         FlowEntry entry;
         entry.stats.add_packet(event, key);
+        entry.inicio_epoch_ns = ::argus::timebase::epoch_ns(event.timestamp, ancla_ns);  // [FLOW-START-D369]
+        const uint64_t inicio = entry.inicio_epoch_ns;
         
         // FIX #2: O(1) LRU with iterator
         shard.lru_queue->push_front(key);
         entry.lru_pos = shard.lru_queue->begin();
         
         (*shard.flows)[key] = std::move(entry);
+        return inicio;
 
     } else {
         // Existing flow
@@ -92,6 +96,7 @@ void ShardedFlowManager::add_packet(const FlowKey& key, const SimpleEvent& event
         if (config_.active_timeout_ns > 0 && event.timestamp >= st.flow_start_ns &&
             event.timestamp - st.flow_start_ns >= config_.active_timeout_ns) {
             st = FlowStatistics{};
+            it->second.inicio_epoch_ns = ::argus::timebase::epoch_ns(event.timestamp, ancla_ns);  // [FLOW-START-D369]
             cortes_tope_.fetch_add(1, std::memory_order_relaxed);
         }
         st.add_packet(event, key);
@@ -103,6 +108,7 @@ void ShardedFlowManager::add_packet(const FlowKey& key, const SimpleEvent& event
             it->second.lru_pos
         );
         it->second.lru_pos = shard.lru_queue->begin();
+        return it->second.inicio_epoch_ns;
     }
 }
 

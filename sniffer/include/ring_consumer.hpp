@@ -83,6 +83,7 @@ struct QueuedEvent {
     DdosFlowSnap flow{};
     bool have_victim = false;  // false: tablero de victimas apagado
     ::sniffer::DdosVictimLookup victim{};
+    uint64_t flow_start_epoch_ns = 0;  // [FLOW-START-D369] inicio del flujo en el instante del paquete
 };
 
 struct EventBatch {
