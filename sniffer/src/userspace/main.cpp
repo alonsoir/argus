@@ -17,7 +17,6 @@
 #include "ddos_kernel_reader.hpp"  // [DDOS-KREAD-D274:MAIN-INC]
 #include "ring_consumer.hpp"
 #include "thread_manager.hpp"
-#include "bpf_map_manager.h"
 #include "feature_logger.hpp"
 #include "dual_nic_manager.hpp"
 #include "espera_senal.hpp"  // [CONFIG-REGISTRO-D359]
@@ -63,10 +62,10 @@ FeatureLogger::VerbosityLevel g_verbosity = FeatureLogger::VerbosityLevel::NONE;
 
 void print_usage(const char* program_name) {
     std::cout << "╔════════════════════════════════════════════╗\n";
-    std::cout << "║   Enhanced Sniffer v3.2 - Hybrid Filters  ║\n";
+    std::cout << "║           Enhanced Sniffer v3.2            ║\n";
     std::cout << "╚════════════════════════════════════════════╝\n";
     std::cout << "Compilado: " << __DATE__ << " " << __TIME__ << "\n";
-    std::cout << "Modo: JSON + BPF Maps dynamic filtering\n\n";
+    std::cout << "\n";
 
     std::cout << "Usage: " << program_name << " [OPTIONS]\n\n";
     std::cout << "Options:\n";
@@ -80,13 +79,6 @@ void print_usage(const char* program_name) {
     std::cout << "      --check-config      Leer y validar el JSON de -c y salir sin arrancar nada: 0 si se puede desplegar\n";
     std::cout << "                          (cada campo sale del JSON), 1 si no; acepta cualquier ruta (el despliegue valida\n";
     std::cout << "                          el temporal antes de escribirlo)\n";
-    std::cout << "\nFilter Configuration (in JSON):\n";
-    std::cout << "  \"filter\": {\n";
-    std::cout << "    \"excluded_ports\": [22, 4444, 8080],\n";
-    std::cout << "    \"included_ports\": [8000],\n";
-    std::cout << "    \"default_action\": \"capture\"\n";
-    std::cout << "  }\n";
-    std::cout << "Precedence: included_ports > excluded_ports > default_action\n";
 }
 
 // ============================================================================
@@ -300,15 +292,6 @@ int main(int argc, char* argv[]) {
 
         std::cout << "✅ Fast Detector configuration extracted" << std::endl;
 
-        // [CONFIG-CAMPOS-D362] capture.filter ya lo leyó y validó el cargador (antes se volvía a abrir el JSON aquí)
-        const FilterConfiguration& filter_config = g_config.filter;
-
-        // Display filter configuration
-        std::cout << "\n📋 Filter Configuration:" << std::endl;
-        std::cout << "  Excluded ports: " << filter_config.excluded_ports.size() << std::endl;
-        std::cout << "  Included ports: " << filter_config.included_ports.size() << std::endl;
-        std::cout << "  Default action: " << filter_config.default_action << std::endl;
-
         /// ============================================================================
         // LOAD AND ATTACH EBPF PROGRAM
         // ============================================================================
@@ -401,29 +384,6 @@ int main(int argc, char* argv[]) {
         }
 
         std::cout << "✅ Ring buffer FD: " << ring_fd << std::endl;
-
-        // ============================================================================
-        // LOAD FILTER CONFIGURATION TO BPF MAPS (v3.2)
-        // ============================================================================
-        std::cout << "\n[BPF Maps] Loading filter configuration to kernel..." << std::endl;
-
-        sniffer::BPFMapManager bpf_map_manager;
-
-        if (!bpf_map_manager.load_filter_config_with_fds(
-            ebpf_loader.get_excluded_ports_fd(),
-            ebpf_loader.get_included_ports_fd(),
-            ebpf_loader.get_filter_settings_fd(),
-            filter_config.excluded_ports,
-            filter_config.included_ports,
-            filter_config.get_default_action_value()
-        )) {
-            ::sniffer::arranque::no_arranca("kernel_space.ebpf_program", g_config.kernel_space.ebpf_program, "json", "sin_mapas",
-                "CFG_EBPF_SIN_MAPAS", "el programa eBPF no trae los mapas del filtro (excluded_ports, included_ports, filter_settings)");
-            return 1;
-        }
-
-        std::cout << "✅ Filter configuration loaded to kernel space" << std::endl;
-        std::cout << "✅ Sniffer ready with active filtering" << std::endl;
 
         // ============================================================================
         // INITIALIZE THREAD MANAGER

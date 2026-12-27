@@ -61,8 +61,6 @@ El sniffer soporta 4 modos de despliegue:
 |---|---|---|
 | `mode` | `ebpf_skb` | Modo eBPF SKB (compatible VirtualBox) |
 | `xdp_mode` | `skb` | XDP genérico |
-| `excluded_ports` | `[22]` | SSH excluido siempre |
-| `default_action` | `capture` | Capturar todo lo no excluido |
 | `included_protocols` | `tcp, udp, icmp` | Protocolos capturados |
 | `buffer_size` | 65536 | Tamaño del buffer de captura |
 

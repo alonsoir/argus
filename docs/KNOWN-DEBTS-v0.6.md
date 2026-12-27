@@ -43,7 +43,7 @@ Campos que DESAPARECEN del JSON (hardcodeados en binario con comentario explíci
 - `capture.promiscuous` → 1 fijo (NDR siempre promiscuo)
 
 Campos que SE PRESERVAN:
-- `capture.interface`, `capture.filter.*`, `capture.timeout_ms`
+- `capture.interface`, `capture.timeout_ms`
 - `output_socket.address/port`
 - `crypto.*` / seed path, `logging.*`
 

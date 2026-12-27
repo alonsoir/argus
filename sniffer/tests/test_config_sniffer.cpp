@@ -156,8 +156,8 @@ void pruebas_cargador() {
               "sniffer.json del repo: ningun defecto", bien.c.registro.resumen());
     const size_t n = una_linea_por_campo(bien.log, "sniffer.json");
     // interval_ms, 10 numeros y la ruta de la EWMA (12); timebase 5; flow_table 6; stats, heads, enabled, window y repetir 5;
-    // y los 44 que se leian en directo (test_config_campos) [CONFIG-CAMPOS-D362]
-    comprueba(n == 72, "sniffer.json: 72 campos dichos con [CONFIG]", std::to_string(n));
+    // y los 41 que se leian en directo (test_config_campos) [CONFIG-CAMPOS-D362]
+    comprueba(n == 69, "sniffer.json: 69 campos dichos con [CONFIG]", std::to_string(n));
     comprueba(bien.c.avisos_repetir_segundos == 3600, "sniffer.json: repetir_segundos");
 
     // sin las secciones: los mismos valores que trae el JSON, y todos dichos
@@ -213,7 +213,7 @@ void pruebas_cargador() {
               "JSON roto: arranca con los defectos");
     comprueba(cuenta(mal.log, " motivo=regla ") == 4 && cuenta(mal.log, " motivo=tipo ") == 1 && cuenta(mal.log, " motivo=formato ") == 1 &&
                   cuenta(mal.log, " motivo=rango ") == 2, "JSON roto: motivos (4 regla, 1 tipo, 1 formato, 2 rango)");
-    comprueba(una_linea_por_campo(mal.log, "JSON roto") == 72, "JSON roto: los mismos 72 campos");
+    comprueba(una_linea_por_campo(mal.log, "JSON roto") == 69, "JSON roto: los mismos 69 campos");
     comprueba(cuenta(mal.log, "[CONFIG-OBSOLETO] comp=sniffer campo=kernel_space.ddos_victim_ewma_tau_s ") == 1, "JSON roto: obsoleto");
     comprueba(m.registro.resumen().rfind(
                   "[CONFIG-RESUMEN] comp=sniffer defectos=8 avisos=0 campos=kernel_space.ddos_kernel_agg_interval_ms,"

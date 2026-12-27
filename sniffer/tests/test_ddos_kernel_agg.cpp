@@ -131,9 +131,6 @@ static void test_integration(const char* obj) {
     CHECK(lo != 0);
     struct { uint32_t ifindex; uint8_t mode, is_wan, res[2]; } ic = {lo, 1, 0, {0, 0}};
     CHECK(bpf_map_update_elem(bpf_map__fd(bpf_object__find_map_by_name(o, "iface_configs")), &lo, &ic, 0) == 0);
-    uint32_t k0 = 0;  // filter_settings es un ARRAY de 1 entrada, clave 0
-    uint8_t fc[8] = {1, 0, 0, 0, 0, 0, 0, 0};
-    CHECK(bpf_map_update_elem(bpf_map__fd(bpf_object__find_map_by_name(o, "filter_settings")), &k0, fc, 0) == 0);
 
     DdosKernelAggregator agg(bpf_map__fd(dm), bpf_map__max_entries(dm));
 

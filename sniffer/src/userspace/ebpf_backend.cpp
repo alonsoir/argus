@@ -54,9 +54,6 @@ uint64_t EbpfBackend::get_packet_count() {
     return loader_ ? loader_->get_packet_count() : 0;
 }
 
-int EbpfBackend::get_excluded_ports_fd()    const { return loader_ ? loader_->get_excluded_ports_fd()    : -1; }
-int EbpfBackend::get_included_ports_fd()    const { return loader_ ? loader_->get_included_ports_fd()    : -1; }
-int EbpfBackend::get_filter_settings_fd()   const { return loader_ ? loader_->get_filter_settings_fd()   : -1; }
 int EbpfBackend::get_interface_configs_fd() const { return loader_ ? loader_->get_interface_configs_fd() : -1; }
 
 } // namespace sniffer

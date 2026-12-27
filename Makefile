@@ -1267,6 +1267,12 @@ sniffer-ddos-agg-bpf-test:
 	@echo "🧪 test_ddos_kernel_agg --bpf (requiere root y kernel con BPF)..."
 	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target bpf_program && cmake --build . --target test_ddos_kernel_agg && sudo ./test_ddos_kernel_agg --bpf ./sniffer.bpf.o"
 
+# [SIN-FILTRO-D369] El sniffer mira todos los puertos: el sniffer.bpf.o recién compilado, con BPF_PROG_TEST_RUN (root). No
+# toca el sniffer en marcha: carga su propia copia. En el EMECAS, después de test-plano-control.
+.PHONY: test-sniffer-puertos
+test-sniffer-puertos:
+	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target bpf_program && cmake --build . --target test_puertos_visibles && sudo timeout 300 ./test_puertos_visibles ./sniffer.bpf.o"
+
 # ============================================================================
 # DDOS-KREAD-D274:MAKE  Test del hilo lector DDoS (DAY 274): sin root, sin kernel.
 # Registrado con add_test en sniffer/CMakeLists.txt: entra en cualquier ctest general.
@@ -1472,6 +1478,7 @@ emecas:
 	@$(EMECAS_PASO) test-ruta-config -- $(MAKE) test-ruta-config
 	@$(EMECAS_PASO) test-nombre-proceso -- $(MAKE) test-nombre-proceso
 	@$(EMECAS_PASO) test-plano-control -- $(MAKE) test-plano-control
+	@$(EMECAS_PASO) test-sniffer-puertos -- $(MAKE) test-sniffer-puertos
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
 	@$(EMECAS_PASO) test-firewall-perf -- $(MAKE) test-firewall-perf
 	@$(EMECAS_PASO) test-bronce-sin-sinteticos -- $(MAKE) test-bronce-sin-sinteticos

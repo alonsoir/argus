@@ -1,7 +1,7 @@
-// sniffer/tests/test_config_campos.cpp — [CONFIG-CAMPOS-D362] los 44 campos del sniffer.json que el sniffer leía en
+// sniffer/tests/test_config_campos.cpp — [CONFIG-CAMPOS-D362] los 41 campos del sniffer.json que el sniffer leía en
 // directo, ahora por la regla común (DEBT-CONFIG-CAMPOS-OBLIGATORIOS-001, tabla aprobada por Alonso DAY362). El cargador de
 // verdad (strict_load_json_config) y DualNICManager. Predicciones escritas antes de compilar:
-//   1 con el sniffer.json del repo, cada uno de los 44 sale una vez con [CONFIG] y ninguno con [CONFIG-DEFAULT]; el valor
+//   1 con el sniffer.json del repo, cada uno de los 41 sale una vez con [CONFIG] y ninguno con [CONFIG-DEFAULT]; el valor
 //     aplicado es el defecto del código (el defecto es el valor del JSON, DAY308) salvo ddos_kernel_agg_csv_path (E1);
 //     cada campo tiene su _doc_ en el JSON y dice su defecto;
 //   2 con un JSON vacío ({}): los 39 que no son de deployment salen con [CONFIG-DEFAULT] motivo=ausente y su defecto, y
@@ -178,12 +178,6 @@ std::vector<Campo> campos() {
                       {larga(1025), "formato"}},
                      {{arr({}), "[]"}, {arr({0, 1023}), "[0,1023]"}, {arr({3, 3}), "[3,3]"}}};
     };
-    const auto puertos = [](const std::string& c, const std::string& def, Get g) {
-        return Campo{c, "lista", def, std::move(g),
-                     {{arr({0}), "formato"}, {arr({65536}), "formato"}, {arr({80, 80}), "formato"}, {arr({"22"}), "formato"},
-                      {arr({80, -1}), "formato"}, {larga(1025), "formato"}},
-                     {{arr({}), "[]"}, {arr({1, 65535}), "[1,65535]"}}};
-    };
     const auto booleano = [](const std::string& c, bool def, Get g) {
         return Campo{c, "booleano", def ? "true" : "false", std::move(g), {}, {{!def, def ? "false" : "true"}}};
     };
@@ -204,10 +198,6 @@ std::vector<Campo> campos() {
         {"deployment.gateway_interface.role", "texto", "lan", [](S c) { return iface(c, 1, true); }, {{"dmz", "formato"}},
          {{"wan", "wan"}}},
         {"capture.interface", "texto", "eth1", [](S c) { return c.capture_interface; }, iface_malos, iface_buenos},
-        puertos("capture.filter.excluded_ports", "[22]", [](S c) { return lista(c.filter.excluded_ports); }),
-        puertos("capture.filter.included_ports", "[]", [](S c) { return lista(c.filter.included_ports); }),
-        {"capture.filter.default_action", "texto", "capture", [](S c) { return c.filter.default_action; },
-         {{"accept", "formato"}}, {{"drop", "drop"}}},
         entero("buffers.batch_processing_size", 4, 1, 10000, [](S c) { return std::to_string(c.buffers.batch_processing_size); }),
         entero("threading.ring_consumer_threads", 1, 1, 64,
                [](S c) { return std::to_string(c.threading.ring_consumer_threads); }),
@@ -267,7 +257,7 @@ J de_otro_tipo(const std::string& tipo) {
 
 int main() {
     const auto cs = campos();
-    comprueba(cs.size() == 44, "la tabla tiene los 44 campos", std::to_string(cs.size()));
+    comprueba(cs.size() == 41, "la tabla tiene los 41 campos", std::to_string(cs.size()));
     const J repo_json = json_del_repo();
 
     // 1 el JSON del repo

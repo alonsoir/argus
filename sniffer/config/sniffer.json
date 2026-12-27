@@ -79,19 +79,8 @@
   "_doc_cluster_name": "texto de 1 a 64 caracteres [A-Za-z0-9._-], defecto ml-defender-dual-nic-stable. Distingue sniffers en un mismo despliegue. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
   "cluster_name": "ml-defender-dual-nic-stable",
   "capture": {
-    "_comment_filter": "Hybrid filtering system v3.2 - Dynamic BPF Maps",
     "_doc_interface": "nombre de interfaz Linux: de 1 a 15 caracteres, sin '/', ':' ni espacios, ni . ni .., defecto eth1. La interfaz cuando el JSON no trae el bloque deployment. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
-    "interface": "eth1",
-    "filter": {
-      "_doc_excluded_ports": "lista de puertos 1..65535, hasta 1024 (las entradas del mapa BPF), sin repetidos, defecto [22]. Si falta, no es una lista o algún elemento no vale: la lista entera al defecto, con [CONFIG-DEFAULT].",
-      "excluded_ports": [
-        22
-      ],
-      "_doc_included_ports": "lista de puertos 1..65535, hasta 1024, sin repetidos, defecto []. Gana sobre excluded_ports. Si falta, no es una lista o algún elemento no vale: la lista entera al defecto, con [CONFIG-DEFAULT].",
-      "included_ports": [],
-      "_doc_default_action": "capture|drop, defecto capture: lo que se hace con un puerto que no está en ninguna lista. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",
-      "default_action": "capture"
-    }
+    "interface": "eth1"
   },
   "buffers": {
     "_doc_batch_processing_size": "entero, rango [1, 10000], defecto 4. Si falta, no es de ese tipo o no vale: el defecto, con [CONFIG-DEFAULT], y el sniffer arranca igual.",

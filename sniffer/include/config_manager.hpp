@@ -50,12 +50,6 @@ struct ThreadingConfig {
 // Capture configuration
 struct CaptureConfig {
     std::string interface;  // [CONFIG-RETIRADOS-D362] antes la ponia el perfil activo
-    // [CONFIG-CAMPOS-D362] capture.filter, ya validado (antes lo leia main.cpp volviendo a abrir el JSON)
-    struct Filtro {
-        std::vector<uint16_t> excluded_ports{22};
-        std::vector<uint16_t> included_ports;
-        std::string default_action = "capture";
-    } filter;
 };
 
 // Kernel space configuration

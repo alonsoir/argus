@@ -36,10 +36,6 @@ public:
     // Obtener file descriptor del stats map
     int get_stats_fd() const;
 
-    // Get filter map file descriptors
-    int get_excluded_ports_fd() const { return excluded_ports_fd_; }
-    int get_included_ports_fd() const { return included_ports_fd_; }
-    int get_filter_settings_fd() const { return filter_settings_fd_; }
     int get_interface_configs_fd() const { return interface_configs_fd_; }
 
     // [DDOS-KAGG-D273:LOADER-HPP-API] Agregador DDoS en-kernel (mapa `ddos_victims`).
@@ -60,17 +56,11 @@ private:
     struct bpf_map* events_map_;
     struct bpf_map* stats_map_;
 
-    struct bpf_map* excluded_ports_map_ = nullptr;
-    struct bpf_map* included_ports_map_ = nullptr;
-    struct bpf_map* filter_settings_map_ = nullptr;
     struct bpf_map* interface_configs_map_ = nullptr;  // <<< AÑADIR
     int prog_fd_;
     int events_fd_;
     int stats_fd_;
 
-    int excluded_ports_fd_ = -1;
-    int included_ports_fd_ = -1;
-    int filter_settings_fd_ = -1;
     int interface_configs_fd_ = -1;
 
     // [DDOS-KAGG-D273:LOADER-HPP-MEM] Agregador DDoS en-kernel

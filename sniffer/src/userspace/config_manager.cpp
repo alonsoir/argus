@@ -40,8 +40,7 @@ constexpr const char* kRetiradosD362[] = {
     "capture.af_xdp",
     "capture.buffer_size",
     "capture.excluded_ports",
-    "capture.filter.mode",
-    "capture.filter.version",
+    "capture.filter",  // [SIN-FILTRO-D369] ningún puerto se deja de mirar
     "capture.filter_expression",
     "capture.included_protocols",
     "capture.kernel_interface",
@@ -248,7 +247,6 @@ std::vector<long long> lista_enteros(const Json::Value& blk, const std::string& 
 }
 
 std::vector<int> a_int(const std::vector<long long>& v) { return {v.begin(), v.end()}; }
-std::vector<uint16_t> a_u16(const std::vector<long long>& v) { return {v.begin(), v.end()}; }
 
 std::string texto_con(const Json::Value& blk, const std::string& clave, const std::string& campo, const std::string& def,
                       bool (*vale)(const std::string&), const std::string& formato, Registro& reg,
@@ -373,15 +371,6 @@ ThreadingConfig ConfigManager::parse_threading(const Json::Value& t, Registro& r
 CaptureConfig ConfigManager::parse_capture(const Json::Value& c, Registro& reg) {
     CaptureConfig capture;
     capture.interface = texto_con(c, "interface", "capture.interface", "eth1", iface_vale, kFmtIface, reg);
-
-    // Puertos: los mapas BPF excluded_ports e included_ports tienen 1024 entradas (sniffer.bpf.c). included gana.
-    const Json::Value f = cj::bloque(c, "filter");
-    capture.filter.excluded_ports =
-        a_u16(lista_enteros(f, "excluded_ports", "capture.filter.excluded_ports", {22}, 1, 65535, 1024, true, reg));
-    capture.filter.included_ports =
-        a_u16(lista_enteros(f, "included_ports", "capture.filter.included_ports", {}, 1, 65535, 1024, true, reg));
-    capture.filter.default_action =
-        enumerado(f, "default_action", "capture.filter.default_action", "capture", {"capture", "drop"}, "capture|drop", reg);
     return capture;
 }
 

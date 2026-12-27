@@ -90,7 +90,6 @@ El archivo `sniffer.json` v3.1 tiene **redundancia crítica** con la interfaz de
     "buffer_size": 65536,
     "min_packet_size": 20,
     "max_packet_size": 65536,
-    "excluded_ports": [22],
     "included_protocols": ["tcp", "udp", "icmp"],
     
     "af_xdp": {
@@ -141,7 +140,7 @@ class SnifferConfig {
         result.worker_threads = profile["worker_threads"];
         
         // 5. Fusionar con configuración técnica de "capture"
-        // (merge technical settings like buffer_size, excluded_ports, etc.)
+        // (merge technical settings like buffer_size, etc.)
         
         return result;
     }

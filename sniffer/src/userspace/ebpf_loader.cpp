@@ -15,15 +15,9 @@ EbpfLoader::EbpfLoader()
       xdp_prog_(nullptr), 
       events_map_(nullptr), 
       stats_map_(nullptr),
-      excluded_ports_map_(nullptr),
-      included_ports_map_(nullptr),
-      filter_settings_map_(nullptr),
       prog_fd_(-1), 
       events_fd_(-1), 
       stats_fd_(-1),
-      excluded_ports_fd_(-1),
-      included_ports_fd_(-1),
-      filter_settings_fd_(-1),
       program_loaded_(false),
       xdp_attached_(false),
       skb_attached_(false){}
@@ -123,31 +117,6 @@ bool EbpfLoader::load_program(const std::string& bpf_obj_path) {
         bpf_object__close(bpf_obj_);
         bpf_obj_ = nullptr;
         return false;
-    }
-
-    // Get filter maps
-    excluded_ports_map_ = bpf_object__find_map_by_name(bpf_obj_, "excluded_ports");
-    if (excluded_ports_map_) {
-        excluded_ports_fd_ = bpf_map__fd(excluded_ports_map_);
-        std::cout << "[INFO] Found excluded_ports map, FD: " << excluded_ports_fd_ << std::endl;
-    } else {
-        std::cerr << "[WARNING] excluded_ports map not found in eBPF program" << std::endl;
-    }
-
-    included_ports_map_ = bpf_object__find_map_by_name(bpf_obj_, "included_ports");
-    if (included_ports_map_) {
-        included_ports_fd_ = bpf_map__fd(included_ports_map_);
-        std::cout << "[INFO] Found included_ports map, FD: " << included_ports_fd_ << std::endl;
-    } else {
-        std::cerr << "[WARNING] included_ports map not found in eBPF program" << std::endl;
-    }
-
-    filter_settings_map_ = bpf_object__find_map_by_name(bpf_obj_, "filter_settings");
-    if (filter_settings_map_) {
-        filter_settings_fd_ = bpf_map__fd(filter_settings_map_);
-        std::cout << "[INFO] Found filter_settings map, FD: " << filter_settings_fd_ << std::endl;
-    } else {
-        std::cerr << "[WARNING] filter_settings map not found in eBPF program" << std::endl;
     }
 
     interface_configs_map_ = bpf_object__find_map_by_name(bpf_obj_, "iface_configs");
