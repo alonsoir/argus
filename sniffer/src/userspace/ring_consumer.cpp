@@ -12,6 +12,7 @@
 #include <cstring>
 #include "feature_logger.hpp"
 #include "flow/sharded_flow_manager.hpp"
+#include "flow_start.hpp"  // [FLOW-START-D369]
 #include "flow/community_id.hpp"
 #include "flow/community_id_log.hpp"
 #include <iostream>
@@ -695,7 +696,10 @@ void RingBufferConsumer::process_raw_event(const SimpleEvent& event, [[maybe_unu
         .protocol = event.protocol
     };
     auto& flow_manager = sniffer::flow::ShardedFlowManager::instance();
-    flow_manager.add_packet(flow_key, event);
+    // [FLOW-START-D369] el inicio del flujo se toma aqui, en el instante del paquete: en el hilo que rellena el evento, el
+    // flujo ya puede haber caducado o ser otro
+    const uint64_t flow_start_epoch_ns =
+        flow_manager.add_packet(flow_key, event, tb_anchor_ns_.load(std::memory_order_relaxed));
 
     // [DDOS-SNAP-D290] Foto de los rasgos DDoS v2 en el instante del paquete, en este hilo:
     // flujo (dentro del lock del shard, sin copiar) y ventana por victima del kernel.
@@ -799,7 +803,7 @@ void RingBufferConsumer::process_raw_event(const SimpleEvent& event, [[maybe_unu
     }
 
     // Add to batch for efficient processing
-    add_to_batch(QueuedEvent{event, ddos_snap, snap_have_victim, snap_victim});  // [DDOS-SNAP-D290]
+    add_to_batch(QueuedEvent{event, ddos_snap, snap_have_victim, snap_victim, flow_start_epoch_ns});  // [DDOS-SNAP-D290]
 
     // Update processing time statistics
     auto end_time = std::chrono::steady_clock::now();
@@ -1117,14 +1121,12 @@ void RingBufferConsumer::populate_protobuf_event(const SimpleEvent& event,
     features->set_packet_length_mean(static_cast<double>(event.packet_len));
     features->set_average_packet_size(static_cast<double>(event.packet_len));
 
-    // Flow start time
-    google::protobuf::Timestamp* flow_start = features->mutable_flow_start_time();
-    // [TIMEBASE-D295:FLOWSTART] epoch derivado (mono + ancla), como event_timestamp: el bronce
+    // Hora del paquete. [TIMEBASE-D295:FLOWSTART] epoch derivado (mono + ancla), como event_timestamp: el bronce
     // correlation_v1, flow_uid y ADR-057 esperan epoch. mono = epoch - time_context.wall_anchor_ns.
     const uint64_t fst_epoch_ns = ::argus::timebase::epoch_ns(
         event.timestamp, tb_anchor_ns_.load(std::memory_order_relaxed));
-    flow_start->set_seconds(static_cast<int64_t>(fst_epoch_ns / 1000000000ULL));
-    flow_start->set_nanos(static_cast<int32_t>(fst_epoch_ns % 1000000000ULL));
+    // [FLOW-START-D369] flow_start_time: la hora del flujo, no la del paquete
+    ::argus::flowstart::escribir(*features, queued ? queued->flow_start_epoch_ns : 0, fst_epoch_ns);
 
     // Time window
     protobuf::TimeWindow* time_window = proto_event.mutable_time_window();

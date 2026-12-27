@@ -39,7 +39,11 @@ public:
     static ShardedFlowManager& instance();
 
     void initialize(const Config& config);
-    void add_packet(const FlowKey& key, const SimpleEvent& event);
+    // [FLOW-START-D369] Devuelve la hora de inicio del flujo del paquete, en epoch ns: la marca del paquete que lo abrio
+    // mas ancla_ns (REALTIME - MONOTONIC), convertida una sola vez, al abrirlo. No se recalcula con cada paquete: el
+    // ancla se relee cada anchor_period_s y varia (hasta 510 us en un mismo fichero del bronce, medido DAY369), y un
+    // microsegundo de diferencia ya es otro flow_uid. 0 = tabla sin inicializar. Sin ancla, la hora va en MONOTONIC.
+    uint64_t add_packet(const FlowKey& key, const SimpleEvent& event, int64_t ancla_ns = 0);
     
     // REMOVED: get_flow_stats() - returned unprotected pointer (data race)
     // REMOVED: get_flow_stats_mut() - returned unprotected pointer (data race)
@@ -80,6 +84,7 @@ private:
 
     struct FlowEntry {
         FlowStatistics stats;
+        uint64_t inicio_epoch_ns = 0;  // [FLOW-START-D369] se fija al abrir el flujo
         std::list<FlowKey>::iterator lru_pos;  // FIX #2: O(1) LRU
     };
 
