@@ -152,7 +152,7 @@ install(FILES ${PUBLIC_HEADERS}
 # ============================================================================
 # TESTS (optional)
 # ============================================================================
-option(BUILD_TESTS "Build tests" OFF)  # tests/ se añade en DAY 94
+option(BUILD_TESTS "Build tests" OFF)  # [PLUGIN-LOADER-TESTS-D368] lo pone en ON el Makefile raíz (plugin-loader-build)
 if(BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
