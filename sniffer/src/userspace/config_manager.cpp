@@ -1,5 +1,6 @@
 #include "config_manager.hpp"
 #include "argus/config_jsoncpp.hpp"  // [CONFIG-REGISTRO-D359]
+#include "argus/json_estricto.hpp"  // [JSON-ESTRICTO-D369]
 #include "arranque_error.hpp"  // [ARRANQUE-ERROR-D362]
 #include <fstream>
 #include <iostream>
@@ -295,6 +296,7 @@ std::unique_ptr<SnifferConfig> ConfigManager::load_from_file(const std::string& 
     }
 
     auto config = std::make_unique<SnifferConfig>();
+    ::argus::json_estricto::avisar(config_file, config->registro);  // [JSON-ESTRICTO-D369]
     avisar_obsoletos(root, config->registro);  // [CONFIG-RETIRADOS-D362] antes de leer nada
 
     // [CONFIG-CAMPOS-D362] identidad: component.name y cluster_name distinguen sniffers en un mismo despliegue;

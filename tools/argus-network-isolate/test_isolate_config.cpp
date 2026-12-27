@@ -390,6 +390,20 @@ int main() {
     }
     // ---- IRP-CARGADOR-D355 (fin) ----
 
+    // ── TEST 25 [JSON-ESTRICTO-D369]: una clave repetida se aplica (la última) y se dice; el fichero limpio no dice nada ──
+    {
+        const std::string p = d + "/repetida.json";
+        write_json(p, R"({"isolate_interface": "eth1", "auto_isolate": false, "isolate_interface": "eth2"})");
+        const auto c = cargar_con_log(p);
+        std::size_t dichas = 0;
+        for (const auto& l : c.lineas)
+            dichas += l.rfind("[CONFIG-AVISO] comp=prueba campo=isolate.isolate_interface ", 0) == 0 &&
+                              l.find(" id=CFG_JSON_REPETIDA ") != std::string::npos ? 1u : 0u;
+        check(c.cfg.leido && c.cfg.isolate_interface == "eth2" && dichas == 1,
+              "TEST-25a: clave repetida: vale la última y se dice una vez");
+        check(c.resumen.find(" avisos=1 ") != std::string::npos, "TEST-25b: y cuenta en el resumen: " + c.resumen);
+    }
+
     std::error_code ec;
     fs::remove_all(dir, ec);
 

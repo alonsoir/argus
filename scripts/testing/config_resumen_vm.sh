@@ -13,7 +13,9 @@
 #      ilegible y su línea [CONFIG-ERROR] motivo=no_existe;
 #   C11 (ml-detector) sin ninguna cabeza (modo solo captura, decisión de Alonso DAY363): 0, resultado=ok y su línea
 #      CFG_SOLO_CAPTURA;
-#   C12 (firewall) [CONFIG-CHECK-D364] un argumento que no conoce no se ignora: 1, y sin arrancar.
+#   C12 (firewall) [CONFIG-CHECK-D364] un argumento que no conoce no se ignora: 1, y sin arrancar;
+#   C13 [JSON-ESTRICTO-D369] con una clave repetida (y, menos en el etcd-server, que ya lo rechazaba, texto detrás del
+#      cierre) arranca igual, con el último valor, y lo dice; --check-config sale con 1.
 # El JSON de prueba va en un directorio propio bajo /etc/ml-defender/ y con etcd.endpoints en un puerto local cerrado: así lee
 # el bloque etcd entero, pero no se registra en el etcd-server ni le sube esa configuración. Se borra al salir. Tarda unos
 # 100 s por componente. El sniffer se engancha a sus interfaces como siempre y las suelta al parar; su CSV va apagado y su
@@ -193,6 +195,19 @@ if [ "$COMP" = ml-detector ]; then
   n=$(linea_check "$P/solo_captura.json" "ok defectos=0 avisos=0 etcd_fatales=0 id=CFG_CHECK_OK" "$T/check_solo.log"); [ "$n" = 1 ]; ver $? "C11 y lo dice en una línea resultado=ok ($n)"
   n=$(grep -c "^\[CONFIG\] comp=ml-detector campo=ml valor=ninguna_cabeza origen=json id=CFG_SOLO_CAPTURA " "$T/check_solo.log"); [ "$n" = 1 ]; ver $? "C11 con su línea CFG_SOLO_CAPTURA ($n)"
 fi
+# [JSON-ESTRICTO-D369] C13: bien.json con config_avisos dos veces (vale la última, 60) y, detrás, otro objeto
+{ printf '{"config_avisos": {"repetir_segundos": 77}, '; tail -c +2 "$P/bien.json"; } > "$P/estricto.json"
+EXTRA=1
+if [ "$COMP" != etcd-server ]; then echo ' {}' >> "$P/estricto.json"; EXTRA=2; fi
+arrancar "$P/estricto.json" "$T/estricto.log"; sleep 10
+kill -0 "$PID" 2>/dev/null; ver $? "C13 $COMP arranca y sigue con una clave repetida"
+n=$(grep -c "^\[CONFIG-AVISO\] comp=$COMP campo=config_avisos .* id=CFG_JSON_REPETIDA " "$T/estricto.log"); [ "$n" = 1 ]; ver $? "C13 y la dice ($n)"
+n=$(grep -c "^\[CONFIG-AVISO\] comp=$COMP campo=fichero .* id=CFG_JSON_NO_ESTRICTO " "$T/estricto.log"); [ "$n" = $((EXTRA - 1)) ]; ver $? "C13 y el texto detrás del cierre, si lo hay ($n)"
+grep -q "^\[CONFIG\] comp=$COMP campo=config_avisos.repetir_segundos valor=60 origen=json " "$T/estricto.log"; ver $? "C13 vale la última"
+n=$(grep -c "^\[CONFIG-RESUMEN\] comp=$COMP defectos=0 avisos=$EXTRA " "$T/estricto.log"); [ "$n" = 1 ]; ver $? "C13 y sale en el resumen ($n)"
+parar
+(cd "$DIR" && exec timeout 30 env LD_LIBRARY_PATH=/usr/local/lib "./$COMP" --check-config -c "$P/estricto.json") > "$T/check_estricto.log" 2>&1 < /dev/null; rc=$?
+[ "$rc" = 1 ] && grep -q " id=CFG_JSON_REPETIDA " "$T/check_estricto.log"; ver $? "C13 --check-config sale con 1 por eso ($rc)"
 grep -E '^\[CONFIG-(DEFAULT|AVISO|RESUMEN)\]' "$T/mal.log" | sort -u | sed 's/^/      /'
 if [ "$fallos" = 0 ]; then echo "[CONFIG-RESUMEN-TEST] $COMP: RESULTADO PASA"; exit 0; fi
 echo "[CONFIG-RESUMEN-TEST] $COMP: RESULTADO FALLA ($fallos)"; tail -15 "$T/mal.log"

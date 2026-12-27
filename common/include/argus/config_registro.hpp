@@ -167,6 +167,15 @@ public:
         contar(avisos_, campo);
     }
 
+    // [JSON-ESTRICTO-D369] El valor está en el JSON y se aplica, pero el fichero tiene algo que arreglar (una clave repetida,
+    // argus/json_estricto.hpp). Cuenta como aviso: se repite en el resumen y --check-config lo rechaza.
+    void aviso_json(const std::string& campo, const std::string& motivo, const std::string& id, const std::string& msg) {
+        Campo c = base(Nivel::aviso, campo, "", "json", motivo, id);
+        c.msg = msg;
+        escribir(*log_, c);
+        contar(avisos_, campo);
+    }
+
     // Un defecto que ya ha escrito otro (la ruta del JSON sin -c, argus/ruta_config.hpp): solo cuenta para el resumen.
     void contar_defecto(const std::string& campo) { contar(defectos_, campo); }
 

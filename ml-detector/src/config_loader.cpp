@@ -6,6 +6,7 @@
 #include <cctype>
 #include <iostream>
 #include <utility>
+#include "argus/json_estricto.hpp"  // [JSON-ESTRICTO-D369]
 #include "heads_config.hpp"  // [HEADS-TESTS-D305]
 
 namespace ml_detector {
@@ -283,6 +284,7 @@ DetectorConfig ConfigLoader::load() {
         msg += argus::config_log::acotado(e.what(), 160);
         sin_fichero("no_json", "CFG_FICHERO_NO_JSON", msg);
     }
+    argus::json_estricto::avisar(file, registro_);  // [JSON-ESTRICTO-D369]
     
     DetectorConfig config;
 

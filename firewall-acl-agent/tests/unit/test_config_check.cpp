@@ -10,7 +10,9 @@
 //     del proceso, sin el del test), motivo=prefijo: en los tres sale con 1;
 //   5 con un bloque retirado (alerting): un [CONFIG-OBSOLETO] y sale con 0;
 //   6 ilegibles, con 1 y una línea [CONFIG-ERROR] campo=fichero: no existe, no es JSON, una lista y la ruta vacía;
-//   7 una ruta relativa vale igual: sale con 0.
+//   7 una ruta relativa vale igual: sale con 0;
+//   8 [JSON-ESTRICTO-D369] una clave repetida y texto detrás en firewall.json: se lee (vale la última), avisos=2 y sale
+//     con 1; una repetida en isolate.json, avisos=1 y sale con 1.
 #include "firewall/comprobar_config.hpp"
 
 #include <json/json.h>
@@ -173,6 +175,26 @@ int main() {
         const auto c = correr("bien.json", pre);
         fs::current_path(antes);
         comprueba(es(c, 0, 0, 0, 0), "7 una ruta relativa vale igual", n3(c));
+    }
+
+    // 8 [JSON-ESTRICTO-D369] lo que jsoncpp acepta sin decir nada, y la repetida en isolate.json (nlohmann)
+    {
+        const auto texto = [](const Json::Value& v) {
+            Json::StreamWriterBuilder w;
+            w["emitUTF8"] = true;
+            return Json::writeString(w, v);
+        };
+        const auto c = correr(escribir(dir / "estricto.json", "{\"config_avisos\": {\"repetir_segundos\": 77}, " + texto(base).substr(1) + " {}"), pre);
+        comprueba(es(c, 1, 0, 2, 0), "8 se lee, avisos=2 y sale con 1", n3(c));
+        comprueba(lineas_con(c.log, "[CONFIG-AVISO] comp=firewall-acl-agent campo=config_avisos ") == 1 && hay(c.log, "id=CFG_JSON_REPETIDA") &&
+                      lineas_con(c.log, "[CONFIG-AVISO] comp=firewall-acl-agent campo=fichero ") == 1 && hay(c.log, "id=CFG_JSON_NO_ESTRICTO"),
+                  "8 y dice las dos cosas", c.log);
+        comprueba(!hay(c.log, "campo=config_avisos.repetir_segundos valor=77 "), "8 vale la última");
+        auto j = base;
+        j["irp"]["isolate_json"] = escribir(dir / "isolate_rep.json", "{\"auto_isolate\": true, " + texto(isolate).substr(1));
+        const auto i = correr(escribir(dir / "con_isolate_rep.json", j), pre);
+        comprueba(es(i, 1, 0, 1, 0) && lineas_con(i.log, "[CONFIG-AVISO] comp=firewall-acl-agent campo=isolate.auto_isolate ") == 1,
+                  "8 repetida en isolate.json: avisos=1, y la nombra", n3(i));
     }
 
     fs::remove_all(dir);

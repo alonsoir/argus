@@ -30,6 +30,7 @@
 
 #include "argus/config_nlohmann.hpp"
 #include "argus/ip_cidr_validator.hpp"
+#include "argus/json_estricto.hpp"  // [JSON-ESTRICTO-D369]
 
 namespace argus::irp {
 
@@ -256,6 +257,7 @@ inline IsolateConfig IsolateConfig::from_file(const std::string& path, argus::co
     nlohmann::json j = nlohmann::json::parse(f);
     IsolateConfig cfg;
     cfg.config_path = path;
+    if (j.is_object()) argus::json_estricto::avisar(f, reg, "isolate.");  // [JSON-ESTRICTO-D369]
     detalle::aplicar(j, cfg, reg);
     return cfg;
 }
