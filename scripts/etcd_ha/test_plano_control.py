@@ -37,7 +37,7 @@ VIEJO = re.compile(
     r"|\bfor \w+ in (?=[^;]*\b(?:defender|client|suricata|zeek|wazuh)\b)[^;]*(?<![\w/.$-])etcd(?![\w/.-])"
     r"|\balerta etcd\b|\bcontar \S+ \S+ etcd\b"
     r"|known_hosts_etcd"
-    r"|argus-etcd(?![\w-])"
+    r"|argus-etcd(?![\w-]|\.sha256\b)"  # la marca de etcd_instalar.sh, argus-etcd.sha256, no es la VM
     r"|\"AGENT_NAME\" => \"etcd\""
     r"|config\.vm\.define \"etcd\""
     r"|^\s+etcd:\s*$"
@@ -59,6 +59,7 @@ DEBE_CAZAR = [
     '  config.vm.define "etcd", autostart: false do |etcd|',
     '        etcd:',
     'etcd\targus-etcd',
+    'el agente sigue en el grupo argus-etcd.',
     'infra() { vm etcd "sudo /usr/local/sbin/argus-infra $1"; }',
     'INICIO=$(vm etcd "date +%s")',
     'for v in client etcd; do vagrant status "$v" 2>/dev/null | grep -qE "^$v +running" || falla "x"; done',
@@ -74,6 +75,7 @@ DEBE_PASAR = [
     'echo "firman bronce hasta que vuelvan etcd-server, etcd y Vault. VM parada: vagrant up control-1"',
     'install -d -m 0750 -o etcd -g etcd /etc/etcd/tls',
     'profile argus-etcd-server /opt/argus/bin/etcd-server {',
+    '  local marca=/usr/local/lib/argus-etcd.sha256',
     '    etcd_servers:',
     'etcd() { V control-1 "bash $HE $*" > "$T"; pinta; }',
     'BIN=/vagrant/etcd-server/build-$PROFILE/etcd-server',

@@ -1471,6 +1471,7 @@ emecas:
 	@$(EMECAS_PASO) test-firewall-ruta-config -- $(MAKE) test-firewall-ruta-config
 	@$(EMECAS_PASO) test-ruta-config -- $(MAKE) test-ruta-config
 	@$(EMECAS_PASO) test-nombre-proceso -- $(MAKE) test-nombre-proceso
+	@$(EMECAS_PASO) test-plano-control -- $(MAKE) test-plano-control
 	@$(EMECAS_PASO) test-firewall-e2e -- $(MAKE) test-firewall-e2e
 	@$(EMECAS_PASO) test-firewall-perf -- $(MAKE) test-firewall-perf
 	@$(EMECAS_PASO) test-bronce-sin-sinteticos -- $(MAKE) test-bronce-sin-sinteticos
@@ -2834,6 +2835,7 @@ vigilancia-manager-deploy:
 	@vagrant ssh wazuh -c "sudo bash /vagrant/scripts/vigilancia/wazuh_manager_desplegar.sh"
 
 # [PLANO-CONTROL-D324] comprobaciones estáticas del plano de control (Mac, sin VMs): scripts/etcd_ha/test_plano_control.py
+# En el EMECAS desde DAY369: estuvo en rojo desde DAY334 sin que nadie lo viera (DEBT-TEST-PLANO-CONTROL-ROJO-001).
 test-plano-control:
 	@python3 -I scripts/etcd_ha/test_plano_control.py
 
