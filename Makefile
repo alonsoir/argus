@@ -1273,10 +1273,11 @@ sniffer-ddos-agg-bpf-test:
 test-sniffer-puertos:
 	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target bpf_program && cmake --build . --target test_puertos_visibles && sudo timeout 300 ./test_puertos_visibles ./sniffer.bpf.o"
 
-# [TRAMAS-D369] El sniffer ve el mismo paquete venga como venga la trama Ethernet. Igual que test-sniffer-puertos.
+# [TRAMAS-D369] El sniffer ve el mismo paquete venga como venga la trama Ethernet. Igual que test-sniffer-puertos. Y
+# [PROMISCUO-D370] pone sus interfaces en modo promiscuo.
 .PHONY: test-sniffer-tramas
 test-sniffer-tramas:
-	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target bpf_program && cmake --build . --target test_tramas_visibles && sudo timeout 300 ./test_tramas_visibles ./sniffer.bpf.o"
+	@vagrant ssh -c "cd $(SNIFFER_BUILD_DIR) && cmake . > /dev/null && cmake --build . --target bpf_program && cmake --build . --target test_tramas_visibles test_promiscuo && sudo timeout 300 ./test_tramas_visibles ./sniffer.bpf.o && sudo timeout 60 ./test_promiscuo"
 
 # ============================================================================
 # DDOS-KREAD-D274:MAKE  Test del hilo lector DDoS (DAY 274): sin root, sin kernel.
