@@ -248,6 +248,9 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
 
     __u8 *ip = (__u8*)ip_start;
 
+    /* [TRAMAS-LARGO-D370] longitud de la trama sin sus etiquetas: el mismo paquete mide lo mismo las quite o no la tarjeta */
+    __u32 largo = (__u32)(data_end - ip_start) + ETH_HLEN;
+
     /* version 4 y una cabecera de al menos 20 bytes: con menos, se leerian los puertos dentro de la propia cabecera IP */
     if ((ip[0] >> 4) != 4 || (ip[0] & 0x0F) < 5) {
         stat_inc(STAT_SIN_ANALIZAR);
@@ -263,7 +266,7 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
                       ((__u32)ip[18] << 8)  |  (__u32)ip[19],
             .proto  = ip[9],
         };
-        __u64 wlen = (__u64)(data_end - data);
+        __u64 wlen = largo;
         struct ddos_val *dv = bpf_map_lookup_elem(&ddos_victims, &dk);
         if (!dv) {
             /* Primera vez que se ve la victima. NOEXIST + re-lookup: si otra CPU
@@ -305,7 +308,7 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
     event->protocol = ip[9];
 
     // Packet length
-    event->packet_len = data_end - data;
+    event->packet_len = largo;
 
     // IP header length
     __u8 ihl = (ip[0] & 0x0F) * 4;

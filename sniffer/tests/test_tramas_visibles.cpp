@@ -6,7 +6,8 @@
 //   3 y se cuenta en ddos_victims, una vez por paquete;
 //   4 una trama cortada en cualquier byte no da un evento con puertos inventados;
 //   5 [SIN-ANALIZAR-D369] ninguna trama se pierde en silencio: cada una suma uno en un contador, y solo en uno: evento,
-//     control de nivel 2 (ARP, LLDP, 802.3) o sin analizar. Con todos los tipos de Ethernet, y con cabeceras IP imposibles.
+//     control de nivel 2 (ARP, LLDP, 802.3) o sin analizar. Con todos los tipos de Ethernet, y con cabeceras IP imposibles;
+//   6 [TRAMAS-LARGO-D370] la longitud del evento (en 1) y los bytes de ddos_victims no cuentan las etiquetas.
 // Uso: sudo ./test_tramas_visibles sniffer.bpf.o
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
@@ -101,7 +102,8 @@ struct Prueba {
     bool integro(uint8_t proto) const {
         const auto& e = visto.ultimo;
         const size_t carga = std::strlen(kCarga);
-        return visto.eventos == 1 && e.protocol == proto && e.src_ip == 0xC6336407u && e.dst_ip == 0xC6336409u &&
+        const size_t largo = 14 + 20 + (proto == 6 ? 20 : 8) + carga;  // [TRAMAS-LARGO-D370] sin las etiquetas
+        return visto.eventos == 1 && e.packet_len == largo && e.protocol == proto && e.src_ip == 0xC6336407u && e.dst_ip == 0xC6336409u &&
                e.src_port == 40000 && e.dst_port == 443 && e.ip_header_len == 20 && e.l4_header_len == (proto == 6 ? 20 : 8) &&
                e.tcp_flags == (proto == 6 ? 0x18 : 0) && e.payload_len == carga && std::memcmp(e.payload, kCarga, carga) == 0;
     }
@@ -140,12 +142,15 @@ int main(int argc, char** argv) {
         bpf_object__close(o);
         return 2;
     }
+    struct Contado {
+        uint64_t paquetes, bytes;
+    };
     const auto victima = [&](uint8_t proto) {
         const struct {
             uint32_t ip, proto;
         } k = {0xC6336409u, proto};
-        uint64_t v[2] = {0, 0};
-        return bpf_map_lookup_elem(fd("ddos_victims"), &k, v) == 0 ? v[0] : uint64_t{0};
+        Contado v{0, 0};
+        return bpf_map_lookup_elem(fd("ddos_victims"), &k, &v) == 0 ? v : Contado{0, 0};
     };
 
     const std::vector<std::pair<std::string, std::vector<Etiqueta>>> casos{
@@ -158,9 +163,11 @@ int main(int argc, char** argv) {
     for (const uint8_t proto : {uint8_t{6}, uint8_t{17}}) {
         const std::string pr = proto == 6 ? "TCP, " : "UDP, ";
         for (const auto& [nombre, etiquetas] : casos) {
-            const uint64_t antes = victima(proto);
+            const Contado antes = victima(proto);
             comprueba(p.pasa(trama(etiquetas, proto)) && p.integro(proto), "1 " + pr + nombre + ": un evento, el mismo paquete");
-            comprueba(victima(proto) == antes + 1, "3 " + pr + nombre + ": contado una vez en ddos_victims");
+            const Contado ahora = victima(proto);
+            comprueba(ahora.paquetes == antes.paquetes + 1, "3 " + pr + nombre + ": contado una vez en ddos_victims");
+            comprueba(ahora.bytes == antes.bytes + trama({}, proto).size(), "6 " + pr + nombre + ": los bytes del paquete sin etiquetas");
         }
     }
     for (const unsigned tipo : {0x8100u, 0x88A8u}) {
