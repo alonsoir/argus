@@ -13314,3 +13314,40 @@ Cinco PR en dos pilas, cada una con su EMECAS+++ verde:
 - **«Menor» se dice después de leer el código**, no por el título de la deuda.
 - **El verificador del kernel se puede probar sin el lab**: qemu con el mismo paquete de kernel de Debian y clang 14; mismo resultado.
 - **Una hipótesis que la medida desmiente se dice y se cambia** (las reaperturas de flujo no venían de varios arranques).
+
+## DAY370 — el sniffer ve las tramas con VLAN, dice lo que no analiza y pone su modo promiscuo [TRAMAS-D369] [SIN-ANALIZAR-D369] [TRAMAS-LARGO-D370] [PROMISCUO-D370]
+
+Tres PR apilados con un EMECAS+++ **VERDE en 5h51m21s** sobre `77a07fedb` (88 pasos): #327 (`fix/d369-sniffer-tramas`), #328
+(`fix/d369-sniffer-sin-analizar`) y #329 (`fix/d370-sniffer-promiscuo`). Main es idéntico a la punta probada (`diff` vacío).
+
+### Hecho
+- **DEBT-SNIFFER-TRAMAS-001, abierta y CERRADA** (#327, #328): el programa eBPF no saltaba las etiquetas VLAN. Ahora analiza igual una trama
+  IPv4 con ninguna, una o dos, y la longitud del paquete no cuenta las etiquetas: alimenta el tamaño medio que usa DDoS v2.
+- **Ninguna trama se pierde en silencio** (#328): cada una suma en un contador. Las que no se analizan salen en el log con `[SIN-ANALIZAR]`,
+  cada `config_avisos.repetir_segundos` y al parar. ARP, LLDP y 802.3, aparte y sin aviso. Solo al log, no a Wazuh (decisión de Alonso).
+- **DEBT-SNIFFER-PROMISCUO-001, abierta y CERRADA** (#329): el modo promiscuo lo ponía el `Vagrantfile`; ahora lo pide el sniffer y lo
+  mantiene el kernel mientras viva. Si no puede, arranca y avisa con `[PROMISCUO]`. Sin campo en el JSON.
+- `test-sniffer-tramas`, en el EMECAS (38 s): el programa eBPF de verdad y el modo promiscuo contra el kernel.
+
+### Medido
+- En el lab, 50 tramas por caso de `client` a `defender`: con VLAN 100, doble etiqueta y VLAN 0, el sensor veía 0 de 50; ahora, 50 de 50.
+- Sin modo promiscuo, la tarjeta (virtio, `rx-vlan-filter: on [fixed]`) descarta la VLAN 100 y la 0; la doble con 802.1ad por fuera, no.
+- El 95 % de los flujos Raft (756 de 796) son sondeos de etcd: cada nodo abre una conexión nueva a cada vecino cada 4 s
+  (`proberInterval`, comprobado en el código de la 3.6.16). Suman el 19,5 % de las filas Raft.
+- `mitre-check` del EMECAS: 30 045 filas, 1818 tuplas y 1818 inicios, 0 flujos partidos y 1221 flujos corroborados.
+
+### Deudas y notas
+- **DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001, diseño acordado** (decisiones de Alonso DAY370): resumir por flujo, igual para todo el tráfico y sin
+  nombrar puertos. Una fila al abrirse el flujo, si cambia el veredicto y cada 60 s; entero lo `MALICIOUS` y lo que DDoS v2 da por ataque
+  (puntuación mayor que 0,5; su `DROP` no cambia la clasificación del bronce). El contrato de 19 columnas no se toca. Simulado con el
+  bronce del EMECAS: de 1 730 628 filas quedan 167 677 (9,69 %); del Raft, 44 218 de 1 530 370 (2,89 %). Falta programarlo.
+- **DEBT-LOG-HORA-001 — NUEVA DAY370**: muchas líneas del sniffer y del firewall no llevan hora. Todas, con hora UTC en ISO 8601 y
+  nanosegundos, componente y máquina. Va con DEBT-LOG-ARQUITECTURA-001; orden, por decidir por Alonso.
+- **BACKLOG-RESEARCH-HERRAMIENTAS-INCIDENTE-001 — NUEVA, prioridad baja, después de ransomware**: Wazuh, Timesketch y lnav para que el
+  administrador investigue con nuestros logs; la consola propia, para lo que ninguna sabe.
+
+### Lecciones DAY370
+- **Una regla simulada se prueba con un ataque de verdad antes de darla por buena**: la primera perdía filas de DDoS y la segunda no resumía.
+- **Lo que hace el lab por el sniffer esconde lo que le falta en producción** (el modo promiscuo del `Vagrantfile`).
+- **Un test de «el mismo paquete» compara también su longitud.**
+- **Una medida que cambia el lab puede provocar lo que se mide después**: apuntar la hora de cada cambio.
