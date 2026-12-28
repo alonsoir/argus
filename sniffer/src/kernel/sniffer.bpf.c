@@ -28,6 +28,11 @@ struct __sk_buff;
 
 // Basic definitions
 #define ETH_HLEN 14
+/* [TRAMAS-D369] tipos de la cabecera Ethernet, en el orden de la trama */
+#define TIPO_IPV4 0x0800
+#define TIPO_VLAN 0x8100
+#define TIPO_VLAN_SERVICIO 0x88A8 /* 802.1ad: la etiqueta de fuera cuando hay dos */
+#define VLAN_HLEN 4
 #define XDP_PASS 2
 #define BPF_MAP_TYPE_RINGBUF 27
 #define BPF_MAP_TYPE_ARRAY 2
@@ -178,6 +183,10 @@ static __always_inline __u16 get_tcp_header_len(void *tcp_start, void *data_end)
     return data_offset * 4;
 }
 
+static __always_inline int es_vlan(__u16 tipo) {
+    return tipo == TIPO_VLAN || tipo == TIPO_VLAN_SERVICIO;
+}
+
 SEC("xdp")
 int xdp_sniffer_enhanced(struct xdp_md *ctx) {
     void *data = (void *)(long)ctx->data;
@@ -196,7 +205,28 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
     if (data + ETH_HLEN > data_end)
         return XDP_PASS;
 
+    /* [TRAMAS-D369] Etiquetas VLAN dentro de la trama (hasta dos): se saltan. Que lleguen aqui o que las quite antes la
+     * tarjeta depende de su driver, y lo que vemos no puede depender de eso. */
+    __u8 *eth = (__u8*)data;
+    __u16 tipo = ((__u16)eth[12] << 8) | eth[13];
     void *ip_start = data + ETH_HLEN;
+
+    if (es_vlan(tipo)) {
+        if (ip_start + VLAN_HLEN > data_end)
+            return XDP_PASS;
+        tipo = ((__u16)((__u8*)ip_start)[2] << 8) | ((__u8*)ip_start)[3];
+        ip_start += VLAN_HLEN;
+        if (es_vlan(tipo)) {
+            if (ip_start + VLAN_HLEN > data_end)
+                return XDP_PASS;
+            tipo = ((__u16)((__u8*)ip_start)[2] << 8) | ((__u8*)ip_start)[3];
+            ip_start += VLAN_HLEN;
+        }
+    }
+
+    // Verify IPv4
+    if (tipo != TIPO_IPV4)
+        return XDP_PASS;
 
     // Verify IP header
     if (ip_start + 20 > data_end)
@@ -204,7 +234,6 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
 
     __u8 *ip = (__u8*)ip_start;
 
-    // Verify IPv4
     if ((ip[0] >> 4) != 4)
         return XDP_PASS;
 
