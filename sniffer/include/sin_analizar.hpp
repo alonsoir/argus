@@ -28,7 +28,7 @@ public:
         const uint64_t nuevas = total - dicho_;
         dicho_ = total;
         return "[SIN-ANALIZAR] comp=sniffer nuevas=" + std::to_string(nuevas) + " total=" + std::to_string(total) +
-               " mensaje=\"han pasado tramas que el sniffer no analiza: ese tráfico no está vigilado\"";
+               " msg=\"han pasado tramas que el sniffer no analiza: ese tráfico no está vigilado\"";
     }
 
 private:
