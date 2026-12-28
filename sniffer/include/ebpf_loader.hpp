@@ -6,6 +6,7 @@
 #include <bpf/bpf.h>
 #include <vector>
 #include <algorithm>
+#include "sin_analizar.hpp"
 // sniffer/src/userspace/ebpf_loader.hpp
 
 namespace sniffer {
@@ -49,6 +50,8 @@ public:
     
     // Obtener estadísticas del programa eBPF
     uint64_t get_packet_count();
+    // [SIN-ANALIZAR-D369] un contador del mapa stats; 0 si no se puede leer
+    uint64_t get_stat(ClaveStat clave) const;
     
 private:
     struct bpf_object* bpf_obj_;

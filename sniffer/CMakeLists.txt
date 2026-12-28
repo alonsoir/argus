@@ -1230,6 +1230,11 @@ if(NOT USE_LIBPCAP)
   add_test(NAME test_ddos_kernel_agg COMMAND test_ddos_kernel_agg)
   message(STATUS "🧪 Unit Test: test_ddos_kernel_agg configured (DAY 273 - agregador DDoS en-kernel, parte pura)")
 
+  # [SIN-ANALIZAR-D369] el aviso de las tramas sin analizar, sin root
+  add_executable(test_sin_analizar tests/test_sin_analizar.cpp)
+  target_include_directories(test_sin_analizar PRIVATE ${CMAKE_SOURCE_DIR}/include)
+  add_test(NAME test_sin_analizar COMMAND test_sin_analizar)
+
   # [SIN-FILTRO-D369] todos los puertos se miran; [TRAMAS-D369] venga como venga la trama. Sin add_test: necesitan root y
   # BPF; las lanzan make test-sniffer-puertos y make test-sniffer-tramas
   foreach(prueba test_puertos_visibles test_tramas_visibles)

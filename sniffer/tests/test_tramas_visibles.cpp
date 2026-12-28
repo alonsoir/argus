@@ -2,9 +2,11 @@
 // como venga la trama Ethernet. Contra el programa eBPF de verdad, con BPF_PROG_TEST_RUN (carga su propia copia: no toca el
 // sniffer en marcha). Root y kernel con BPF: make test-sniffer-tramas.
 //   1 sin etiqueta, con una (802.1Q, 802.1ad) y con dos: un evento, con las mismas direcciones, puertos, cabeceras y carga;
-//   2 con cada etiqueta, los 4096 identificadores de VLAN y las 8 prioridades;
+//   2 con cada etiqueta, sus 65536 valores (identificador, prioridad y DEI);
 //   3 y se cuenta en ddos_victims, una vez por paquete;
-//   4 una trama cortada en cualquier byte no da un evento con puertos inventados.
+//   4 una trama cortada en cualquier byte no da un evento con puertos inventados;
+//   5 [SIN-ANALIZAR-D369] ninguna trama se pierde en silencio: cada una suma uno en un contador, y solo en uno: evento,
+//     control de nivel 2 (ARP, LLDP, 802.3) o sin analizar. Con todos los tipos de Ethernet, y con cabeceras IP imposibles.
 // Uso: sudo ./test_tramas_visibles sniffer.bpf.o
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
@@ -16,7 +18,8 @@
 #include <string>
 #include <vector>
 
-#include "main.h"  // SimpleEvent, el mismo que lee el sniffer
+#include "main.h"          // SimpleEvent, el mismo que lee el sniffer
+#include "sin_analizar.hpp"  // las claves de los contadores
 
 using sniffer::SimpleEvent;
 
@@ -176,6 +179,60 @@ int main(int argc, char** argv) {
         }
     }
     comprueba(inventados == 0, "4 cortada en cualquier byte: ningún evento con puertos inventados");
+
+    using sniffer::ClaveStat;
+    constexpr uint32_t kClaves = 6;
+    const auto contadores = [&] {
+        std::vector<uint64_t> v(kClaves, 0);
+        for (uint32_t i = 0; i < kClaves; ++i) (void)bpf_map_lookup_elem(fd("stats"), &i, &v[i]);
+        return v;
+    };
+    // pasa 'b' y dice qué contador sube; si no es exactamente uno, y de uno en uno, devuelve kClaves
+    const auto sube = [&](const Bytes& b) {
+        const auto antes = contadores();
+        const bool ok = p.pasa(b);
+        const auto despues = contadores();
+        uint32_t cual = kClaves, cuantos = 0;
+        for (uint32_t i = 0; i < kClaves; ++i)
+            if (despues[i] != antes[i]) {
+                cual = despues[i] == antes[i] + 1 ? i : kClaves;
+                ++cuantos;
+            }
+        return ok && cuantos == 1 ? cual : kClaves;
+    };
+    const auto clave = [](ClaveStat c) { return static_cast<uint32_t>(c); };
+    uint32_t mal_tipo = 0;
+    for (unsigned tipo = 0; tipo <= 0xFFFF; ++tipo) {
+        if (tipo == 0x8100 || tipo == 0x88A8) continue;  // etiquetas: casos 1 y 2
+        Bytes b = trama({}, 17);
+        b[12] = static_cast<uint8_t>(tipo >> 8);
+        b[13] = static_cast<uint8_t>(tipo & 0xFF);
+        const bool control = tipo < 0x0600 || tipo == 0x0806 || tipo == 0x88CC;
+        const uint32_t espera = tipo == 0x0800 ? clave(ClaveStat::eventos)
+                                : control      ? clave(ClaveStat::control_l2)
+                                               : clave(ClaveStat::sin_analizar);
+        if (sube(b) != espera || (tipo != 0x0800 && p.visto.eventos != 0)) ++mal_tipo;
+    }
+    comprueba(mal_tipo == 0, "5 los 65534 tipos de Ethernet que no son etiquetas, cada uno en su contador (mal: " + std::to_string(mal_tipo) + ")");
+    uint32_t mal_ip = 0;
+    for (unsigned primero = 0; primero <= 0xFF; ++primero) {
+        Bytes b = trama({}, 17);
+        b[14] = static_cast<uint8_t>(primero);  // versión y longitud de la cabecera
+        const bool vale = (primero >> 4) == 4 && (primero & 0x0F) >= 5;
+        const uint32_t c = sube(b);
+        const bool visto = c == clave(ClaveStat::eventos) || c == clave(ClaveStat::l4_truncado);
+        if (vale ? !visto : (c != clave(ClaveStat::sin_analizar) || p.visto.eventos != 0)) ++mal_ip;
+    }
+    comprueba(mal_ip == 0, "5 los 256 valores de versión y longitud de cabecera IP (mal: " + std::to_string(mal_ip) + ")");
+    comprueba(sube(trama({{0x88A8, 1}, {0x8100, 2}, {0x8100, 3}}, 17)) == clave(ClaveStat::sin_analizar),
+              "5 con tres etiquetas: sin analizar, y se cuenta");
+    uint32_t en_silencio = 0;
+    for (const auto& [nombre, etiquetas] : casos) {
+        const Bytes entera = trama(etiquetas, 17);
+        for (size_t n = 14; n <= entera.size(); ++n)
+            if (sube(Bytes(entera.begin(), entera.begin() + static_cast<std::ptrdiff_t>(n))) == kClaves) ++en_silencio;
+    }
+    comprueba(en_silencio == 0, "5 cortada en cualquier byte: también se cuenta (en silencio: " + std::to_string(en_silencio) + ")");
 
     ring_buffer__free(p.anillo);
     bpf_object__close(o);

@@ -550,13 +550,23 @@ int main(int argc, char* argv[]) {
         }
         if (!ddos_reader_ptr) g_ddos_victim_board->borrar_arranque();  // [DDOS-ESTADO-ARRANQUE-D299] sin lector no hay foto: anomalia, no FRIO
 
-        {   // [SIGWAIT-D300] espera la senal de parada sin sondeo; si hay algo que arreglar en el JSON, despierta solo
-            // cada config_avisos.repetir_segundos para repetir [CONFIG-RESUMEN] [CONFIG-REGISTRO-D359]
+        {   // [SIGWAIT-D300] espera la senal de parada sin sondeo; despierta sola cada config_avisos.repetir_segundos para
+            // repetir [CONFIG-RESUMEN], si hay algo que arreglar en el JSON [CONFIG-REGISTRO-D359], y para decir si han pasado
+            // tramas sin analizar [SIN-ANALIZAR-D369], que tambien se dice al parar
             int sig = 0;
-            const long long cada_ms =
-                g_config.registro.resumen().empty() ? 0 : g_config.avisos_repetir_segundos * 1000;
+            sniffer::AvisoSinAnalizar sin_analizar;
+            const auto decir_sin_analizar = [&] {
+                const std::string l = sin_analizar.linea(ebpf_loader.get_stat(sniffer::ClaveStat::sin_analizar));
+                if (!l.empty()) std::cout << l + "\n" << std::flush;
+            };
             const int rc = sniffer::esperar_senal(
-                g_senales_parada, cada_ms, [] { g_config.registro.escribir_resumen(); }, sig);
+                g_senales_parada, g_config.avisos_repetir_segundos * 1000LL,
+                [&] {
+                    g_config.registro.escribir_resumen();
+                    decir_sin_analizar();
+                },
+                sig);
+            decir_sin_analizar();
             if (rc == 0) {
                 std::cout << "\n[Signal] " << strsignal(sig) << " (" << sig
                           << ") recibida: parada ordenada" << std::endl;

@@ -286,20 +286,13 @@ int EbpfLoader::get_stats_fd() const {
     return stats_fd_;
 }
 
-uint64_t EbpfLoader::get_packet_count() {
-    if (!program_loaded_ || stats_fd_ < 0) {
-        return 0;
-    }
-    
-    uint32_t key = 0;
-    uint64_t value = 0;
-    
-    int err = bpf_map_lookup_elem(stats_fd_, &key, &value);
-    if (err) {
-        return 0;
-    }
-    
-    return value;
+uint64_t EbpfLoader::get_packet_count() { return get_stat(ClaveStat::eventos); }
+
+uint64_t EbpfLoader::get_stat(ClaveStat clave) const {
+    if (!program_loaded_ || stats_fd_ < 0) return 0;
+    const auto k = static_cast<uint32_t>(clave);
+    uint64_t v = 0;
+    return bpf_map_lookup_elem(stats_fd_, &k, &v) == 0 ? v : 0;
 }
 
 int EbpfLoader::get_ifindex(const std::string& interface_name) {

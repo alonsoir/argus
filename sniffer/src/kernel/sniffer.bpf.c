@@ -33,6 +33,10 @@ struct __sk_buff;
 #define TIPO_VLAN 0x8100
 #define TIPO_VLAN_SERVICIO 0x88A8 /* 802.1ad: la etiqueta de fuera cuando hay dos */
 #define VLAN_HLEN 4
+/* [SIN-ANALIZAR-D369] lo normal en cualquier red que no lleva datos: no es trafico que analizar */
+#define TIPO_ARP 0x0806
+#define TIPO_LLDP 0x88CC
+#define TIPO_MINIMO 0x0600 /* por debajo no es un tipo, es la longitud de una trama 802.3 (STP y parecidos) */
 #define XDP_PASS 2
 #define BPF_MAP_TYPE_RINGBUF 27
 #define BPF_MAP_TYPE_ARRAY 2
@@ -125,7 +129,9 @@ struct {
 #define STAT_RESERVE_FAIL    1
 #define STAT_L4_TRUNCADO  2
 #define STAT_FRAG_SKIPPED    3  /* [IP-FRAG-D287] fragmentos no-primeros: contados en ddos_victims, sin ring */
-#define STAT_MAX             4
+#define STAT_CONTROL_L2      4  /* [SIN-ANALIZAR-D369] ARP, LLDP y 802.3 */
+#define STAT_SIN_ANALIZAR    5  /* [SIN-ANALIZAR-D369] lo demas que pasa sin que nadie lo mire: el sniffer avisa */
+#define STAT_MAX             6  /* las mismas claves, en include/sin_analizar.hpp */
 
 struct {
     __uint(type, BPF_MAP_TYPE_ARRAY);
@@ -212,30 +218,41 @@ int xdp_sniffer_enhanced(struct xdp_md *ctx) {
     void *ip_start = data + ETH_HLEN;
 
     if (es_vlan(tipo)) {
-        if (ip_start + VLAN_HLEN > data_end)
+        if (ip_start + VLAN_HLEN > data_end) {
+            stat_inc(STAT_SIN_ANALIZAR);
             return XDP_PASS;
+        }
         tipo = ((__u16)((__u8*)ip_start)[2] << 8) | ((__u8*)ip_start)[3];
         ip_start += VLAN_HLEN;
         if (es_vlan(tipo)) {
-            if (ip_start + VLAN_HLEN > data_end)
+            if (ip_start + VLAN_HLEN > data_end) {
+                stat_inc(STAT_SIN_ANALIZAR);
                 return XDP_PASS;
+            }
             tipo = ((__u16)((__u8*)ip_start)[2] << 8) | ((__u8*)ip_start)[3];
             ip_start += VLAN_HLEN;
         }
     }
 
     // Verify IPv4
-    if (tipo != TIPO_IPV4)
+    if (tipo != TIPO_IPV4) {
+        stat_inc(tipo == TIPO_ARP || tipo == TIPO_LLDP || tipo < TIPO_MINIMO ? STAT_CONTROL_L2 : STAT_SIN_ANALIZAR);
         return XDP_PASS;
+    }
 
     // Verify IP header
-    if (ip_start + 20 > data_end)
+    if (ip_start + 20 > data_end) {
+        stat_inc(STAT_SIN_ANALIZAR);
         return XDP_PASS;
+    }
 
     __u8 *ip = (__u8*)ip_start;
 
-    if ((ip[0] >> 4) != 4)
+    /* version 4 y una cabecera de al menos 20 bytes: con menos, se leerian los puertos dentro de la propia cabecera IP */
+    if ((ip[0] >> 4) != 4 || (ip[0] & 0x0F) < 5) {
+        stat_inc(STAT_SIN_ANALIZAR);
         return XDP_PASS;
+    }
 
     /* [DDOS-KAGG-D273:COUNT] Conteo por victima ANTES del reserve: independiente del ring,
      * asi no hereda la perdida que queremos medir. Cuenta todo IPv4 de una

@@ -171,7 +171,7 @@
     "stepped_recent_s": 60.0
   },
   "config_avisos": {
-    "_doc": "[CONFIG-REGISTRO-D359] repetir_segundos: entero en [60, 86400], defecto 3600. Si algún campo no sale de este JSON (falta, es de otro tipo, está fuera de rango o rompe una regla con otro), el sniffer aplica su valor por defecto, lo dice al arrancar con [CONFIG-DEFAULT] y repite cada repetir_segundos una línea [CONFIG-RESUMEN] con los campos que hay que revisar. Con todo bien, no repite nada. Ausente o fuera de rango: 3600 con [CONFIG-DEFAULT] y el sniffer arranca igual.",
+    "_doc": "[CONFIG-REGISTRO-D359] repetir_segundos: entero en [60, 86400], defecto 3600. Si algún campo no sale de este JSON (falta, es de otro tipo, está fuera de rango o rompe una regla con otro), el sniffer aplica su valor por defecto, lo dice al arrancar con [CONFIG-DEFAULT] y repite cada repetir_segundos una línea [CONFIG-RESUMEN] con los campos que hay que revisar. Con todo bien, no lo repite. Cada repetir_segundos dice también, con [SIN-ANALIZAR], si han pasado tramas que no analiza (nada, si no ha habido más). Ausente o fuera de rango: 3600 con [CONFIG-DEFAULT] y el sniffer arranca igual.",
     "repetir_segundos": 3600
   },
   "flow_table": {
