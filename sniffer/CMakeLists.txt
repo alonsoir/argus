@@ -1245,6 +1245,8 @@ if(NOT USE_LIBPCAP)
     endif()
     target_link_libraries(${prueba} PRIVATE ${LIBBPF_LIBRARIES})
   endforeach()
+  add_executable(test_promiscuo tests/test_promiscuo.cpp)  # [PROMISCUO-D370] root; la lanza make test-sniffer-tramas
+  target_include_directories(test_promiscuo PRIVATE ${CMAKE_SOURCE_DIR}/include)
 endif()
 
 # ============================================================================

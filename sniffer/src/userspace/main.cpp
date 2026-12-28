@@ -14,6 +14,7 @@
 #include "fast_detector_config.hpp"
 #include "zmq_pool_manager.hpp"
 #include "ebpf_loader.hpp"
+#include "promiscuo.hpp"  // [PROMISCUO-D370]
 #include "ddos_kernel_reader.hpp"  // [DDOS-KREAD-D274:MAIN-INC]
 #include "ring_consumer.hpp"
 #include "thread_manager.hpp"
@@ -376,6 +377,15 @@ int main(int argc, char* argv[]) {
             return 1;
         }
 
+        // [PROMISCUO-D370] lo pone el sniffer, no la instalación. Si no puede, arranca igual y avisa
+        sniffer::Promiscuo promiscuo;
+        for (const auto& iface : destinos) {
+            const std::string motivo = promiscuo.activar(iface);
+            std::cout << (motivo.empty() ? "[PROMISCUO] comp=sniffer resultado=activado interfaz=" + iface + "\n"
+                                         : "[PROMISCUO] comp=sniffer resultado=fallo interfaz=" + iface + " motivo=\"" + motivo + "\"\n")
+                      << std::flush;
+        }
+
         int ring_fd = ebpf_loader.get_ringbuf_fd();
         if (ring_fd < 0) {
             ::sniffer::arranque::no_arranca("kernel_space.ebpf_program", g_config.kernel_space.ebpf_program, "json", "sin_ring",
@@ -564,6 +574,8 @@ int main(int argc, char* argv[]) {
                 [&] {
                     g_config.registro.escribir_resumen();
                     decir_sin_analizar();
+                    const std::string l = promiscuo.aviso();  // [PROMISCUO-D370]
+                    if (!l.empty()) std::cout << l + "\n" << std::flush;
                 },
                 sig);
             decir_sin_analizar();
