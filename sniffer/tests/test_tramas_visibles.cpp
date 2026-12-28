@@ -2,9 +2,12 @@
 // como venga la trama Ethernet. Contra el programa eBPF de verdad, con BPF_PROG_TEST_RUN (carga su propia copia: no toca el
 // sniffer en marcha). Root y kernel con BPF: make test-sniffer-tramas.
 //   1 sin etiqueta, con una (802.1Q, 802.1ad) y con dos: un evento, con las mismas direcciones, puertos, cabeceras y carga;
-//   2 con cada etiqueta, los 4096 identificadores de VLAN y las 8 prioridades;
+//   2 con cada etiqueta, sus 65536 valores (identificador, prioridad y DEI);
 //   3 y se cuenta en ddos_victims, una vez por paquete;
-//   4 una trama cortada en cualquier byte no da un evento con puertos inventados.
+//   4 una trama cortada en cualquier byte no da un evento con puertos inventados;
+//   5 [SIN-ANALIZAR-D369] ninguna trama se pierde en silencio: cada una suma uno en un contador, y solo en uno: evento,
+//     control de nivel 2 (ARP, LLDP, 802.3) o sin analizar. Con todos los tipos de Ethernet, y con cabeceras IP imposibles;
+//   6 [TRAMAS-LARGO-D370] la longitud del evento (en 1) y los bytes de ddos_victims no cuentan las etiquetas.
 // Uso: sudo ./test_tramas_visibles sniffer.bpf.o
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
@@ -16,7 +19,8 @@
 #include <string>
 #include <vector>
 
-#include "main.h"  // SimpleEvent, el mismo que lee el sniffer
+#include "main.h"          // SimpleEvent, el mismo que lee el sniffer
+#include "sin_analizar.hpp"  // las claves de los contadores
 
 using sniffer::SimpleEvent;
 
@@ -98,7 +102,8 @@ struct Prueba {
     bool integro(uint8_t proto) const {
         const auto& e = visto.ultimo;
         const size_t carga = std::strlen(kCarga);
-        return visto.eventos == 1 && e.protocol == proto && e.src_ip == 0xC6336407u && e.dst_ip == 0xC6336409u &&
+        const size_t largo = 14 + 20 + (proto == 6 ? 20 : 8) + carga;  // [TRAMAS-LARGO-D370] sin las etiquetas
+        return visto.eventos == 1 && e.packet_len == largo && e.protocol == proto && e.src_ip == 0xC6336407u && e.dst_ip == 0xC6336409u &&
                e.src_port == 40000 && e.dst_port == 443 && e.ip_header_len == 20 && e.l4_header_len == (proto == 6 ? 20 : 8) &&
                e.tcp_flags == (proto == 6 ? 0x18 : 0) && e.payload_len == carga && std::memcmp(e.payload, kCarga, carga) == 0;
     }
@@ -137,12 +142,15 @@ int main(int argc, char** argv) {
         bpf_object__close(o);
         return 2;
     }
+    struct Contado {
+        uint64_t paquetes, bytes;
+    };
     const auto victima = [&](uint8_t proto) {
         const struct {
             uint32_t ip, proto;
         } k = {0xC6336409u, proto};
-        uint64_t v[2] = {0, 0};
-        return bpf_map_lookup_elem(fd("ddos_victims"), &k, v) == 0 ? v[0] : uint64_t{0};
+        Contado v{0, 0};
+        return bpf_map_lookup_elem(fd("ddos_victims"), &k, &v) == 0 ? v : Contado{0, 0};
     };
 
     const std::vector<std::pair<std::string, std::vector<Etiqueta>>> casos{
@@ -155,9 +163,11 @@ int main(int argc, char** argv) {
     for (const uint8_t proto : {uint8_t{6}, uint8_t{17}}) {
         const std::string pr = proto == 6 ? "TCP, " : "UDP, ";
         for (const auto& [nombre, etiquetas] : casos) {
-            const uint64_t antes = victima(proto);
+            const Contado antes = victima(proto);
             comprueba(p.pasa(trama(etiquetas, proto)) && p.integro(proto), "1 " + pr + nombre + ": un evento, el mismo paquete");
-            comprueba(victima(proto) == antes + 1, "3 " + pr + nombre + ": contado una vez en ddos_victims");
+            const Contado ahora = victima(proto);
+            comprueba(ahora.paquetes == antes.paquetes + 1, "3 " + pr + nombre + ": contado una vez en ddos_victims");
+            comprueba(ahora.bytes == antes.bytes + trama({}, proto).size(), "6 " + pr + nombre + ": los bytes del paquete sin etiquetas");
         }
     }
     for (const unsigned tipo : {0x8100u, 0x88A8u}) {
@@ -176,6 +186,60 @@ int main(int argc, char** argv) {
         }
     }
     comprueba(inventados == 0, "4 cortada en cualquier byte: ningún evento con puertos inventados");
+
+    using sniffer::ClaveStat;
+    constexpr uint32_t kClaves = 6;
+    const auto contadores = [&] {
+        std::vector<uint64_t> v(kClaves, 0);
+        for (uint32_t i = 0; i < kClaves; ++i) (void)bpf_map_lookup_elem(fd("stats"), &i, &v[i]);
+        return v;
+    };
+    // pasa 'b' y dice qué contador sube; si no es exactamente uno, y de uno en uno, devuelve kClaves
+    const auto sube = [&](const Bytes& b) {
+        const auto antes = contadores();
+        const bool ok = p.pasa(b);
+        const auto despues = contadores();
+        uint32_t cual = kClaves, cuantos = 0;
+        for (uint32_t i = 0; i < kClaves; ++i)
+            if (despues[i] != antes[i]) {
+                cual = despues[i] == antes[i] + 1 ? i : kClaves;
+                ++cuantos;
+            }
+        return ok && cuantos == 1 ? cual : kClaves;
+    };
+    const auto clave = [](ClaveStat c) { return static_cast<uint32_t>(c); };
+    uint32_t mal_tipo = 0;
+    for (unsigned tipo = 0; tipo <= 0xFFFF; ++tipo) {
+        if (tipo == 0x8100 || tipo == 0x88A8) continue;  // etiquetas: casos 1 y 2
+        Bytes b = trama({}, 17);
+        b[12] = static_cast<uint8_t>(tipo >> 8);
+        b[13] = static_cast<uint8_t>(tipo & 0xFF);
+        const bool control = tipo < 0x0600 || tipo == 0x0806 || tipo == 0x88CC;
+        const uint32_t espera = tipo == 0x0800 ? clave(ClaveStat::eventos)
+                                : control      ? clave(ClaveStat::control_l2)
+                                               : clave(ClaveStat::sin_analizar);
+        if (sube(b) != espera || (tipo != 0x0800 && p.visto.eventos != 0)) ++mal_tipo;
+    }
+    comprueba(mal_tipo == 0, "5 los 65534 tipos de Ethernet que no son etiquetas, cada uno en su contador (mal: " + std::to_string(mal_tipo) + ")");
+    uint32_t mal_ip = 0;
+    for (unsigned primero = 0; primero <= 0xFF; ++primero) {
+        Bytes b = trama({}, 17);
+        b[14] = static_cast<uint8_t>(primero);  // versión y longitud de la cabecera
+        const bool vale = (primero >> 4) == 4 && (primero & 0x0F) >= 5;
+        const uint32_t c = sube(b);
+        const bool visto = c == clave(ClaveStat::eventos) || c == clave(ClaveStat::l4_truncado);
+        if (vale ? !visto : (c != clave(ClaveStat::sin_analizar) || p.visto.eventos != 0)) ++mal_ip;
+    }
+    comprueba(mal_ip == 0, "5 los 256 valores de versión y longitud de cabecera IP (mal: " + std::to_string(mal_ip) + ")");
+    comprueba(sube(trama({{0x88A8, 1}, {0x8100, 2}, {0x8100, 3}}, 17)) == clave(ClaveStat::sin_analizar),
+              "5 con tres etiquetas: sin analizar, y se cuenta");
+    uint32_t en_silencio = 0;
+    for (const auto& [nombre, etiquetas] : casos) {
+        const Bytes entera = trama(etiquetas, 17);
+        for (size_t n = 14; n <= entera.size(); ++n)
+            if (sube(Bytes(entera.begin(), entera.begin() + static_cast<std::ptrdiff_t>(n))) == kClaves) ++en_silencio;
+    }
+    comprueba(en_silencio == 0, "5 cortada en cualquier byte: también se cuenta (en silencio: " + std::to_string(en_silencio) + ")");
 
     ring_buffer__free(p.anillo);
     bpf_object__close(o);
