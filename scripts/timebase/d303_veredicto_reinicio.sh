@@ -105,12 +105,15 @@ set -- $(awk '
 SIN=$1; RES=$2; CR=$3; VB=$4; CV=$5
 # [REINICIO-R2-VICTIMA-D357] el CSV de estado copiado con el sniffer parado: "N/B", y si la victima del ataque esta
 # bajo presion. Las filas tienen que ser las que dice su cabecera. La IP va en el CSV como entero.
+# [DDOS-MEMORIA-D371] las columnas se buscan por su nombre en la linea "dst_ip,...": el v2 del fichero lleva una mas
 C=$D/ddos_victim_estado_parada.csv; CC="falta"; CATQ=0
 if [ "$MODO" != antes ] && [ -s "$C" ]; then
   set -- $(awk -F, -v V="$VICT" -v P="$PROTO" '
     BEGIN { split(V, o, "."); ip = ((o[1] * 256 + o[2]) * 256 + o[3]) * 256 + o[4]; filas = -1 }
     /^volcado_wall_ns=/ { if (match($0, /filas=[0-9]+/)) filas = substr($0, RSTART + 6, RLENGTH - 6) + 0; next }
-    NF == 5 && $1 ~ /^[0-9]+$/ { n++; if ($5 == 1) { b++; if ($1 + 0 == ip && $2 + 0 == P + 0) at = 1 } }
+    $1 == "dst_ip" { nc = NF; for (i = 1; i <= NF; i++) c[$i] = i; next }
+    nc && NF == nc && c["proto"] && c["bajo_presion"] && $1 ~ /^[0-9]+$/ {
+      n++; if ($(c["bajo_presion"]) == 1) { b++; if ($1 + 0 == ip && $(c["proto"]) + 0 == P + 0) at = 1 } }
     END { if (n + 0 != filas) print "incompleto 0"; else printf "%d/%d %d\n", n, b, at }' "$C")
   CC=$1; CATQ=$2
 fi
@@ -127,10 +130,11 @@ case "$MODO" in
             else ko "R2 restauracion (esperado $R2E, y 0 volcados de parada antes): $R2"; fi ;;
 esac
 if [ "$MODO" != antes ] && [ -s "$C" ]; then
-  awk -F, -v V="$VICT" -v P="$PROTO" 'NF == 5 && $1 ~ /^[0-9]+$/ && $5 == 1 {
+  awk -F, -v V="$VICT" -v P="$PROTO" '$1 == "dst_ip" { nc = NF; for (i = 1; i <= NF; i++) k[$i] = i; next }
+    nc && NF == nc && k["bajo_presion"] && $1 ~ /^[0-9]+$/ && $(k["bajo_presion"]) == 1 {
       a = $1 + 0; d = a % 256; a = int(a / 256); c = a % 256; a = int(a / 256); ip = int(a / 256) "." (a % 256) "." c "." d
-      if (!(ip == V && $2 + 0 == P + 0))
-        printf "[VEREDICTO] dato (no decide): otra victima bajo presion al parar: %s proto=%d ewma=%s seen=%s\n", ip, $2, $3, $4 }' "$C"
+      if (!(ip == V && $(k["proto"]) + 0 == P + 0))
+        printf "[VEREDICTO] dato (no decide): otra victima bajo presion al parar: %s proto=%d ewma=%s seen=%s\n", ip, $(k["proto"]), $(k["ewma"]), $(k["seen"]) }' "$C"
 fi
 
 # R3

@@ -2,22 +2,29 @@
 # [REINICIO-R2-VICTIMA-D357] test del R2 (modos ordenada y kill9) de d303_veredicto_reinicio.sh con logs fabricados,
 # con los formatos que escribe ddos_victim_board.hpp, y de que d300_reinicio_e2e.sh copia el CSV cuando debe.
 # El caso dos_bajo_presion es DAY357: 11 victimas, 2 bajo presion, bien restauradas; el R2 de antes fallaba.
-# Uso: bash test_d303_veredicto_r2.sh [VEREDICTO] [E2E]   (por defecto, los de esta carpeta)
+# [DDOS-MEMORIA-D371] La cabecera y las columnas del CSV fabricado se leen de ddos_victim_board.hpp, no se copian aqui: si el
+# sniffer cambia el formato, el caso una falla aqui (minutos) y no en lab-e2e (horas), como paso en DAY371 con la columna silencio.
+# Uso: bash test_d303_veredicto_r2.sh [VEREDICTO] [E2E] [HPP]   (por defecto, los de este repo)
 set -u
 export LC_ALL=C
 AQUI=$(dirname "$0")
 V=${1:-$AQUI/d303_veredicto_reinicio.sh}
 E=${2:-$AQUI/d300_reinicio_e2e.sh}
-for f in "$V" "$E"; do [ -f "$f" ] || { echo "no existe $f"; exit 2; }; done
+H=${3:-$AQUI/../../sniffer/include/ddos_victim_board.hpp}
+for f in "$V" "$E" "$H"; do [ -f "$f" ] || { echo "no existe $f"; exit 2; }; done
 TMP=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMP"' EXIT
+constante() { sed -n "s/.*constexpr const char\* $1 = \"\([^\"]*\)\".*/\1/p" "$H"; }
+CAB=$(constante kEstadoCabecera); COL=$(constante kEstadoColumnas)
+[ -n "$CAB" ] && [ -n "$COL" ] || { echo "no se leen kEstadoCabecera y kEstadoColumnas en $H"; exit 2; }
 total=0; bien=0
-NTP=3232261121,17,10.5,500   # 192.168.100.1 UDP, la victima del ataque (sin la columna bajo_presion)
+NTP=3232261121,17,10.5,500   # 192.168.100.1 UDP, la victima del ataque (sin las columnas bajo_presion y silencio)
 TCP=3232261121,6,1.0,400     # 192.168.100.1 TCP
 MGR=3232261132,6,30.25,900   # 192.168.100.12 TCP
 
 # fabrica CASO VOLCADO RESTAURADAS FILA... ; VOLCADO y RESTAURADAS: "N B", "" = sin esa linea, "partida" = linea cortada
-#   FILA: fila del CSV copiado; sin filas = sin copia. Entorno: CABECERA=N (filas= de la cabecera), SIN_PREVIO=N
+#   FILA: fila del CSV copiado (se le anade silencio=5); sin filas = sin copia. Entorno: CABECERA=N (filas= de la cabecera),
+#   SIN_PREVIO=N, COLUMNAS=... (otras columnas), COLA=... (lo que se anade a cada fila)
 fabrica() {
   local d=$TMP/$1 vol=$2 res=$3 f; shift 3
   mkdir -p "$d"
@@ -35,8 +42,8 @@ fabrica() {
     echo "[DDOS-ESTADO] volcado de parada: 11 victimas (0 bajo presion) en /x.csv"
   } > "$d/sniffer.log"
   [ $# -eq 0 ] && return 0
-  { echo "argus-ddos-victim-estado v2"; echo "volcado_wall_ns=1797369866000000000 interval_ms=1000 filas=${CABECERA:-$#}"
-    echo "dst_ip,proto,ewma,seen,bajo_presion"; printf '%s\n' "$@"; } > "$d/ddos_victim_estado_parada.csv"
+  { echo "$CAB"; echo "volcado_wall_ns=1797369866000000000 interval_ms=1000 filas=${CABECERA:-$#}"
+    echo "${COLUMNAS:-$COL}"; printf "%s${COLA-,5}\n" "$@"; } > "$d/ddos_victim_estado_parada.csv"
 }
 
 # caso NOMBRE MODO PASA|FALLA TEXTO : codigo de salida del veredicto, linea del R2 y un texto en la salida
@@ -68,6 +75,9 @@ fabrica no_restaura "3 1" "" $NTP,1 $TCP,0 $MGR,0;         caso no_restaura orde
 SIN_PREVIO=2 fabrica en_frio "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0; caso en_frio ordenada FALLA "sin_estado_previo=2"
 fabrica k_con_volcado "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0;    caso k_con_volcado kill9 FALLA "volcados_antes_de_restaurar=1"
 fabrica sin_volcado "" "3 1" $NTP,1 $TCP,0 $MGR,0;         caso sin_volcado ordenada FALLA "volcados_antes_de_restaurar=0"
+COLUMNAS=dst_ip,proto,ewma,seen,bajo_presion COLA="" fabrica sin_silencio "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0; caso sin_silencio ordenada PASA "csv_parado=3/1"
+COLA="" fabrica fila_corta "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0; caso fila_corta ordenada FALLA "csv_parado=incompleto"
+COLA=,1 fabrica silencio_1 "3 1" "3 1" $NTP,0 $TCP,1 $MGR,0; caso silencio_1 ordenada FALLA "bajo presion en el csv=0"
 
 # el E2E: borra la copia vieja al empezar y copia con el sniffer parado, antes de volver a arrancarlo
 total=$((total + 1))
