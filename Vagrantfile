@@ -316,10 +316,9 @@ Vagrant.configure("2") do |config|
       # 2. Configurar IP forwarding para gateway mode
       echo "🌐 Activando IP forwarding para gateway mode..."
       sysctl -w net.ipv4.ip_forward=1
-      sysctl -w net.ipv6.conf.all.forwarding=1
+      # [IPV6-REENVIO-D371] solo IPv4: aRGus no activa el reenvío IPv6
       if ! grep -q "net.ipv4.ip_forward=1" /etc/sysctl.conf; then
         echo "net.ipv4.ip_forward=1" >> /etc/sysctl.conf
-        echo "net.ipv6.conf.all.forwarding=1" >> /etc/sysctl.conf
       fi
 
       # 3. CRITICAL: Disable rp_filter (prevents routing issues)

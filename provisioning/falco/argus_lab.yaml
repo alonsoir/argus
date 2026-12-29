@@ -68,8 +68,7 @@
       (proc.exepath in (/usr/sbin/ipset, /usr/bin/ip) or
        (proc.exepath = /usr/sbin/xtables-nft-multi and proc.name in (iptables, iptables-save, iptables-restor)))) or
     (proc.pexepath glob "/vagrant/sniffer/build-*/sniffer" and proc.exepath = /usr/bin/dash and
-      proc.cmdline in ("sh -c sysctl -w net.ipv4.ip_forward=1 > /dev/null 2>&1",
-                       "sh -c sysctl -w net.ipv6.conf.all.forwarding=1 > /dev/null 2>&1"))
+      proc.cmdline = "sh -c sysctl -w net.ipv4.ip_forward=1 > /dev/null 2>&1")
 
 - rule: argus_lab_hijo_inesperado
   desc: Un componente de aRGus, etcd o Vault lanza un proceso que no está en la lista medida (posible ejecución de órdenes)
