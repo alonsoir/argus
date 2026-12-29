@@ -131,11 +131,7 @@ void DualNICManager::enable_ip_forwarding() {
     } else {
         std::cerr << "  ⚠️  Failed to enable IPv4 forwarding (may need sudo)" << std::endl;
     }
-
-    ret = system("sysctl -w net.ipv6.conf.all.forwarding=1 > /dev/null 2>&1");
-    if (ret == 0) {
-        std::cout << "  ✅ IPv6 forwarding enabled" << std::endl;
-    }
+    // [IPV6-REENVIO-D371] el reenvío IPv6 no se activa aquí (ni se apaga si lo encendió el administrador)
 }
 
 void DualNICManager::log_configuration() const {

@@ -1337,6 +1337,13 @@ test-json-desplegados:
 	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
 	  vagrant ssh defender -c "cd /tmp && sudo python3 -I /vagrant/scripts/despliegue/test_json_desplegados.py" < /dev/null
 
+# [IPV6-REENVIO-D371] aRGus no activa el reenvío IPv6: ni el código lo pide ni el defender lo tiene con el sniffer en marcha.
+# Primero, la comprobación contra un vagrant falso (sin VMs); después, el defender de verdad (necesita el pipeline arriba).
+.PHONY: test-ipv6-sin-reenvio
+test-ipv6-sin-reenvio:
+	@bash scripts/testing/test_ipv6_sin_reenvio.sh
+	@bash scripts/testing/ipv6_sin_reenvio.sh ansible/inventory/group_vars/all.yml
+
 # [INVENTARIO-FUERA-D315] preproducción/producción: el inventario NO está en este repo (es público). Uso:
 #   make deploy-configs-prod INVENTARIO=/ruta/fuera/del/repo/hosts.yml   (forma: ansible/inventory/ejemplo-preprod/)
 deploy-configs-prod:
@@ -1431,6 +1438,8 @@ emecas:
 	@$(EMECAS_PASO) test-argus-deploy -- $(MAKE) test-argus-deploy
 	@# [JSON-DESPLEGADOS-D367] el pipeline corre con lo que despliega Ansible, no con enlaces al repo
 	@$(EMECAS_PASO) test-json-desplegados -- $(MAKE) test-json-desplegados
+	@# [IPV6-REENVIO-D371] con el pipeline en marcha: es el sniffer quien lo activaba
+	@$(EMECAS_PASO) test-ipv6-sin-reenvio -- $(MAKE) test-ipv6-sin-reenvio
 	@$(EMECAS_PASO) test-pki-nodos -- $(MAKE) test-pki-nodos
 	@# [EMECAS-PLANO-CONTROL-D327] DEBT-EMECAS-PLANO-CONTROL-001 (decisión de Alonso DAY326): el clúster etcd de verdad y
 	@# su reinicio de uno en uno, en cada EMECAS. Medido DAY327: 55 s y 198 s; 0 CRITICAL de Falco; sus trazas Notice
