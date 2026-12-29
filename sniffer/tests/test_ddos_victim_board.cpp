@@ -375,9 +375,9 @@ int main() {
         const float r2 = k.lookup(GW, UDP).rate_ratio;
         CHECK(r1 > 5.0f && r1 < 5.2f);
         CHECK(r2 > 5.0f);
-        // 11d. 100 ventanas sin trafico: la EWMA decae a ~0 -> ratio = 100 / suelo
+        // 11d. 100 ventanas sin trafico: la EWMA no cambia -> el mismo ratio que antes del hueco [DDOS-SILENCIO-D370]
         k.publish_window(143, win1s(143, 100, GW));
-        CHECK(std::fabs(k.lookup(GW, UDP).rate_ratio - 10.0f) < 0.01f);
+        CHECK(std::fabs(k.lookup(GW, UDP).rate_ratio - r2) < 1e-4f);
         std::printf("H2: 11c r1=%.4f r2=%.4f\n", static_cast<double>(r1), static_cast<double>(r2));
     }
 
@@ -437,7 +437,7 @@ int main() {
     }
 
     // 13. [DDOS-ETAPA1-D298] EWMA congelada en bajo_presion, entrada fria por abs_pps (defecto 200),
-    //     ventana sin trafico = pps 0, estado de la victima en el tablero
+    //     una ventana sin trafico termina el episodio, estado de la victima en el tablero
     {
         namespace dd = ::argus::ddos;
         auto win1s = [](uint64_t i, uint64_t pkts, uint32_t ip) {
@@ -503,7 +503,7 @@ int main() {
         // 13d. victima ausente de la instantanea: estado NORMAL (sin trafico no hay presion)
         CHECK(b.lookup(DNS, UDP).estado == dd::VictimEwmaEstado::Normal);
         // 13e. un hueco sin trafico termina el episodio: 40 ventanas a 20, entra con 100, 5 ventanas
-        //      sin trafico y vuelve a 20 -> ratio 20 / (19,70 * 0,9^5) = 1,72 < k_in: NORMAL
+        //      sin trafico y vuelve a 20 -> ratio 20 / 19,70 = 1,015: NORMAL
         DdosVictimBoard g;
         for (uint64_t i = 1; i <= 40; ++i) g.publish_window(i, win1s(i, 20, GW));
         g.publish_window(41, win1s(41, 100, GW));
@@ -512,10 +512,42 @@ int main() {
         const auto g_47 = g.lookup(GW, UDP);
         CHECK(g_41.estado == dd::VictimEwmaEstado::BajoPresion);
         CHECK(g_47.estado == dd::VictimEwmaEstado::Normal);
-        CHECK(std::fabs(g_47.rate_ratio - 1.72f) < 0.01f);
+        CHECK(std::fabs(g_47.rate_ratio - 1.015f) < 0.01f);
         std::printf("ETAPA1: 13a a_min=%.4f 13b f_min=%.4f 13c b_40=%.4f 13e g_47=%.4f\n",
                     static_cast<double>(a_min), static_cast<double>(f_min), static_cast<double>(b_40),
                     static_cast<double>(g_47.rate_ratio));
+    }
+
+    // 16. [DDOS-SILENCIO-D370] un corte no ensena: victima estable de 55 pps, cortes de 11 s, 180 s y casi una hora
+    {
+        namespace dd = ::argus::ddos;
+        auto win1s = [](uint64_t i, uint64_t pkts, uint32_t ip) {
+            DdosWindow w = make_window(i * 1'000'000'000ULL, (i + 1) * 1'000'000'000ULL);
+            if (pkts) w.victims.push_back({ip, 6u, pkts, pkts * 482});
+            return w;
+        };
+        for (const uint64_t corte : {uint64_t{11}, uint64_t{180}, uint64_t{3500}}) {
+            // 16a. el trafico vuelve como estaba: ni entra en presion ni cambia el ratio
+            // 16b. vuelve con un ataque de 300 pps: entra en la primera ventana, y al cesar el ataque sale
+            DdosVictimBoard igual, ataque;
+            for (uint64_t i = 1; i <= 300; ++i) {
+                igual.publish_window(i, win1s(i, 55, GW));
+                ataque.publish_window(i, win1s(i, 55, GW));
+            }
+            const uint64_t v = 301 + corte;
+            bool nunca = true, siempre = true;
+            for (uint64_t i = v; i < v + 60; ++i) {
+                igual.publish_window(i, win1s(i, 55, GW));
+                const auto r = igual.lookup(GW, 6u);
+                if (r.estado != dd::VictimEwmaEstado::Normal || std::fabs(r.rate_ratio - 1.0f) > 0.01f) nunca = false;
+                ataque.publish_window(i, win1s(i, 300, GW));
+                if (ataque.lookup(GW, 6u).estado != dd::VictimEwmaEstado::BajoPresion) siempre = false;
+            }
+            ataque.publish_window(v + 60, win1s(v + 60, 55, GW));
+            CHECK(nunca);
+            CHECK(siempre);
+            CHECK(ataque.lookup(GW, 6u).estado == dd::VictimEwmaEstado::Normal);
+        }
     }
 
     if (g_fail) {

@@ -42,7 +42,7 @@ static_assert(victim_pps(50, 500) == 100.0f, "50 pkts en 0,5 s");
 // [DDOS-HYST-D291] Histeresis: estado bajo_presion por victima. Entra con ratio >= k_in
 // (solo clave caliente), sale con ratio < k_out. [DDOS-ETAPA1-D298] Dentro, la EWMA se CONGELA (antes
 // aprendia con alfa lento 1/tau_s y absorbia un ataque sostenido en ~15-25 min, medido DAY297-298); una
-// clave FRIA entra con pps >= abs_pps; una ventana sin trafico cuenta como pps 0. Medido DAY291: sin
+// clave FRIA entra con pps >= abs_pps; una ventana sin trafico termina el episodio y no toca la EWMA. Medido DAY291: sin
 // histeresis un flood de 7x
 // desaparecia en ~5 s por UNA ventana de jitter (ratio 4,95 < 5). Offline (18 dias, 83
 // arranques): k_in=3, k_out=1,5, tau=3600 s sostienen 30 y 60 pps los 90 s y cuestan 33
@@ -117,9 +117,10 @@ inline VictimEwmaEstado victim_ewma_estado(const VictimEwmaState& s, const Victi
 }
 
 // Un paso por ventana en que la victima aparece. Devuelve el ratio de ESTA ventana contra la EWMA previa.
-// [DDOS-ETAPA1-D298] Las ventanas sin trafico entre medias cuentan como pps 0: fuera de bajo_presion decaen con
-// alpha; dentro, la primera da ratio 0 < k_out (el episodio termina) y el resto decae con alpha. Dentro de
-// bajo_presion la EWMA no cambia (congelada: no aprende del trafico de presion). Entrada: clave caliente con
+// [DDOS-SILENCIO-D370] Las ventanas sin trafico terminan el episodio, si lo habia, y no ensenan nada: la EWMA se queda como
+// estaba. Antes contaban como pps 0 y la bajaban: tras un corte de 11 s, una victima estable de 30 pps o mas volvia con
+// ratio >= k_in, entraba en bajo_presion con la base por los suelos y ya no salia (medido DAY370).
+// [DDOS-ETAPA1-D298] Dentro de bajo_presion la EWMA no cambia (congelada: no aprende del trafico de presion). Entrada: clave caliente con
 // ratio >= k_in; clave fria (seen < warm_windows) con pps >= abs_pps.
 // Si la clave reaparece tras mas de evict_windows, empieza de cero (igual que el arnes offline).
 inline double victim_ewma_step(VictimEwmaState& s, uint64_t seq, double pps,
@@ -129,10 +130,7 @@ inline double victim_ewma_step(VictimEwmaState& s, uint64_t seq, double pps,
     if (s.seen > 0) {
         const uint64_t gap = (seq > s.last_seq) ? (seq - s.last_seq) : 1;
         prior = s.ewma;
-        if (gap > 1) {
-            s.bajo_presion = false;  // ventanas sin trafico = pps 0 < k_out: el episodio termino
-            for (uint64_t i = 1; i < gap; ++i) prior *= (1.0 - p.alpha);
-        }
+        if (gap > 1) s.bajo_presion = false;  // ventanas sin trafico = pps 0 < k_out: el episodio termino
     }
     const double ratio = pps / (prior > p.floor_pps ? prior : p.floor_pps);
     const bool fria = s.seen < p.warm_windows;
