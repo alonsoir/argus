@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY370 (sigue de DAY369)
+# aRGus NDR — prompt de continuidad DAY371 (sigue de DAY370)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -15,6 +15,14 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY370** (detalle en `docs/BACKLOG.md`, sección DAY370): main en el merge del PR de docs; antes, `f57c22f2` (merge del #329). Tres PR
+  apilados con un EMECAS+++ **VERDE en 5h51m21s** sobre `77a07fedb` (88 pasos).
+  - **#327 y #328**: DEBT-SNIFFER-TRAMAS-001, abierta y **CERRADA**. El sensor ve las tramas con VLAN; lo que no analiza, `[SIN-ANALIZAR]`.
+  - **#329**: DEBT-SNIFFER-PROMISCUO-001, abierta y **CERRADA**. El modo promiscuo lo pone el sniffer.
+  - DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001: diseño acordado y simulado (queda el 9,69 % de las filas); falta programarlo.
+  - Nuevas: DEBT-LOG-HORA-001 y BACKLOG-RESEARCH-HERRAMIENTAS-INCIDENTE-001 (baja).
+  - Ramas mergeadas (borrar en local): `fix/d369-sniffer-tramas`, `fix/d369-sniffer-sin-analizar` y `fix/d370-sniffer-promiscuo`. Archivo:
+    `archivo/parcheadores-d370`. Lab: el del EMECAS verde de `77a07fedb`.
 - **DAY369** (detalle en `docs/BACKLOG.md`, sección DAY369): main en el merge del PR de docs; antes, `61fcc0e5` (merge del #325). Cinco PR en dos
   pilas, con dos EMECAS+++ **VERDES**: 5h22m36s sobre `7b31872c` (85 pasos) y **5h46m32s sobre `a8403f2b`** (87 pasos).
   - **#321 y #322**: DEBT-PLUGIN-LOADER-TESTS-SIN-COMPILAR-001 y DEBT-SNIFFER-FLOW-UID-TCP-LARGA-001, **CERRADAS**. Un flujo, un `flow_uid`.
@@ -374,8 +382,8 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY362)
 -1. **Lo primero, con prioridad ALTA y antes de ransomware** (decisión de Alonso DAY369):
-   a. **Lo que dice la nota privada de Alonso para DAY370** (fuera del repo; la pega él junto a este prompt). Si no la pega, pedírsela.
-   b. **DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001**: resumir el Raft sin dejar de verlo; diseño antes que código.
+   a. **Lo que dice la nota privada de Alonso para DAY371** (fuera del repo; la pega él junto a este prompt). Si no la pega, pedírsela.
+   b. **DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001**: resumir el Raft sin dejar de verlo; diseño acordado DAY370, falta el código (en ml-detector).
 0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362): HECHO** (DAY363 a DAY367; puntos a, b, b2, c, d y e).
    **Por colocar en el orden** (pedido por Alonso DAY364 y DAY365): DEBT-EMECAS-MAQUINA-PROPIA-001 (el PR con lo que depende de
    macOS, hecho, #309; falta la máquina), DEBT-EMECAS-ANFITRION-POR-PASO-001 (qué escribe tanto en el disco) y
@@ -481,7 +489,10 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     primero, con el hardware del laboratorio, para aprender a hacerlo. El ADR junta ADR-041, ADR-034, ADR-006,
     BACKLOG-BENCHMARK-CAPACITY-001, el barrido de `flow_table` y los rangos provisionales de DAY360 y DAY361.
 
-## Lecciones medidas (DAY334-369)
+## Lecciones medidas (DAY334-370)
+- **Una regla simulada se prueba con un ataque de verdad antes de darla por buena** (DAY370, el resumen del bronce: dos versiones fallidas).
+- **Lo que hace el lab por el sniffer esconde lo que le falta en producción** (DAY370, el modo promiscuo).
+- **Una medida que cambia el lab puede provocar lo que se mide después** (DAY370): apuntar la hora de cada cambio.
 - **Lo que un sensor deja de mirar lo acaba eligiendo el atacante** (DAY369, `capture.filter`): una exclusión «por ruido» es un hueco.
 - **Un test fuera del EMECAS se pudre** (DAY369: `test-plano-control`, en rojo desde DAY334).
 - **«Menor» se dice después de leer el código**, no por el título de la deuda (DAY369, el JSON estricto).
@@ -857,7 +868,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY369 #323+#324+#325 5h46m (87 pasos), #321+#322 5h22m (85 pasos); DAY368 #317+#318+#319 5h26m (85 pasos); DAY367 #312+#313+#314+#315 5h14m (82 pasos); DAY366 #307+#308+#309 5h00m (80 pasos); DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY370 #327+#328+#329 5h51m (88 pasos); DAY369 #323+#324+#325 5h46m (87 pasos), #321+#322 5h22m (85 pasos); DAY368 #317+#318+#319 5h26m (85 pasos); DAY367 #312+#313+#314+#315 5h14m (82 pasos); DAY366 #307+#308+#309 5h00m (80 pasos); DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;

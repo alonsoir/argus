@@ -11,6 +11,16 @@
 
 ---
 
+## A note on the name: not QoSient's Argus
+
+**aRGus NDR is not related to, derived from, affiliated with or endorsed by [Argus](https://openargus.org/)**, the network flow monitoring system by Carter Bullard and QoSient, LLC, open source since the 1990s and packaged in Debian. If you were looking for that project, please go to [openargus.org](https://openargus.org/) or [github.com/openargus](https://github.com/openargus).
+
+On 28 December 2026 we realised that the two names collide, in the same field. We chose ours for Argus Panoptes, the hundred-eyed giant of Greek mythology, simply because we liked it, and we did not check properly whether it was taken. The clue was in front of us: the labelled flows of the CTU-13 dataset that we use as ground truth are generated with QoSient's Argus, and we did not make the connection. There was no intention to infringe on their intellectual property or to benefit from their reputation, and we apologise for any confusion.
+
+**We intend to rename this project**, here and in the next revision of the [paper](https://arxiv.org/abs/2604.04952). Until then, "aRGus" in this repository and in the paper means this project, except where the CTU-13 label files (`.binetflow`) are described.
+
+---
+
 ## What this is
 
 aRGus NDR is a reproducible pipeline that drives network traffic through **four heterogeneous sensors** and correlates what they see into a queryable graph:
