@@ -105,6 +105,9 @@ al parar. Al arrancar lo restaura, para que un reinicio en mitad de un ataque no
 estado, todas las víctimas arrancan en frío y un ataque por debajo de `ddos_victim_ewma_abs_pps` se
 aprendería como tráfico normal.
 
+Una víctima ya conocida se recuerda aunque esté apagada (`ddos_victim_memoria_ventanas`, 35 días por defecto); una que
+apenas se ha visto, una hora. El tiempo con el sniffer parado también cuenta.
+
 Líneas de `sniffer.log`:
 
 - `[DDOS-ESTADO] restauradas N víctimas (M bajo presión) ..., volcado de hace X s`: normal.
@@ -114,6 +117,9 @@ Líneas de `sniffer.log`:
 - `[DDOS-ESTADO] AVISO no se pudo volcar ...`: se repite en cada intento fallido. Causas: permisos o disco
   lleno en el directorio de `ddos_victim_estado_ruta`. Corregirlo; el sniffer sigue protegiendo, pero un
   reinicio dejaría las víctimas en frío.
+- `[DDOS-ESTADO] AVISO tabla de victimas llena: olvidadas N ...`: hay más víctimas que `ddos_victim_memoria_max`. Se
+  olvidan primero las que apenas se han visto y después las que más tiempo llevan sin tráfico. Si la red es
+  grande, subir el tope. Si no lo es, alguien está enviando tráfico a muchas direcciones distintas: investigarlo.
 - `[DDOS-ESTADO] AVISO estado previo descartado (motivo)`: el sniffer arranca en frío. Según el motivo:
   - `caducado`: el sniffer estuvo parado más de `ddos_victim_estado_max_edad_ventanas`. Normal tras una
     parada larga.
@@ -121,7 +127,9 @@ Líneas de `sniffer.log`:
     horaria (chrony; en el laboratorio, `make lab-clock-step`).
   - `interval_ms del volcado distinto del actual`: se cambió `ddos_kernel_agg_interval_ms`. Esperado una
     vez tras el cambio.
-  - `cabecera desconocida`, `columnas desconocidas`, `fila N mal formada`, `filas leídas distintas`: el
+  - `cabecera desconocida`: normal una sola vez, al actualizar desde una versión anterior a DAY371. Si no es
+    ese caso, como el siguiente.
+  - `columnas desconocidas`, `fila N mal formada`, `filas leídas distintas`: el
     fichero está dañado o lo ha modificado alguien. **Guardar una copia para investigarlo** y abrir
     incidencia: un fichero manipulado podría intentar cegar la detección (la firma del fichero está
     pendiente, DEBT-DDOS-STATE-HMAC-001). El sniffer ya lo ha descartado y sigue en frío.

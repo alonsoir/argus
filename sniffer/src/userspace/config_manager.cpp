@@ -438,6 +438,9 @@ namespace {
     p.floor_pps = real("ddos_victim_ewma_floor_pps", d.floor_pps, dd::kVictimEwmaFloorMin, dd::kVictimEwmaFloorMax);
     p.evict_windows = entero("ddos_victim_ewma_evict_windows", d.evict_windows, dd::kVictimEwmaEvictMin,
                              dd::kVictimEwmaEvictMax);
+    p.memoria_ventanas = entero("ddos_victim_memoria_ventanas", d.memoria_ventanas, dd::kVictimMemoriaMin,
+                                dd::kVictimMemoriaMax);  // [DDOS-MEMORIA-D371]
+    p.memoria_max = entero("ddos_victim_memoria_max", d.memoria_max, dd::kVictimMemoriaTopeMin, dd::kVictimMemoriaTopeMax);
     p.arranque_ventanas = entero("ddos_victim_arranque_ventanas", d.arranque_ventanas, dd::kVictimArranqueVentanasMin,
                                  dd::kVictimArranqueVentanasMax);  // [DDOS-ESTADO-ARRANQUE-D299]
     p.estado_volcado_ventanas = entero("ddos_victim_estado_volcado_ventanas", d.estado_volcado_ventanas,
@@ -451,6 +454,7 @@ namespace {
     std::cout << "[DDOS-HYST] ewma alpha=" << p.alpha << " bajo_presion=congelada abs_pps=" << p.abs_pps
               << " k_in=" << p.k_in << " k_out=" << p.k_out << " warm=" << p.warm_windows
               << " floor_pps=" << p.floor_pps << " evict=" << p.evict_windows
+              << " memoria_ventanas=" << p.memoria_ventanas << " memoria_max=" << p.memoria_max
               << " interval_ms=" << p.interval_ms << " arranque_ventanas=" << p.arranque_ventanas
               << " estado_ruta=" << p.estado_ruta << " volcado_ventanas=" << p.estado_volcado_ventanas
               << " max_edad_ventanas=" << p.estado_max_edad_ventanas

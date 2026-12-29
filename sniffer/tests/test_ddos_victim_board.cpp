@@ -88,13 +88,13 @@ int main() {
             std::ofstream o(ruta, std::ios::trunc);
             o << txt;
         };
-        const std::string cab = "argus-ddos-victim-estado v1\n";
-        const std::string col = "dst_ip,proto,ewma,seen,bajo_presion\n";
+        const std::string cab = "argus-ddos-victim-estado v2\n";
+        const std::string col = "dst_ip,proto,ewma,seen,bajo_presion,silencio\n";
         auto meta = [&](uint64_t wall, const char* iv, int filas) {
             return "volcado_wall_ns=" + std::to_string(wall) + " interval_ms=" + iv + " filas=" +
                    std::to_string(filas) + "\n";
         };
-        const std::string filas2 = "3232261121,17,10.5,5,1\n3232261132,6,30.25,100,0\n";  // .1 UDP, .12 TCP
+        const std::string filas2 = "3232261121,17,10.5,5,1,0\n3232261132,6,30.25,100,0,0\n";  // .1 UDP, .12 TCP
         const uint64_t k1 = ::sniffer::ddos_victim_key(0xC0A86401u, 17u);
         const uint64_t k2 = ::sniffer::ddos_victim_key(0xC0A8640Cu, 6u);
         // 15a ida y vuelta: seen promovido a warm, bajo_presion y ewma conservados, last_seq a 0
@@ -139,9 +139,9 @@ int main() {
         CHECK(!b3.restaurar_estado(f3, W + H, 24 * H).ok);
         escribe(f3, cab + meta(W, "1000", 3) + col + filas2);
         CHECK(!b3.restaurar_estado(f3, W + H, 24 * H).ok);
-        escribe(f3, cab + meta(W, "1000", 1) + col + "3232261121,17,nan,5,1\n");
+        escribe(f3, cab + meta(W, "1000", 1) + col + "3232261121,17,nan,5,1,0\n");
         CHECK(!b3.restaurar_estado(f3, W + H, 24 * H).ok);
-        escribe(f3, cab + meta(W, "1000", 1) + col + "3232261121,17,10.5,5,1 x\n");
+        escribe(f3, cab + meta(W, "1000", 1) + col + "3232261121,17,10.5,5,1,0 x\n");
         CHECK(!b3.restaurar_estado(f3, W + H, 24 * H).ok);
         escribe(f3, cab + meta(W, "500", 2) + col + filas2);
         r = b3.restaurar_estado(f3, W + H, 24 * H);
@@ -196,8 +196,8 @@ int main() {
             std::ofstream o(ruta, std::ios::trunc);
             o << txt;
         };
-        const std::string cab = "argus-ddos-victim-estado v1\n", col = "dst_ip,proto,ewma,seen,bajo_presion\n";
-        const std::string filas2 = "3232261121,17,10.5,5,1\n3232261132,6,30.25,100,0\n";  // .1 UDP bajo presion, .12 TCP
+        const std::string cab = "argus-ddos-victim-estado v2\n", col = "dst_ip,proto,ewma,seen,bajo_presion,silencio\n";
+        const std::string filas2 = "3232261121,17,10.5,5,1,0\n3232261132,6,30.25,100,0,0\n";  // .1 UDP bajo presion, .12 TCP
         auto meta = [&](const char* iv) {
             return "volcado_wall_ns=" + std::to_string(ahora - 2000000000ULL) + " interval_ms=" + iv + " filas=2\n";
         };
@@ -548,6 +548,123 @@ int main() {
             CHECK(siempre);
             CHECK(ataque.lookup(GW, 6u).estado == dd::VictimEwmaEstado::Normal);
         }
+    }
+
+    // 17. [DDOS-MEMORIA-D371] una victima con historia se recuerda aunque este apagada; las demas, una hora
+    {
+        namespace dd = ::argus::ddos;
+        using E = dd::VictimEwmaEstado;
+        const std::string dir = "/tmp/argus_d371_memoria_test";
+        std::filesystem::remove_all(dir);
+        std::filesystem::create_directories(dir);
+        constexpr uint64_t DIA = 86400, S = 1'000'000'000ULL;
+        const uint64_t K = ddos_victim_key(GW, 6u);
+        const auto ventana = [](DdosVictimBoard& b, uint64_t i, uint64_t pkts, uint32_t ip) {
+            DdosWindow w = make_window(i * S, (i + 1) * S);
+            if (pkts) w.victims.push_back({ip, 6u, pkts, pkts * 482});
+            b.publish_window(i, w);
+        };
+        // servidor que sube hasta pps (300: mas que abs_pps) y se queda
+        const auto servidor = [&](DdosVictimBoard& b, uint64_t ventanas, uint64_t pps) {
+            for (uint64_t i = 1; i <= ventanas; ++i) {
+                ventana(b, i, i <= 60 ? pps * i / 60 + 1 : pps, GW);  // sube poco a poco: se aprende sin presion
+            }
+        };
+        const auto tras = [&](uint64_t silencio, uint64_t vuelve) {
+            DdosVictimBoard b;
+            servidor(b, 300, 300);
+            CHECK(b.lookup(GW, 6u).estado == E::Normal);
+            const uint64_t v = 300 + silencio;
+            ventana(b, v / 60 * 60, 0, GW);  // una limpieza en medio
+            ventana(b, v, vuelve, GW);
+            return b.lookup(GW, 6u).estado;
+        };
+        // 17a mantenimiento de dos horas, y 34 dias: vuelve como estaba, y un ataque a la vuelta se ve
+        CHECK(tras(7200, 300) == E::Normal);
+        CHECK(tras(34 * DIA, 300) == E::Normal);
+        CHECK(tras(7200, 1000) == E::BajoPresion);
+        CHECK(tras(34 * DIA, 1000) == E::BajoPresion);
+        // 17b a los 36 dias esta olvidada: es una desconocida de 300 pps
+        CHECK(tras(36 * DIA, 300) == E::BajoPresion);
+        // 17c sin historia (10 ventanas), una hora como siempre
+        for (const uint64_t silencio : {uint64_t{3000}, uint64_t{3700}}) {
+            DdosVictimBoard b;
+            for (uint64_t i = 1; i <= 10; ++i) ventana(b, i, 20, GW);
+            ventana(b, (10 + silencio) / 60 * 60, 0, GW);
+            CHECK(b.estado_ewma(K).has_value() == (silencio == 3000));
+        }
+        // 17d reiniciar no alarga la memoria: 20 dias callada + 10 parado + 4 = recordada; + 6 = olvidada
+        const uint64_t W = 1700000000000000000ULL;
+        std::string err;
+        {
+            DdosVictimBoard b;
+            servidor(b, 300, 300);
+            ventana(b, 300 + 20 * DIA, 0, GW);
+            CHECK(b.volcar_estado(dir + "/d.csv", W, err));
+            for (const uint64_t dias : {uint64_t{4}, uint64_t{6}}) {
+                DdosVictimBoard c;
+                CHECK(c.restaurar_estado(dir + "/d.csv", W + 10 * DIA * S, 35 * DIA * S).ok);
+                ventana(c, 2, 0, GW);
+                ventana(c, dias * DIA, 0, GW);
+                CHECK(c.estado_ewma(K).has_value() == (dias == 4));
+            }
+        }
+        // 17e ni regala historia: 10 ventanas vistas y un reinicio siguen siendo 10
+        {
+            DdosVictimBoard b, c, d;
+            for (uint64_t i = 1; i <= 10; ++i) ventana(b, i, 20, GW);
+            CHECK(b.volcar_estado(dir + "/e.csv", W, err));
+            CHECK(c.restaurar_estado(dir + "/e.csv", W + S, DIA * S).ok);
+            CHECK(c.volcar_estado(dir + "/e2.csv", W + 2 * S, err));  // y otro reinicio encima
+            CHECK(d.restaurar_estado(dir + "/e2.csv", W + 3 * S, DIA * S).ok);
+            for (uint64_t i = 2; i <= 11; ++i) ventana(d, i, 20, GW);  // 20 vistas de verdad
+            const auto s = d.estado_ewma(K);
+            CHECK(s && !dd::victim_ewma_con_historia(*s, d.ewma_params()));
+            ventana(d, 3720, 0, GW);
+            CHECK(!d.estado_ewma(K));
+            for (uint64_t i = 3721; i <= 3750; ++i) ventana(d, i, 20, GW);  // 30: ya tiene
+            const auto h = d.estado_ewma(K);
+            CHECK(h && dd::victim_ewma_con_historia(*h, d.ewma_params()));
+        }
+        // 17f atacada al parar, aunque sea nueva: tres horas parado no la olvidan
+        {
+            DdosVictimBoard b, c;
+            for (uint64_t i = 1; i <= 10; ++i) ventana(b, i, i <= 5 ? 50 : 250, GW);
+            CHECK(b.lookup(GW, 6u).estado == E::BajoPresion);
+            CHECK(b.volcar_estado(dir + "/f.csv", W, err));
+            CHECK(c.restaurar_estado(dir + "/f.csv", W + 3 * 3600 * S, DIA * S).ok);
+            ventana(c, 2, 190, GW);  // por debajo de abs_pps: solo se ve si se recuerda
+            CHECK(c.lookup(GW, 6u).estado == E::BajoPresion);
+        }
+        // 17g tabla llena: 900 conocidas y apagadas, una atacada y 5000 direcciones nuevas. Caen nuevas
+        {
+            DdosVictimBoard b;
+            dd::VictimEwmaParams p;
+            p.memoria_max = 2000;
+            b.set_ewma_params(p);
+            for (uint64_t i = 1; i <= 40; ++i) {
+                DdosWindow w = make_window(i * S, (i + 1) * S);
+                for (uint32_t n = 0; n < 900; ++n) w.victims.push_back({0x0A000000u + n, 6u, 20, 9640});
+                b.publish_window(i, w);
+            }
+            DdosWindow w = make_window(5000 * S, 5001 * S);
+            w.victims.push_back({GW, 6u, 5000, 2'410'000});
+            for (uint32_t n = 0; n < 5000; ++n) w.victims.push_back({0x0B000000u + n, 6u, 1, 60});
+            b.publish_window(5000, w);
+            std::size_t conocidas = 0, nuevas = 0;
+            for (uint32_t n = 0; n < 900; ++n) conocidas += b.estado_ewma(ddos_victim_key(0x0A000000u + n, 6u)).has_value();
+            for (uint32_t n = 0; n < 5000; ++n) nuevas += b.estado_ewma(ddos_victim_key(0x0B000000u + n, 6u)).has_value();
+            CHECK(conocidas == 900 && nuevas == 899 && b.estado_ewma(K));
+            std::ostringstream log;
+            std::streambuf* antes = std::cerr.rdbuf(log.rdbuf());
+            ventana(b, 5040, 0, GW);
+            ventana(b, 5100, 0, GW);  // sin recortes nuevos no se repite
+            std::cerr.rdbuf(antes);
+            CHECK(log.str() == "[DDOS-ESTADO] AVISO tabla de victimas llena: olvidadas 4101 en las ultimas 60 ventanas (tope "
+                               "2000). Guia: docs/operaciones/GUIA_OPERACIONES.md seccion DDOS-ESTADO\n");
+        }
+        std::filesystem::remove_all(dir);
+        std::printf("MEMORIA: 17a-17g\n");
     }
 
     if (g_fail) {

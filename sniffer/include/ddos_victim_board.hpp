@@ -34,6 +34,7 @@
 #include <string>
 #include <system_error>
 #include <unordered_map>
+#include <vector>  // [DDOS-MEMORIA-D371]
 
 namespace sniffer {
 
@@ -127,7 +128,10 @@ public:
             }
             s->by_key[key] = DdosVictimCounts{v.d_pkts, v.d_bytes, ratio, estado};
         }
+        ultimo_seq_ = seq;
         if (seq % 60 == 0) evict_stale_ewma(seq);  // [DDOS-H2-D286] memoria acotada
+        if (ewma_.size() > ewma_params_.memoria_max) recortar_memoria(seq);  // [DDOS-MEMORIA-D371]
+        if (seq % 60 == 0) avisar_recorte();
         if (persistencia_activa_ && ewma_params_.estado_volcado_ventanas > 0 &&
             seq % ewma_params_.estado_volcado_ventanas == 0) {
             volcado_periodico();  // [DDOS-ESTADO-PERSIST-D299] mismo hilo que escribe la EWMA: sin cerrojos
@@ -194,8 +198,8 @@ public:
         uint64_t edad_ns = 0;
         std::string motivo;
     };
-    static constexpr const char* kEstadoCabecera = "argus-ddos-victim-estado v1";
-    static constexpr const char* kEstadoColumnas = "dst_ip,proto,ewma,seen,bajo_presion";
+    static constexpr const char* kEstadoCabecera = "argus-ddos-victim-estado v2";
+    static constexpr const char* kEstadoColumnas = "dst_ip,proto,ewma,seen,bajo_presion,silencio";  // [DDOS-MEMORIA-D371]
 
     void activar_persistencia() { persistencia_activa_ = true; }
 
@@ -220,8 +224,9 @@ public:
               << kEstadoColumnas << '\n';
             f.precision(17);
             for (const auto& [key, st] : ewma_) {
-                f << (key >> 32) << ',' << (key & 0xffffffffULL) << ',' << st.ewma << ',' << st.seen << ','
-                  << (st.bajo_presion ? 1 : 0) << '\n';
+                f << (key >> 32) << ',' << (key & 0xffffffffULL) << ',' << st.ewma << ','
+                  << st.seen - st.prestadas << ',' << (st.bajo_presion ? 1 : 0) << ','
+                  << ::argus::ddos::victim_ewma_silencio(st, ultimo_seq_) << '\n';
             }
             f.flush();
             if (!f) {
@@ -277,22 +282,28 @@ public:
             r.motivo = "interval_ms del volcado distinto del actual";
             return r;
         }
+        // [DDOS-MEMORIA-D371] el tiempo parado tambien es silencio
+        const uint64_t parado = static_cast<uint64_t>(static_cast<double>(r.edad_ns) / (ewma_params_.interval_ms * 1.0e6));
         std::unordered_map<uint64_t, ::argus::ddos::VictimEwmaState> nuevo;
         unsigned long long leidas = 0;
         while (std::getline(f, l)) {
             if (l.empty()) continue;
-            unsigned long long ip = 0, proto = 0, seen = 0;
+            unsigned long long ip = 0, proto = 0, seen = 0, silencio = 0;
             double ewma = 0.0;
             int bajo = -1, usados = 0;
-            if (std::sscanf(l.c_str(), "%llu,%llu,%lf,%llu,%d%n", &ip, &proto, &ewma, &seen, &bajo, &usados) != 5 ||
+            if (std::sscanf(l.c_str(), "%llu,%llu,%lf,%llu,%d,%llu%n", &ip, &proto, &ewma, &seen, &bajo, &silencio,
+                            &usados) != 6 ||
                 static_cast<std::size_t>(usados) != l.size() || ip > 0xffffffffULL || proto > 255ULL ||
-                seen > (1ULL << 40) || !std::isfinite(ewma) || ewma < 0.0 || (bajo != 0 && bajo != 1)) {
+                seen > (1ULL << 40) || silencio > (1ULL << 40) || !std::isfinite(ewma) || ewma < 0.0 || (bajo != 0 && bajo != 1)) {
                 r.motivo = "fila " + std::to_string(leidas + 1) + " mal formada";
                 return r;
             }
             ::argus::ddos::VictimEwmaState st;
             st.ewma = ewma;
             st.seen = std::max<uint64_t>(static_cast<uint64_t>(seen), ewma_params_.warm_windows);
+            st.prestadas = static_cast<uint32_t>(st.seen - seen);
+            // atacada hasta el momento de parar: no callaba, asi que el tiempo parado no la acerca al olvido
+            st.silencio_previo = (bajo == 1 && silencio <= 1) ? 0 : silencio + parado;
             st.bajo_presion = (bajo == 1);
             st.last_seq = 0;
             nuevo[ddos_victim_key(static_cast<uint32_t>(ip), static_cast<uint32_t>(proto))] = st;
@@ -376,6 +387,8 @@ private:
     std::atomic<uint64_t> arranque_plazo_ns_{0};      // [DDOS-ESTADO-ARRANQUE-D299]
     mutable std::atomic<uint64_t> frio_arranque_{0};  // [DDOS-ESTADO-ARRANQUE-D299] eventos sellados FRIO sin foto
     bool persistencia_activa_ = false;   // [DDOS-ESTADO-PERSIST-D299] solo main la activa; los tests no escriben
+    uint64_t ultimo_seq_ = 0;            // [DDOS-MEMORIA-D371] ultima ventana publicada
+    uint64_t recortadas_ = 0;            // [DDOS-MEMORIA-D371] olvidadas por el tope desde el ultimo aviso
     bool rebase_pendiente_ = false;      // [DDOS-ESTADO-PERSIST-D299]
     bool primer_volcado_hecho_ = false;  // [DDOS-ESTADO-PERSIST-D299]
     static uint64_t wall_now_ns() {
@@ -404,9 +417,49 @@ private:
     ::argus::ddos::VictimEwmaParams ewma_params_{};  // [DDOS-HYST-D291]
     void evict_stale_ewma(uint64_t seq) {
         for (auto it = ewma_.begin(); it != ewma_.end();) {
-            if (seq > it->second.last_seq + ewma_params_.evict_windows) it = ewma_.erase(it);
+            if (::argus::ddos::victim_ewma_olvidada(it->second, seq, ewma_params_)) it = ewma_.erase(it);
             else ++it;
         }
+    }
+
+    // [DDOS-MEMORIA-D371] tabla llena: se olvida hasta el 90 % del tope (asi no se recorta en cada ventana). Primero las que no
+    // tienen historia y, dentro de cada grupo, las que mas tiempo llevan calladas; las que estan bajo presion, las ultimas.
+    // Quien haga aparecer direcciones nuevas no echa de la tabla a las conocidas que esten apagadas. Lineal (nth_element).
+    void recortar_memoria(uint64_t seq) {
+        const auto orden = [&](const ::argus::ddos::VictimEwmaState& s) -> uint64_t {
+            const uint64_t silencio = ::argus::ddos::victim_ewma_silencio(s, seq);
+            if (s.bajo_presion && silencio <= 1) return 0;
+            const uint64_t callada = std::min<uint64_t>(silencio, (1ULL << 62) - 2) + 1;
+            return callada + (::argus::ddos::victim_ewma_con_historia(s, ewma_params_) ? 0 : (1ULL << 62));
+        };
+        const std::size_t quedan = static_cast<std::size_t>(ewma_params_.memoria_max) / 10 * 9;
+        std::vector<uint64_t> o;
+        o.reserve(ewma_.size());
+        for (const auto& kv : ewma_) o.push_back(orden(kv.second));
+        const auto corte = o.begin() + static_cast<std::ptrdiff_t>(quedan);
+        std::nth_element(o.begin(), corte, o.end());
+        const uint64_t limite = *corte;  // por encima, fuera; con el mismo valor, solo las que sobren
+        std::size_t sobran = ewma_.size() - quedan;
+        for (const uint64_t v : o) if (v > limite) --sobran;
+        for (auto it = ewma_.begin(); it != ewma_.end();) {
+            const uint64_t v = orden(it->second);
+            const bool fuera = v > limite || (v == limite && sobran > 0);
+            if (fuera && v == limite) --sobran;
+            if (fuera) {
+                ++recortadas_;
+                it = ewma_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    void avisar_recorte() {
+        if (recortadas_ == 0) return;
+        std::ostringstream o;
+        o << "[DDOS-ESTADO] AVISO tabla de victimas llena: olvidadas " << recortadas_ << " en las ultimas 60 ventanas (tope "
+          << ewma_params_.memoria_max << "). Guia: docs/operaciones/GUIA_OPERACIONES.md seccion DDOS-ESTADO";
+        escribir_linea(std::cerr, o.str());
+        recortadas_ = 0;
     }
 };
 

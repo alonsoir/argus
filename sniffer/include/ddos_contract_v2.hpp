@@ -55,12 +55,14 @@ struct VictimEwmaParams {
     double k_out = 1.5;             // sale con ratio < k_out
     uint64_t warm_windows = 30;     // ventanas vistas para poder entrar (clave caliente)
     double floor_pps = 10.0;        // suelo del denominador
-    uint64_t evict_windows = 3600;  // ventanas sin aparecer -> la clave se olvida
+    uint64_t evict_windows = 3600;  // ventanas sin aparecer -> la clave se olvida, si no tiene historia
+    uint64_t memoria_ventanas = 3024000;  // [DDOS-MEMORIA-D371] idem para una victima con historia (35 dias a 1000 ms)
+    uint64_t memoria_max = 200000;        // [DDOS-MEMORIA-D371] victimas recordadas como mucho
     double interval_ms = 1000.0;    // ventana nominal del lector (ddos_kernel_agg_interval_ms)
     uint64_t arranque_ventanas = 5; // [DDOS-ESTADO-ARRANQUE-D299] plazo sin foto del agregador aceptado como arranque
     std::string estado_ruta = "/var/lib/argus/sniffer/ddos_victim_estado.csv";  // [DDOS-ESTADO-PERSIST-D299]
     uint64_t estado_volcado_ventanas = 60;      // [DDOS-ESTADO-PERSIST-D299] volcado periodico del estado
-    uint64_t estado_max_edad_ventanas = 86400;  // [DDOS-ESTADO-PERSIST-D299] caducidad al restaurar
+    uint64_t estado_max_edad_ventanas = 3024000;  // [DDOS-ESTADO-PERSIST-D299] [DDOS-MEMORIA-D371] caducidad al restaurar
 };
 
 // Rangos aceptados (inclusive). Documentados tambien en sniffer.json.
@@ -71,9 +73,11 @@ inline constexpr double kVictimEwmaKOutMin = 1.0, kVictimEwmaKOutMax = 99.0;
 inline constexpr double kVictimEwmaWarmMin = 0.0, kVictimEwmaWarmMax = 3600.0;
 inline constexpr double kVictimEwmaFloorMin = 0.1, kVictimEwmaFloorMax = 1.0e6;
 inline constexpr double kVictimEwmaEvictMin = 60.0, kVictimEwmaEvictMax = 86400.0;
+inline constexpr double kVictimMemoriaMin = 3600.0, kVictimMemoriaMax = 31536000.0;      // [DDOS-MEMORIA-D371]
+inline constexpr double kVictimMemoriaTopeMin = 1000.0, kVictimMemoriaTopeMax = 1000000.0;  // [DDOS-MEMORIA-D371]
 inline constexpr double kVictimArranqueVentanasMin = 2.0, kVictimArranqueVentanasMax = 60.0;  // [DDOS-ESTADO-ARRANQUE-D299]
 inline constexpr double kVictimEstadoVolcadoMin = 5.0, kVictimEstadoVolcadoMax = 3600.0;   // [DDOS-ESTADO-PERSIST-D299]
-inline constexpr double kVictimEstadoEdadMin = 60.0, kVictimEstadoEdadMax = 604800.0;      // [DDOS-ESTADO-PERSIST-D299]
+inline constexpr double kVictimEstadoEdadMin = 60.0, kVictimEstadoEdadMax = 31536000.0;    // [DDOS-ESTADO-PERSIST-D299]
 
 inline bool victim_ewma_in_range(double x, double lo, double hi) noexcept { return x >= lo && x <= hi; }
 
@@ -91,6 +95,8 @@ inline bool victim_ewma_params_ok(const VictimEwmaParams& p) noexcept {
            victim_ewma_in_range(static_cast<double>(p.warm_windows), kVictimEwmaWarmMin, kVictimEwmaWarmMax) &&
            victim_ewma_in_range(p.floor_pps, kVictimEwmaFloorMin, kVictimEwmaFloorMax) &&
            victim_ewma_in_range(static_cast<double>(p.evict_windows), kVictimEwmaEvictMin, kVictimEwmaEvictMax) &&
+           victim_ewma_in_range(static_cast<double>(p.memoria_ventanas), kVictimMemoriaMin, kVictimMemoriaMax) &&
+           victim_ewma_in_range(static_cast<double>(p.memoria_max), kVictimMemoriaTopeMin, kVictimMemoriaTopeMax) &&
            victim_ewma_in_range(static_cast<double>(p.arranque_ventanas), kVictimArranqueVentanasMin,
                                 kVictimArranqueVentanasMax) &&  // [DDOS-ESTADO-ARRANQUE-D299]
            victim_ewma_in_range(static_cast<double>(p.estado_volcado_ventanas), kVictimEstadoVolcadoMin,
@@ -106,7 +112,26 @@ struct VictimEwmaState {
     uint64_t last_seq = 0;
     uint64_t seen = 0;          // ventanas en que la victima aparecio (delta > 0)
     bool bajo_presion = false;  // [DDOS-HYST-D291]
+    // [DDOS-MEMORIA-D371] lo que trae una restauracion, para que un reinicio no alargue la memoria de nadie:
+    uint32_t prestadas = 0;        // ventanas de seen que no son suyas (al restaurar, seen sube a warm_windows)
+    uint64_t silencio_previo = 0;  // ventanas sin trafico que ya llevaba al arrancar
 };
+
+// [DDOS-MEMORIA-D371] con historia = vista de verdad en warm_windows ventanas o mas
+inline bool victim_ewma_con_historia(const VictimEwmaState& s, const VictimEwmaParams& p) noexcept {
+    return s.seen >= p.warm_windows + s.prestadas;
+}
+
+// Ventanas seguidas sin trafico de la victima, contadas en la ventana seq
+inline uint64_t victim_ewma_silencio(const VictimEwmaState& s, uint64_t seq) noexcept {
+    return s.silencio_previo + (seq > s.last_seq ? seq - s.last_seq : 0);
+}
+
+// Una victima con historia se recuerda memoria_ventanas aunque calle; las demas, evict_windows
+inline bool victim_ewma_olvidada(const VictimEwmaState& s, uint64_t seq, const VictimEwmaParams& p) noexcept {
+    const uint64_t larga = p.memoria_ventanas > p.evict_windows ? p.memoria_ventanas : p.evict_windows;
+    return victim_ewma_silencio(s, seq) > (victim_ewma_con_historia(s, p) ? larga : p.evict_windows);
+}
 
 // [DDOS-ETAPA1-D298] Estado de la victima. Valores alineados con protobuf VictimState (0 = sin estado).
 enum class VictimEwmaEstado : uint8_t { Frio = 1, Normal = 2, BajoPresion = 3 };
@@ -122,10 +147,10 @@ inline VictimEwmaEstado victim_ewma_estado(const VictimEwmaState& s, const Victi
 // ratio >= k_in, entraba en bajo_presion con la base por los suelos y ya no salia (medido DAY370).
 // [DDOS-ETAPA1-D298] Dentro de bajo_presion la EWMA no cambia (congelada: no aprende del trafico de presion). Entrada: clave caliente con
 // ratio >= k_in; clave fria (seen < warm_windows) con pps >= abs_pps.
-// Si la clave reaparece tras mas de evict_windows, empieza de cero (igual que el arnes offline).
+// Si la clave reaparece cuando ya estaba olvidada (victim_ewma_olvidada), empieza de cero.
 inline double victim_ewma_step(VictimEwmaState& s, uint64_t seq, double pps,
                                const VictimEwmaParams& p) noexcept {
-    if (s.seen > 0 && seq > s.last_seq && seq - s.last_seq > p.evict_windows) s = VictimEwmaState{};
+    if (s.seen > 0 && victim_ewma_olvidada(s, seq, p)) s = VictimEwmaState{};
     double prior = 0.0;
     if (s.seen > 0) {
         const uint64_t gap = (seq > s.last_seq) ? (seq - s.last_seq) : 1;
@@ -138,6 +163,7 @@ inline double victim_ewma_step(VictimEwmaState& s, uint64_t seq, double pps,
     else if (s.bajo_presion && ratio < p.k_out) s.bajo_presion = false;
     s.ewma = s.bajo_presion ? prior : (1.0 - p.alpha) * prior + p.alpha * pps;
     s.last_seq = seq;
+    s.silencio_previo = 0;
     s.seen += 1;
     return ratio;
 }
