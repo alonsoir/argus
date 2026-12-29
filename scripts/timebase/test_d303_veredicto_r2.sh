@@ -35,7 +35,7 @@ fabrica() {
     echo "[DDOS-ESTADO] volcado de parada: 11 victimas (0 bajo presion) en /x.csv"
   } > "$d/sniffer.log"
   [ $# -eq 0 ] && return 0
-  { echo "argus-ddos-victim-estado v1"; echo "volcado_wall_ns=1797369866000000000 interval_ms=1000 filas=${CABECERA:-$#}"
+  { echo "argus-ddos-victim-estado v2"; echo "volcado_wall_ns=1797369866000000000 interval_ms=1000 filas=${CABECERA:-$#}"
     echo "dst_ip,proto,ewma,seen,bajo_presion"; printf '%s\n' "$@"; } > "$d/ddos_victim_estado_parada.csv"
 }
 
