@@ -173,9 +173,17 @@ class Revisar(Base):
         self.assertEqual(self.syslog, [f"[ARGUS-DDOS] accion=aceptar ip={IP} proto=6 quien=alonso horas=22 pps=400.0 resultado=hecho"])
         self.assertEqual(self.pendiente(), [])
 
+    def test_en_minusculas_tambien_vale(self):
+        """DAY372: a Alonso le pasó en la primera prueba. Protege la IP tecleada, no las mayúsculas."""
+        self.una()
+        self.assertEqual(self.orden("revisar", IP, teclea="acepto\n"), 1)
+        self.assertIn(f"Para volver a intentarlo: sudo argus-ddos revisar {IP}", self.out)
+        self.assertEqual(self.orden("revisar", IP, teclea=f"aceptar\n{IP}\n"), 0)
+        self.assertEqual([r["accion"] for r in self.registro()], ["aceptar", "aceptar"])
+
     def test_otra_ip_no_cambia_nada(self):
         self.una()
-        for teclea in (f"ACEPTAR\n{OTRA}\n", "ACEPTAR\n\n", "ACEPTAR\n", f"aceptar\n{IP}\n", f"si\n{IP}\n", "", f"RECHAZAR\n{OTRA}\n"):
+        for teclea in (f"ACEPTAR\n{OTRA}\n", "ACEPTAR\n\n", "ACEPTAR\n", f"aceptar\n{OTRA}\n", f"acepto\n{IP}\n", f"si\n{IP}\n", "", f"RECHAZAR\n{OTRA}\n"):
             self.assertEqual(self.orden("revisar", IP, teclea=teclea), 1, teclea)
             self.assertFalse(os.path.exists(self.niveles))
             self.assertFalse(os.path.exists(self.d + "/estado"))

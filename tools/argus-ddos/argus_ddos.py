@@ -559,12 +559,14 @@ class Orden:
         self.di("    RECHAZAR   sigue vigilada como hasta ahora.")
         self.di("    Intro      decidir más tarde: no cambia nada.")
         self.di()
-        r = self.pregunta("  Escribe ACEPTAR o RECHAZAR: ")
+        # en minúsculas también vale (Alonso, DAY372): lo que protege de un descuido es teclear la IP después
+        r = (self.pregunta("  Escribe ACEPTAR o RECHAZAR: ") or "").upper()
         if not r:
             self.di("  No se ha cambiado nada: sigue pendiente.")
             return 1
         if r not in ("ACEPTAR", "RECHAZAR"):
-            self.di("  No se ha cambiado nada: hay que escribir ACEPTAR o RECHAZAR, en mayúsculas.")
+            self.di("  No se ha cambiado nada: había que escribir ACEPTAR o RECHAZAR.")
+            self.di(f"  Para volver a intentarlo: sudo argus-ddos revisar {limpio(ip)}")
             return 1
         if self.pregunta("  Escribe otra vez la IP para confirmar: ") != limpio(ip):
             self.di("  La IP no coincide. No se ha cambiado nada.")
