@@ -172,7 +172,7 @@ class Prueba:
         pid, fd = pty.fork()
         if pid == 0:
             os.execv(self.r.orden[0], [*self.r.orden, accion, VICTIMA])
-        pantalla, desde, quedan, fin = b"", 0, list(respuestas), time.monotonic() + 60
+        pantalla, desde, quedan, fin = b"", 0, list(respuestas), time.monotonic() + 150
         while time.monotonic() < fin:
             if select.select([fd], [], [], 0.5)[0]:
                 try:
@@ -192,9 +192,12 @@ class Prueba:
 
     def decide(self, nombre, accion, antes, *palabra):
         """La misma orden con la IP mal y con la IP bien. `antes`: si está aceptada antes de decidir."""
+        t = time.monotonic()
         rc, p = self.teclea(accion, *palabra, OTRA)
+        s = time.monotonic() - t
         mal = rc == 1 and "La IP no coincide" in p and self.estado()[1] == antes
-        self.dar(mal, f"{nombre} {accion} con otra IP: rc={rc}, no cambia nada")
+        self.dar(mal, f"{nombre} {accion} con otra IP: rc={rc}, no cambia nada ({s:.0f} s)")
+        self.dar(s < 30, f"{nombre} {accion} contesta en menos de 30 s")
         rc, p = self.teclea(accion, *palabra, VICTIMA)
         bien = self.dar(rc == 0 and "Hecho." in p and self.estado()[1] != antes, f"{nombre} {accion} con la IP bien: rc={rc}")
         if not (mal and bien):

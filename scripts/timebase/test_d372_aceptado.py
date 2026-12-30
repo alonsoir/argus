@@ -130,7 +130,7 @@ class Examen(Base):
     def test_aprueba_al_que_obedece(self):
         self.assertEqual(self.corre(), 0, self.out)
         self.assertIn("RESULTADO PASA", self.out)
-        self.assertEqual(len(re.findall(r"PASA  A\d", self.out)), 11, self.out)
+        self.assertEqual(len(re.findall(r"PASA  A\d", self.out)), 13, self.out)
         with open(self.d + "/estado/decisiones.jsonl", encoding="utf-8") as f:
             self.assertEqual([(x["accion"], x["resultado"]) for x in map(json.loads, f)],
                              [("aceptar", "empieza"), ("aceptar", "hecho"), ("retirar", "empieza"), ("retirar", "hecho")])
