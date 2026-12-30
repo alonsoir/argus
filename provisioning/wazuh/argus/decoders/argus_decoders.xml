@@ -7,6 +7,7 @@
     lee del fichero de log tal cual). argus_etiqueta = la etiqueta sin corchetes.
   - argus-disco: la línea periódica de scripts/vigilancia/argus_disco.py (journald, identificador argus-disco).
   - argus-aplicar-config: el resultado de cada despliegue de configuración (scripts/despliegue/argus_aplicar_config.py).
+  - argus-ddos: lo que espera una decisión y lo decidido con argus-ddos (tools/argus-ddos/argus_ddos.py) [AVISO-DDOS-D372].
   Vault, ARGUS-SPOOF (kernel) y Falco no necesitan decoder propio: los dos primeros llegan por journald con cabecera
   syslog (program_name) y Falco escribe JSON (decoder json de serie).
 -->
@@ -34,4 +35,14 @@
   <parent>argus-aplicar-config</parent>
   <regex>comp=(\S+) resultado=(\S+) reinicio=(\S+) </regex>
   <order>argus_comp,argus_resultado,argus_reinicio</order>
+</decoder>
+
+<decoder name="argus-ddos">
+  <program_name>^argus-ddos$</program_name>
+</decoder>
+
+<decoder name="argus-ddos-campos">
+  <parent>argus-ddos</parent>
+  <regex>accion=(\S+) ip=(\S+) proto=(\d+) quien=(\S+) horas=(\S+) pps=(\S+) otras=(\d+) resultado=(\S+)</regex>
+  <order>argus_accion,argus_ip,argus_proto,argus_quien,argus_horas,argus_pps,argus_otras,argus_resultado</order>
 </decoder>

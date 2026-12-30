@@ -223,6 +223,72 @@ class Mensajes(Base):
         self.assertTrue(any("linea_ilegible" in l for l in self.log))
 
 
+class Ddos(Base):
+    """[AVISO-DDOS-D372] argus-ddos: la única alerta con IP."""
+    IP = "192.168.100.7"
+
+    def de(self, accion="pendiente", seg=0, maquina="argus-defender", **mas):
+        d = {"argus_accion": accion, "argus_ip": self.IP, "argus_proto": "17", "argus_quien": "alonso", "argus_horas": "22|23",
+             "argus_pps": "73.0", "argus_otras": "0", "argus_resultado": "x"}
+        d.update({"argus_" + k: x for k, x in mas.items()})
+        return alerta("100571" if accion == "pendiente" else "100572", 12, maquina, seg, data=d)
+
+    def manda(self, *alertas):
+        s = self.servicio(); s.vuelta(); self.escribe(*alertas); s.vuelta()
+        return self.textos()
+
+    def test_pide_la_decision_con_la_orden_exacta(self):
+        t, = self.manda(self.de(otras="2"))
+        for x in ("hace falta que decidas", f"\n```\nsudo argus-ddos revisar {self.IP}\n```\n", "(UDP)", "de 22:00 a 23:59", "hasta 73 paquetes/s",
+                  "`argus-defender`", "esperan otras 2", "se repite hasta que alguien decida"):
+            self.assertIn(x, t)
+        self.assertEqual(set(re.findall(r"\d+\.\d+\.\d+\.\d+", t)), {self.IP})
+        self.assertNotIn("secreto-del-log", t)
+        self.assertNotIn(self.IP, "\n".join(self.log))
+
+    def test_confirma_cada_decision(self):
+        a, b, c = self.manda(self.de("aceptar", 1), self.de("retirar", 2), self.de("aceptar", 3))
+        for x in ("ACEPTADO", "`alonso`", "de 21:00 a 0:59 se vigila, pero no se bloquea", "¿No has sido tú?", f"sudo argus-ddos retirar {self.IP}", "10:06:01"):
+            self.assertIn(x, a)
+        self.assertIn("RETIRADO", b); self.assertIn("vuelve a contar", b); self.assertNotIn("```", b)
+        self.assertIn("10:06:03", c)
+
+    def test_rechazar(self):
+        t, = self.manda(self.de("rechazar"))
+        self.assertIn("RECHAZADO", t); self.assertIn("mañana", t)
+
+    def test_cada_ip_y_protocolo_en_su_mensaje(self):
+        self.assertEqual(len(self.manda(self.de(), self.de(ip="192.168.100.8"), self.de(proto="6"), self.de(seg=9))), 3)
+
+    def test_un_dato_raro_no_sale(self):
+        for mas in ({"ip": "192.168.100.7`"}, {"ip": "ninguna"}, {"ip": 5}, {"quien": "@everyone"}, {"horas": "24"}, {"horas": ""},
+                    {"horas": "1|x"}, {"pps": "nan"}, {"pps": "-1"}, {"proto": "x"}, {"otras": "x"}, {"accion": "aceptar"}, {"quien": None}):
+            a = v.extraer(self.de(**{**{"accion": "pendiente"}, **mas}) if "accion" not in mas else
+                          alerta("100571", data={**self.de()["data"], "argus_accion": "aceptar"}), 12)
+            self.assertNotIn("ddos", a, mas)
+            t = v.mensaje(a, self.cfg["textos"], 600)
+            self.assertIsNone(v.IP.search(t.replace(a["primera"], "")), mas)
+            self.assertNotIn("@everyone", t)
+
+    def test_otra_regla_no_lleva_ip_aunque_traiga_los_campos(self):
+        a = v.extraer(alerta("100513", data=self.de()["data"]), 12)
+        self.assertNotIn("ddos", a)
+
+    def test_cabe_y_sobrevive_a_un_reinicio(self):
+        self.rx.respuestas = [(503, {})]
+        s = self.servicio(); s.vuelta()
+        self.escribe(self.de(ip="255.255.255.255", horas="|".join(str(h) for h in range(0, 24, 2)), pps="99999999999", otras="99999", maquina="m" * 64))
+        s.vuelta(); self.t += 5; self.servicio().vuelta()
+        self.assertEqual(len(self.rx.recibido), 2)
+        self.assertLess(len(self.textos()[1]), 2000)
+        self.assertIn("revisar 255.255.255.255", self.textos()[1])
+
+    def test_los_campos_son_los_del_decodificador(self):
+        with open(os.path.join(REPO, "provisioning", "wazuh", "argus", "decoders", "argus_decoders.xml"), encoding="utf-8") as f:
+            orden = re.search(r'"argus-ddos-campos">.*?<order>(.*?)</order>', f.read(), re.S)[1]
+        self.assertEqual(set(orden.split(",")), set(self.de()["data"]))
+
+
 class Envio(Base):
     def test_reintenta_hasta_que_discord_confirma(self):
         self.rx.respuestas = [(503, {}), (404, {})]
