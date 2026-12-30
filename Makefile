@@ -1819,10 +1819,10 @@ emecas-frescura:
 
 # [ARGUS-LAB-E2E-D303] E2E del lab con PASA/FALLA (decision de Alonso DAY303: EMECAS estricto y determinista).
 # Cada objetivo prepara el client, corre el E2E (que para al primer fallo) y aplica su veredicto (rc 0 = PASA).
-# Corridas en logs/lab/$(LAB_E2E_DIA)/lab_*/. Duracion total de lab-e2e: ~60 min.
+# Corridas en logs/lab/$(LAB_E2E_DIA)/lab_*/. Duracion total de lab-e2e: ~70 min.
 # lab_corrida_defender.sh exige DIA con formato dayNNN (medido DAY303)
 LAB_E2E_DIA ?= day303
-.PHONY: lab-e2e lab-e2e-prep lab-e2e-reinicio-antes lab-e2e-reinicio-ordenada lab-e2e-reinicio-kill9 test-veredicto-reinicio lab-e2e-protegidos lab-e2e-mitigacion lab-e2e-vigia lab-e2e-antispoof lab-e2e-reinicio-etcd lab-test-limpia-kernel lab-kernel-limpio lab-e2e-latido lab-e2e-vigilancia
+.PHONY: lab-e2e lab-e2e-prep lab-e2e-reinicio-antes lab-e2e-reinicio-ordenada lab-e2e-reinicio-kill9 test-veredicto-reinicio lab-e2e-protegidos lab-e2e-mitigacion lab-e2e-vigia lab-e2e-antispoof lab-e2e-reinicio-etcd lab-test-limpia-kernel lab-kernel-limpio lab-e2e-latido lab-e2e-vigilancia lab-e2e-aceptado
 lab-e2e-prep:
 	@echo "[LAB-E2E] client: alias 192.168.100.51 en eth1 y MAC de 192.168.100.1 en la tabla de vecinos"
 	@vagrant ssh client -c "ip -4 addr show dev eth1 | grep -q 192.168.100.51 || sudo ip addr add 192.168.100.51/24 dev eth1; ping -c 3 -W 1 -I eth1 192.168.100.1 > /dev/null 2>&1; ip -4 addr show dev eth1 | grep -q 192.168.100.51 && ip neigh show 192.168.100.1 dev eth1 | grep -q lladdr && ip neigh show 192.168.100.1 dev eth1" || { echo "[LAB-E2E] FALLA: client sin alias .51 o sin MAC de .1"; exit 1; }
@@ -1848,6 +1848,13 @@ lab-e2e-reinicio-kill9:
 test-veredicto-reinicio:
 	@vagrant ssh defender -c "bash /vagrant/scripts/timebase/test_d303_veredicto_r3.sh"
 	@vagrant ssh defender -c "bash /vagrant/scripts/timebase/test_d303_veredicto_r2.sh"
+	@vagrant ssh defender -c "cd /tmp && python3 -I /vagrant/scripts/timebase/test_d372_aceptado.py"  # [ACEPTADO-E2E-D372]
+
+# [ACEPTADO-E2E-D372] el administrador acepta un tráfico (argus-ddos) y el firewall deja de actuar; lo retira y vuelve a actuar.
+# Teclea la decisión en un terminal de verdad. Guarda y repone lo aceptado en el lab. Necesita client y wazuh. ~10 min.
+lab-e2e-aceptado:
+	@$(MAKE) lab-e2e-prep
+	DIA=$(LAB_E2E_DIA) bash scripts/timebase/d372_aceptado_e2e.sh lab_aceptado
 
 lab-e2e-protegidos:
 	@$(MAKE) lab-e2e-prep
@@ -1909,12 +1916,13 @@ lab-e2e-vigilancia:
 	DIA=$(LAB_E2E_DIA) bash scripts/vigilancia/lab_e2e_vigilancia.sh lab_vigilancia_$$(date -u +%Y%m%dT%H%M%SZ)
 
 lab-e2e:
-	@echo "[LAB-E2E] inicio $$(date '+%F %T'): reinicio antes/ordenada/kill9, protegidos, mitigacion, vigia, antispoof, latido, vigilancia, reinicio del etcd-server"
+	@echo "[LAB-E2E] inicio $$(date '+%F %T'): reinicio antes/ordenada/kill9, aceptado, protegidos, mitigacion, vigia, antispoof, latido, vigilancia, reinicio del etcd-server"
 	@$(if $(LAB_E2E_EN_EMECAS),echo "[LAB-E2E] recursos del anfitrion: ya comprobados en EMECAS (paso anfitrion-recursos)",$(MAKE) --no-print-directory anfitrion-recursos RECURSOS_PERFIL=lab_e2e)
 	$(MAKE) lab-test-limpia-kernel
 	$(MAKE) lab-e2e-reinicio-antes
 	$(MAKE) lab-e2e-reinicio-ordenada
 	$(MAKE) lab-e2e-reinicio-kill9
+	$(MAKE) lab-e2e-aceptado
 	$(MAKE) lab-e2e-protegidos
 	$(MAKE) lab-e2e-mitigacion
 	$(MAKE) lab-kernel-limpio
