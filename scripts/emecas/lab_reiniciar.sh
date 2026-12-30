@@ -12,6 +12,8 @@
 # Cada llamada a una VM o a VBoxManage, con el límite argus_lab_llamada_vm_limite_s; los `vagrant up`, sin él, como el
 # reload de antes (arrancan 8 VMs, unos 6 min). Coste lineal en el número de VMs.
 # Uso: lab_reiniciar.sh <all.yml> <vm>...   rc 0 solo si todas acaban en marcha.
+# FUERA del EMECAS, después `make up`: con --no-provision no corren los aprovisionadores «always» y el Vault dev del
+# defender se queda parado (medido DAY372: el pipeline no arranca). En el EMECAS lo levantan los pasos siguientes.
 # Para el test: LAB_REINICIAR_VAGRANT, LAB_REINICIAR_VBOXMANAGE y LAB_REINICIAR_MAQUINAS (.vagrant/machines).
 set -u
 LC_ALL=C; export LC_ALL

@@ -1008,6 +1008,8 @@ BASHRC_EOF
       inline: 'bash /vagrant/scripts/despliegue/argus_deploy_acceso.sh "$@"'
     defender.vm.provision "shell", name: "aplicar-config", run: "always",
       inline: "bash /vagrant/scripts/despliegue/argus_aplicar_config_instalar.sh defender"
+    # [ARGUS-DDOS-D372] la orden con la que el administrador decide sobre el tráfico que se queda bajo presión
+    defender.vm.provision "shell", name: "argus-ddos", run: "always", inline: "bash /vagrant/tools/argus-ddos/instalar.sh"
 
     # [PKI-DEFENDER-D316] DEBT-ETCD-HA-TLS-RAFT-001 paso 5, decisión E4 de Alonso (DAY316): certificados de cliente de
     # los componentes del defender para hablar con el etcd-server por mTLS (CN = OU = nombre del componente). Igual que

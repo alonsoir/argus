@@ -1436,6 +1436,7 @@ emecas:
 	@$(EMECAS_PASO) test-jenkins-sin-root -- $(MAKE) test-jenkins-sin-root
 	@# [APLICAR-CONFIG-D366] la orden con la que se despliega, con el etcd-server en marcha
 	@$(EMECAS_PASO) test-aplicar-config -- $(MAKE) test-aplicar-config
+	@$(EMECAS_PASO) test-argus-ddos -- $(MAKE) test-argus-ddos
 	@$(EMECAS_PASO) test-argus-deploy -- $(MAKE) test-argus-deploy
 	@# [JSON-DESPLEGADOS-D367] el pipeline corre con lo que despliega Ansible, no con enlaces al repo
 	@$(EMECAS_PASO) test-json-desplegados -- $(MAKE) test-json-desplegados
@@ -2812,6 +2813,13 @@ test-aplicar-config:
 	@L=$$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null); \
 	  perl scripts/emecas/con_limite.pl $$L vagrant ssh control-1 -c "cd /tmp && python3 -I /vagrant/scripts/despliegue/test_argus_aplicar_config.py" < /dev/null && \
 	  perl scripts/emecas/con_limite.pl $$L vagrant ssh control-1 -c "sudo bash /vagrant/scripts/despliegue/test_aplicar_config_vm.sh" < /dev/null
+
+# [ARGUS-DDOS-D372] (Mac): argus-ddos en el defender: sus unittest y, después, que la orden instalada es la del repo, lee la
+# configuración desplegada sin avisos y no decide nada sin un terminal. No cambia nada de lo aceptado. Unos 10 s.
+.PHONY: test-argus-ddos
+test-argus-ddos:
+	@L=$$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null); \
+	  perl scripts/emecas/con_limite.pl $$L vagrant ssh defender -c "cd /tmp && python3 -I /vagrant/tools/argus-ddos/test_argus_ddos.py && sudo bash /vagrant/tools/argus-ddos/test_argus_ddos_vm.sh" < /dev/null
 
 # [ARGUS-DEPLOY-LIMITADO-D366] (Mac): argus-etcd-nodo (unittest, en el primer nodo) y, en cada nodo del plano de control y en
 # el defender [DEPLOY-DEFENDER-D367], que argus-deploy no puede ejecutar como root nada más que las órdenes del despliegue
