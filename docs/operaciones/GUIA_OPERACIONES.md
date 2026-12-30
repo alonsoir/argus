@@ -104,6 +104,24 @@ administrador acepta está en `ddos_victim_niveles_ruta`: a esa hora (y en la de
 de `ddos_victim_niveles_margen` veces lo aceptado, la víctima se sigue mirando pero no se actúa. Nada se acepta solo, y
 lo aceptado caduca tras `ddos_victim_niveles_caducidad_dias` días sin usarse.
 
+### Qué hacer
+
+En la máquina del sniffer:
+
+1. `sudo argus-ddos estado`: qué máquinas esperan una decisión, con la orden exacta para cada una, y qué está aceptado.
+2. `sudo argus-ddos mirar IP`: a qué horas pasa, cuánto tráfico recibe, quién se lo envía y con qué servicio, qué parte da
+   aRGus por ataque, un consejo y lo que hay que comprobar. No cambia nada. El consejo nunca es aceptar: aRGus puede ver que
+   algo parece un ataque, no que sea legítimo. Las horas son las de esa máquina; la pantalla dice cuál es su zona horaria.
+3. `sudo argus-ddos revisar IP`: enseña lo mismo, pregunta ACEPTAR o RECHAZAR y pide teclear otra vez la IP. Hasta entonces
+   no cambia nada; con Intro se deja para más tarde.
+   - **ACEPTAR**, solo si se reconoce a quien lo envía y tiene sentido (una copia de seguridad, un servicio nuevo).
+   - **RECHAZAR**, si no se reconoce o hay dudas: todo sigue vigilado como hasta ahora y vuelve a salir al día siguiente.
+4. `sudo argus-ddos retirar IP`: deshace lo aceptado.
+
+Los picos sueltos no aparecen: hacen falta `min_ventanas_dia` ventanas al día en una misma hora
+(`/etc/argus-ddos/config.json`). Cada decisión queda en `/var/lib/argus/ddos/decisiones.jsonl`: qué, cuándo y quién.
+`estado` y `mirar` admiten `--json`, para un programa; decidir, solo una persona en un terminal.
+
 Líneas de `sniffer.log`:
 
 - `[DDOS-NIVELES] niveles aceptados de N victimas ...`: normal, al arrancar y cada vez que cambia el fichero.

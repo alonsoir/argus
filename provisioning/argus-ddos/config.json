@@ -1,0 +1,15 @@
+{
+  "_doc": "[ARGUS-DDOS-D372] Configuracion de argus-ddos (tools/argus-ddos/argus_ddos.py), en /etc/argus-ddos/config.json. Lo que falta o no vale toma su defecto y se dice al ejecutarlo.",
+  "_doc_sniffer_json": "ruta absoluta, defecto /etc/ml-defender/sniffer/sniffer.json. De ahi salen las rutas de lo apuntado y de los niveles, el margen y la caducidad.",
+  "sniffer_json": "/etc/ml-defender/sniffer/sniffer.json",
+  "_doc_ml_detector_json": "ruta absoluta, defecto /etc/ml-defender/ml-detector/ml_detector_config.json. De ahi sale la carpeta del bronce.",
+  "ml_detector_json": "/etc/ml-defender/ml-detector/ml_detector_config.json",
+  "_doc_min_ventanas_dia": "entero, rango [1, 3600], defecto 300. Ventanas bajo presion al dia, en una misma hora, desde las que hay algo que decidir (300 de 1 s = 5 minutos). Por debajo son picos sueltos: siguen vigilados, sin molestar.",
+  "min_ventanas_dia": 300,
+  "_doc_horas_origen": "entero, rango [1, 24], defecto 1. Horas de bronce que se miran para decir quien envia el trafico.",
+  "horas_origen": 1,
+  "_doc_max_mb_origen": "entero, rango [1, 4096], defecto 512. MB de bronce que se leen como mucho, empezando por lo mas nuevo.",
+  "max_mb_origen": 512,
+  "_doc_ataque_pct": "entero, rango [1, 100], defecto 10. Porcentaje del trafico que la cabeza DDoS da por ataque, o que viene de fuera de la red, desde el que el consejo es rechazar.",
+  "ataque_pct": 10
+}
