@@ -3,15 +3,19 @@
 
 Corre EN la máquina del wazuh-manager (argus-aviso.service, sin root). Cada periodo_s lee lo nuevo de alerts.json y, de
 cada alerta de nivel >= nivel_min, manda un aviso: hora, máquina, componente, qué ha pasado, si sigue protegido y qué
-hacer. NUNCA una IP ni la configuración: ni la descripción de la regla (la 100530 lleva $(srcip)) ni full_log salen de
+hacer. NUNCA una IP (salvo argus-ddos, abajo) ni la configuración: ni la descripción de la regla (la 100530 lleva $(srcip)) ni full_log salen de
 aquí; el texto es el de `textos` por id de regla, o uno genérico si la regla no tiene.
+
+argus-ddos [AVISO-DDOS-D372], excepción de Alonso (DAY371): el administrador trabaja siempre con la IP, así que las reglas 100571
+(pide una decisión) y 100572 (confirma la tomada) llevan la IP, quién decide y la orden exacta. Solo salen datos con la forma
+esperada; si uno no la tiene, sale el texto de `textos`, sin IP. Se agrupan por IP, y cada decisión sale siempre en su mensaje.
 
 Por qué no el integrador de Wazuh (leído en 4.14.10, src/os_integrator/integrator.c): empieza por el final del fichero
 (pierde lo escrito mientras estaba parado), lanza el script una vez por alerta y no reintenta.
 
 Repeticiones: el 1.er aviso de cada regla y máquina sale ya; los demás de los siguientes ventana_s se cuentan y salen en
 un resumen al cerrarse. Mientras uno no se ha podido enviar, los siguientes de su regla y máquina se suman a él: la cola
-nunca tiene más de un aviso por regla y máquina. Sale antes el de nivel más alto.
+nunca tiene más de un aviso por regla y máquina (en argus-ddos, por IP o decisión). Sale antes el de nivel más alto.
 Envío: solo vale un 2xx de Discord (con wait=true, que confirma el mensaje). Si no, se reintenta con esperas de 5 s que se
 doblan hasta 300 s (o lo que pida Discord en un 429) y queda en el registro. Solo se descarta un aviso si Discord lo
 rechaza con 400. Tras un corte justo después de enviar puede salir repetido: antes repetido que perdido.
@@ -43,6 +47,7 @@ Uso: argus_aviso.py [CONFIG]                   el servicio
 import datetime
 import gzip
 import http.client
+import ipaddress
 import json
 import os
 import re
@@ -66,6 +71,11 @@ ESTADO_S = 3600
 MAX_REGISTRO = 5 * 1024 * 1024
 WEBHOOK = re.compile(r"https://discord\.com(/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,100})")
 IP = re.compile(r"(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)|(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])")
+
+
+DDOS_PENDIENTE, DDOS_DECIDIDO = "100571", "100572"  # argus-ddos: provisioning/wazuh/argus/rules/argus_rules.xml
+DDOS_ACCIONES = {DDOS_PENDIENTE: ("pendiente",), DDOS_DECIDIDO: ("aceptar", "rechazar", "retirar")}
+PROTOS = {1: "ICMP", 6: "TCP", 17: "UDP", 47: "GRE", 50: "ESP", 51: "AH", 58: "ICMPv6"}
 
 
 def valor(v):
@@ -211,11 +221,68 @@ def extraer(alerta, nivel_min):
     regla = limpio(str(alerta["rule"].get("id")), r"[0-9]{1,6}", "0")
     comp = limpio(datos.get("argus_comp"), r"[a-z0-9-]{1,40}", "")
     falco = limpio(datos.get("rule"), r"argus_[a-z0-9_]{1,60}", "")
-    return {"regla": regla, "nivel": nivel, "maquina": limpio(agente.get("name"), r"[A-Za-z0-9._-]{1,64}", "sin_identificar"),
+    a = {"regla": regla, "nivel": nivel, "maquina": limpio(agente.get("name"), r"[A-Za-z0-9._-]{1,64}", "sin_identificar"),
             "comp": comp, "detalle": falco, "primera": hora, "ultima": hora, "n": 1, "resumen": False}
+    ddos = extraer_ddos(regla, datos)
+    return {**a, "ddos": ddos} if ddos else a
+
+
+def extraer_ddos(regla, datos):
+    """Los campos de argus-ddos, cada uno con su forma, o None. Es lo único de una alerta que puede llevar una IP a Discord."""
+    try:
+        accion, quien, horas = datos["argus_accion"], datos["argus_quien"], [int(h) for h in datos["argus_horas"].split("|")]
+        pps = float(datos["argus_pps"])
+        if (accion not in DDOS_ACCIONES[regla] or not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}|\?", quien) or
+                not 0 <= pps < 1e12 or not horas or not all(0 <= h <= 23 for h in horas)):
+            return None
+        return {"accion": accion, "ip": str(ipaddress.IPv4Address("" + datos["argus_ip"])), "proto": int(datos["argus_proto"]) & 255,
+                "quien": quien, "horas": sorted(set(horas)), "pps": pps, "otras": int(datos["argus_otras"])}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def tramos(horas):
+    """[21, 22, 0] como «de 21:00 a 22:59, de 0:00 a 0:59»; de 23 a 0 es seguido. Como en argus-ddos."""
+    s = set(horas)
+    if len(s) == 24:
+        return "todo el día"
+    trozos = []
+    for h in sorted(x for x in s if (x - 1) % 24 not in s):
+        f = h
+        while (f + 1) % 24 in s:
+            f = (f + 1) % 24
+        trozos.append(f"de {h}:00 a {f}:59")
+    return ", ".join(trozos)
+
+
+def mensaje_ddos(a):
+    d = a["ddos"]
+    ip, que = d["ip"], f"`{d['ip']}` ({PROTOS.get(d['proto'], 'protocolo ' + str(d['proto']))})"
+    if d["accion"] == "pendiente":
+        lineas = ["🟠 **aRGus: hace falta que decidas**",
+                  f"**Qué pasa:** {que} recibe más tráfico de lo normal, {tramos(d['horas'])}: hasta {d['pps']:.0f} paquetes/s.",
+                  "**¿Sigue protegido?** aRGus la vigila como un posible ataque hasta que decidas.",
+                  f"**Qué hacer:** en `{a['maquina']}`, esta orden te enseña quién lo envía y te pregunta:",
+                  f"```\nsudo argus-ddos revisar {ip}\n```"]
+        if d["otras"] > 0:
+            lineas.append(f"**Además:** {'espera otra' if d['otras'] == 1 else 'esperan otras ' + str(d['otras'])}. Todas: `sudo argus-ddos estado`")
+        lineas.append("Este aviso se repite hasta que alguien decida.")
+    else:
+        hecho, cambia = {
+            "aceptar": ("ACEPTADO", f"{tramos({(h + i) % 24 for h in d['horas'] for i in (-1, 0, 1)})} se vigila, pero no se bloquea."),
+            "rechazar": ("RECHAZADO", "nada: sigue vigilada. Si continúa, volverá a preguntar mañana."),
+            "retirar": ("RETIRADO lo aceptado", "vuelve a contar como posible ataque.")}[d["accion"]]
+        lineas = [f"✅ **aRGus: decisión anotada.** {que}: {hecho}", f"**Quién:** `{d['quien']}`", f"**Qué cambia:** {cambia}"]
+        lineas.append("**¿No has sido tú?** Averigua quién ha entrado" +
+                      (f", y deshazlo en `{a['maquina']}`:\n```\nsudo argus-ddos retirar {ip}\n```" if d["accion"] == "aceptar"
+                       else f" en `{a['maquina']}`."))
+    lineas.append(f"**Aviso:** {a['ultima']}, `{a['maquina']}`, regla {a['regla']}. Las horas de arriba son las de esa máquina.")
+    return "\n".join(lineas)
 
 
 def mensaje(a, textos, ventana_s):
+    if a.get("ddos"):
+        return mensaje_ddos(a)
     t = textos.get(a["regla"], GENERICO)
     lineas = [f"🚨 **aRGus: aviso urgente** (regla {a['regla']}, nivel {a['nivel']})"]
     if a["resumen"]:
@@ -376,7 +443,7 @@ class Servicio:
                 os.replace(ruta, ruta + ".1")
             with open(ruta, "a", encoding="utf-8") as f:
                 f.write(json.dumps({**{k: a[k] for k in ("regla", "nivel", "maquina", "comp", "detalle", "primera", "ultima", "n",
-                                                         "resumen")}, "resultado": resultado, **mas}, ensure_ascii=False) + "\n")
+                                                         "resumen")}, **({"ddos": a["ddos"]} if a.get("ddos") else {}), "resultado": resultado, **mas}, ensure_ascii=False) + "\n")
         except OSError as ex:
             self.log(linea("AVISO-ERROR", motivo="registro", detalle=type(ex).__name__))
 
@@ -393,6 +460,12 @@ class Servicio:
 
     def recibir(self, a):
         clave, ahora = a["regla"] + "|" + a["maquina"], self.reloj()
+        d = a.get("ddos")
+        if d:
+            clave += f"|{d['ip']}|{d['proto']}"
+            if a["regla"] == DDOS_DECIDIDO:  # una decisión no se agrupa con otra: cada una se confirma
+                self._encolar(f"{clave}|{d['accion']}|{a['primera']}", a)
+                return
         v = self.e["ventanas"].get(clave)
         if v and 0 <= ahora - v["abierta"] < self.cfg["ventana_s"]:
             v["repes"] += 1

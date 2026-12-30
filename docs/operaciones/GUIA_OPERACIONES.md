@@ -118,6 +118,11 @@ En la máquina del sniffer:
    - **RECHAZAR**, si no se reconoce o hay dudas: todo sigue vigilado como hasta ahora y vuelve a salir al día siguiente.
 4. `sudo argus-ddos retirar IP`: deshace lo aceptado.
 
+No hace falta mirarlo cada día: `argus-ddos-avisar.timer` lo comprueba cada 5 minutos y, si algo espera, llega un aviso por
+Discord con la IP y la orden exacta. Se repite cada `avisar_cada_h` horas (24) hasta que alguien decida, con un máximo de
+`max_avisos_hora` avisos por hora (10): el resto está en `argus-ddos estado`. Cada decisión también llega por Discord, con quién
+la ha tomado: **si no has sido tú, averigua quién ha entrado en esa máquina** y, si se ha aceptado algo, retíralo.
+
 Los picos sueltos no aparecen: hacen falta `min_ventanas_dia` ventanas al día en una misma hora
 (`/etc/argus-ddos/config.json`). Cada decisión queda en `/var/lib/argus/ddos/decisiones.jsonl`: qué, cuándo y quién.
 `estado` y `mirar` admiten `--json`, para un programa; decidir, solo una persona en un terminal.

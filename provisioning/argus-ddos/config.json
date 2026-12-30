@@ -11,5 +11,9 @@
   "_doc_max_mb_origen": "entero, rango [1, 4096], defecto 512. MB de bronce que se leen como mucho, empezando por lo mas nuevo.",
   "max_mb_origen": 512,
   "_doc_ataque_pct": "entero, rango [1, 100], defecto 10. Porcentaje del trafico que la cabeza DDoS da por ataque, o que viene de fuera de la red, desde el que el consejo es rechazar.",
-  "ataque_pct": 10
+  "ataque_pct": 10,
+  "_doc_avisar_cada_h": "entero, rango [1, 168], defecto 24. Horas entre dos avisos de la misma IP mientras nadie decida. El primero sale al momento.",
+  "avisar_cada_h": 24,
+  "_doc_max_avisos_hora": "entero, rango [1, 100], defecto 10. Avisos por hora como mucho, empezando por las IP que mas trafico reciben. Todas salen en argus-ddos estado.",
+  "max_avisos_hora": 10
 }

@@ -57,6 +57,24 @@
       "que": "El componente está CAÍDO tras un despliegue: no arranca ni con la configuración anterior.",
       "protegido": "NO: esa máquina no tiene la protección de ese componente.",
       "hacer": "Entra ya en esa máquina. Mira las líneas APLICAR-CONFIG y el log del componente, y arráncalo a mano."
+    },
+    "100571": {
+      "componente": "argus-ddos",
+      "que": "Una máquina lleva un rato recibiendo más tráfico de lo normal y hace falta que alguien decida.",
+      "protegido": "aRGus la vigila como un posible ataque hasta que decidas.",
+      "hacer": "En la máquina del sniffer: sudo argus-ddos estado. Dice qué IP espera y la orden exacta."
+    },
+    "100572": {
+      "componente": "argus-ddos",
+      "que": "Alguien ha decidido sobre un tráfico que esperaba respuesta.",
+      "protegido": "Depende de lo decidido: si se ha aceptado, a esas horas se vigila pero no se bloquea.",
+      "hacer": "Si no has sido tú, averigua quién. En la máquina del sniffer: sudo argus-ddos estado."
+    },
+    "100573": {
+      "componente": "argus-ddos",
+      "que": "argus-ddos no ha podido mirar o guardar las decisiones sobre el tráfico que se sale de lo normal.",
+      "protegido": "Sí: sin una decisión, ese tráfico se sigue vigilando. Pero puede haber avisos que no te lleguen.",
+      "hacer": "En la máquina del sniffer: sudo argus-ddos estado. Dice qué fichero falla."
     }
   }
 }

@@ -1,0 +1,12 @@
+# provisioning/argus-ddos/argus-ddos-avisar.timer — [AVISO-DDOS-D372] cada cuánto se mira si hay algo que decidir. Cada cuánto se
+# repite el aviso de una misma IP lo dice avisar_cada_h (/etc/argus-ddos/config.json).
+[Unit]
+Description=aRGus: cada 5 minutos, argus-ddos-avisar.service
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=5min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

@@ -18,6 +18,10 @@ dar $? "estado --json, sin avisos de configuración"
 printf 'ACEPTAR\n192.168.100.1\n' | "$O" revisar 192.168.100.1 > /dev/null 2>&1; [ $? = 2 ]; dar $? "sin terminal no se decide (revisar)"
 printf '192.168.100.1\n' | "$O" retirar 192.168.100.1 > /dev/null 2>&1; [ $? = 2 ]; dar $? "sin terminal no se decide (retirar)"
 sudo -u nobody "$O" estado > /dev/null 2>&1; [ $? = 3 ]; dar $? "sin root, nada"
+for u in service timer; do cmp -s "/etc/systemd/system/argus-ddos-avisar.$u" "$RAIZ/provisioning/argus-ddos/argus-ddos-avisar.$u" || break; done \
+  && cmp -s /etc/systemd/system/argus-ddos-avisar.timer "$RAIZ/provisioning/argus-ddos/argus-ddos-avisar.timer" \
+  && systemctl is-active --quiet argus-ddos-avisar.timer; dar $? "el temporizador de los avisos está en marcha"
+timeout 60 systemctl start argus-ddos-avisar.service; dar $? "una pasada de los avisos, con la unidad de verdad"
 [ "$(huella)" = "$antes" ]; dar $? "no ha cambiado ni lo aceptado ni el registro"
 echo "$((casos - fallos))/$casos casos"
 [ "$fallos" -eq 0 ]
