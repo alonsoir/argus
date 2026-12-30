@@ -31,7 +31,15 @@ fabrica() {
   printf '%s\n' "modo x" "sniffer_parado 1000.0" "corte 1015.0" "linea_ml_parado 1" "linea_fw_parado 1" > "$d/tiempos.txt"
   printf '%s\n' "[ml-detector] [warning] [DDOS-V2] bajo_presion=700 ataque=600 en los últimos 10 s (k_ratio=3)" \
     "[ml-detector] [warning] [DDOS-V2] bajo_presion=800 ataque=700 en los últimos 10 s (k_ratio=3)" > "$d/ml-detector.log"
-  echo "[SOMBRA-DDOS] resumen: habilitada=1 eventos=1500 flujo=1500 final_decision DROP=1300 ALLOW=200 otro_o_vacio=0" > "$d/firewall-agent.log"
+  # la linea 1 es el corte (linea_fw_parado 1): el INICIO del primer episodio va antes y su FIN, despues, como en DAY371
+  local at="victima=${VICTIMA:-192.168.100.1} proto=${PROTO_ATAQUE:-17}"
+  {
+    if [ "${ANTES-600}" ]; then echo "[SOMBRA-DDOS] INICIO $at inicio_s=100 eventos_drop=5"; else echo "[SOMBRA-DDOS] otra linea"; fi
+    [ -z "${ANTES-600}" ] || echo "[SOMBRA-DDOS] FIN $at inicio_s=100 fin_s=270 eventos_drop=${ANTES-600}"
+    [ -z "${DESPUES-700}" ] || { echo "[SOMBRA-DDOS] INICIO $at inicio_s=300 eventos_drop=5"
+      echo "[SOMBRA-DDOS] FIN $at inicio_s=300 fin_s=490 eventos_drop=${DESPUES-700}"; }
+    echo "[SOMBRA-DDOS] resumen: habilitada=1 eventos=1500 flujo=1500 final_decision DROP=1300 ALLOW=200 otro_o_vacio=0"
+  } > "$d/firewall-agent.log"
   {
     for f in $(seq 1 "${SIN_PREVIO:-1}"); do echo "[DDOS-ESTADO] sin estado previo en /x.csv: todas las victimas arrancan en frio"; done
     echo "[DDOS-ESTADO] primer volcado: 10 victimas en /x.csv (cada 60 ventanas)"
@@ -46,16 +54,16 @@ fabrica() {
     echo "${COLUMNAS:-$COL}"; printf "%s${COLA-,5}\n" "$@"; } > "$d/ddos_victim_estado_parada.csv"
 }
 
-# caso NOMBRE MODO PASA|FALLA TEXTO : codigo de salida del veredicto, linea del R2 y un texto en la salida
+# caso NOMBRE MODO PASA|FALLA TEXTO : codigo de salida del veredicto, linea del R2 (o la de CRIT) y un texto en la salida
 caso() {
-  local n=$1 m=$2 r=$3 txt=$4 out rc esp=0 pat="[VEREDICTO] PASA  R2 "
+  local n=$1 m=$2 r=$3 txt=$4 out rc esp=0 c=${CRIT:-R2}; local pat="[VEREDICTO] PASA  $c "
   total=$((total + 1))
-  [ "$r" = FALLA ] && { esp=1; pat="[VEREDICTO] FALLA R2 "; }
+  [ "$r" = FALLA ] && { esp=1; pat="[VEREDICTO] FALLA $c "; }
   out=$(bash "$V" "$m" "$TMP/$n" 2>&1); rc=$?
   if [ "$rc" -eq "$esp" ] && printf '%s\n' "$out" | grep -q -F -- "$pat" && printf '%s\n' "$out" | grep -q -F -- "$txt"; then
-    bien=$((bien + 1)); echo "PASA  $n ($m, R2 $r)"
+    bien=$((bien + 1)); echo "PASA  $n ($m, $c $r)"
   else
-    echo "FALLA $n ($m): rc=$rc (esperado $esp), se buscaba un R2 $r y: $txt"; printf '%s\n' "$out" | sed 's/^/      /'
+    echo "FALLA $n ($m): rc=$rc (esperado $esp), se buscaba un $c $r y: $txt"; printf '%s\n' "$out" | sed 's/^/      /'
   fi
 }
 
@@ -78,6 +86,19 @@ fabrica sin_volcado "" "3 1" $NTP,1 $TCP,0 $MGR,0;         caso sin_volcado orde
 COLUMNAS=dst_ip,proto,ewma,seen,bajo_presion COLA="" fabrica sin_silencio "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0; caso sin_silencio ordenada PASA "csv_parado=3/1"
 COLA="" fabrica fila_corta "3 1" "3 1" $NTP,1 $TCP,0 $MGR,0; caso fila_corta ordenada FALLA "csv_parado=incompleto"
 COLA=,1 fabrica silencio_1 "3 1" "3 1" $NTP,0 $TCP,1 $MGR,0; caso silencio_1 ordenada FALLA "bajo presion en el csv=0"
+
+# [REINICIO-R3-ATAQUE-D372] el R3 de ordenada y kill9 cuenta los episodios del ataque, no todas las marcas (aqui, 600 y 700)
+R3="$NTP,1 $TCP,0 $MGR,0"
+fabrica r3_bien "3 1" "3 1" $R3;                           CRIT=R3 caso r3_bien ordenada PASA "antes=600 en 1 episodio(s), despues=700 en 1, razon=1.167"
+fabrica r3_k_bien "" "3 1" $R3;                            CRIT=R3 caso r3_k_bien kill9 PASA "razon=1.167"
+ANTES="" DESPUES="" fabrica r3_aceptado "3 1" "3 1" $R3;   CRIT=R3 caso r3_aceptado ordenada FALLA "el ataque no se marco antes del corte"
+VICTIMA=192.168.100.12 fabrica r3_otra "3 1" "3 1" $R3;    CRIT=R3 caso r3_otra ordenada FALLA "antes=0 en 0 episodio(s)"
+PROTO_ATAQUE=6 fabrica r3_tcp "3 1" "3 1" $R3;             CRIT=R3 caso r3_tcp ordenada FALLA "antes=0 en 0 episodio(s)"
+DESPUES="" fabrica r3_no_vuelve "3 1" "3 1" $R3;           CRIT=R3 caso r3_no_vuelve ordenada FALLA "despues=0 en 0"
+DESPUES=299 fabrica r3_poco "3 1" "3 1" $R3;               CRIT=R3 caso r3_poco ordenada FALLA "el estado no se restauro"
+DESPUES=300 fabrica r3_justo "3 1" "3 1" $R3;              CRIT=R3 caso r3_justo ordenada PASA "razon=0.500"
+fabrica r3_sin_corte "3 1" "3 1" $R3; sed -i '/linea_fw_parado/d' "$TMP/r3_sin_corte/tiempos.txt"
+CRIT=R3 caso r3_sin_corte ordenada FALLA "sin linea_fw_parado"
 
 # el E2E: borra la copia vieja al empezar y copia con el sniffer parado, antes de volver a arrancarlo
 total=$((total + 1))

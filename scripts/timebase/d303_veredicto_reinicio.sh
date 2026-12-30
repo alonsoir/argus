@@ -47,7 +47,13 @@
 #               espera ESPERA_CORTE_S con el sniffer parado antes de marcar el corte (marca corte); el veredicto
 #               comprueba que corte - sniffer_parado >= resumen_s del firewall y >= el periodo de los resumenes
 #               [DDOS-V2] del ml-detector, y si no, FALLA. DAY347 con este R3: 8511 antes y 84 despues, exactos.
-#     ordenada/kill9: marcados_despues >= 0,5 x marcados_antes. Frontera entre los dos regimenes posibles:
+#     ordenada/kill9: marcados_despues >= 0,5 x marcados_antes, contando SOLO los del ataque (192.168.100.1 proto 17):
+#               eventos_drop de sus episodios en el firewall (el FIN de cada INICIO, por inicio_s), antes o despues segun
+#               donde este su INICIO respecto a linea_fw_parado. El FIN del primero puede salir tras el corte.
+#               [REINICIO-R3-ATAQUE-D372] Medido DAY372 con el ataque aceptado por el administrador: 0 episodios del
+#               ataque y el R3 paso con 69 y 40 marcas, que eran de otros flujos: contaba todas. Con las del EMECAS de
+#               DAY371 (8448 y 9757; 8343 y 9870) la razon es la misma que con todas, a la centesima.
+#               Frontera entre los dos regimenes posibles:
 #               con estado ~1,2-1,3 (DAY300: 1,305 y 1,236), sin estado 0. La banda 1,15-1,40 se imprime
 #               como dato y NO decide (depende de lo que tarde vagrant ssh en parar el sniffer).
 # Corte: linea del ml-detector.log con el sniffer YA parado (linea_ml_parado; si falta, linea_ml_reinicio).
@@ -220,8 +226,26 @@ case "$MODO" in
             if (a[1] == "origenes") o = substr($i, 10) }
           if (!(v == V && p == P)) printf "[VEREDICTO] dato (no decide): tras el reinicio, aislado de otro flujo victima=%s proto=%s eventos_drop=%s origenes=%s\n", v, p, e, o }' "$F"
     fi ;;
-  *)     if [ "$MA" -gt 0 ] && [ $((2 * MD)) -ge "$MA" ]; then ok "R3 marcado: antes=$MA despues=$MD razon=$RAZON (frontera 0,5)"
-         else ko "R3 marcado: antes=$MA despues=$MD razon=$RAZON (frontera 0,5: el estado no se restauro)"; fi ;;
+  *) if [ -z "$LF" ]; then ko "R3 marcado: sin linea_fw_parado en $T: no se puede separar antes y despues"
+     else
+       # [REINICIO-R3-ATAQUE-D372] episodios del ataque: n antes, eventos antes, n despues, eventos despues
+       set -- $(awk -v L="$LF" -v V="$VICT" -v P="$PROTO" '/\[SOMBRA-DDOS\] (INICIO|FIN) / {
+           v = ""; p = ""; s = ""; e = 0; ini = 0
+           for (i = 1; i <= NF; i++) { split($i, a, "=")
+             if ($i == "INICIO") ini = 1
+             if (a[1] == "victima") v = a[2]; if (a[1] == "proto") p = a[2]
+             if (a[1] == "inicio_s") s = a[2]; if (a[1] == "eventos_drop") e = a[2] + 0 }
+           if (v != V || p != P || s == "") next
+           if (ini) desp[s] = (NR > L)
+           if (e > ev[s]) ev[s] = e }
+         END { for (s in desp) { n[desp[s]]++; t[desp[s]] += ev[s] }; printf "%d %d %d %d\n", n[0], t[0], n[1], t[1] }' "$F")
+       R3A="ataque ($VICT proto $PROTO): antes=$2 en $1 episodio(s), despues=$4 en $3"
+       R3A="$R3A, razon=$(awk -v a="$2" -v d="$4" 'BEGIN { if (a > 0) printf "%.3f", d / a; else print "n/a" }')"
+       if [ "$2" -gt 0 ] && [ $((2 * $4)) -ge "$2" ]; then ok "R3 marcado: $R3A (frontera 0,5)"
+       elif [ "$2" -eq 0 ]; then ko "R3 marcado: $R3A: el ataque no se marco antes del corte (¿tiene $VICT un nivel aceptado? argus-ddos estado)"
+       else ko "R3 marcado: $R3A (frontera 0,5: el estado no se restauro)"; fi
+       echo "[VEREDICTO] dato (no decide): marcas de todos los flujos: antes=$MA despues=$MD"
+     fi ;;
 esac
 echo "[VEREDICTO] dato (no decide): razon despues/antes=$RAZON; banda DAY300 para ordenada/kill9 1,15-1,40"
 
