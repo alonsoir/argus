@@ -8,6 +8,9 @@
 //
 // Lo que está bajo presión sin aceptar se apunta por hora (cuántas ventanas, media, máximo y en cuántos días) para que el
 // administrador vea qué decide. No se apunta nada de una víctima aceptada.
+//
+// [DDOS-CADUCIDAD-D372] Un nivel caduca a los N días sin usarse, contados desde que se aceptó (columna dia) o desde la última
+// vez que cubrió a su víctima, que se guarda con lo apuntado. Caducado, la víctima vuelve a estar bajo presión y se apunta.
 #pragma once
 
 #include <sys/stat.h>
@@ -39,12 +42,21 @@ struct DdosHoraPresion {
 
 class DdosNiveles {
 public:
-    using Horas = std::array<double, 24>;
+    struct Aceptado {
+        double pps = 0.0;
+        int64_t dia = 0;  // en que se aceptó: días desde 1970, hora local
+        int64_t uso = 0;  // último en que cubrió a su víctima; 0, ninguno
+        bool dicho = false;
+    };
+    using Horas = std::array<Aceptado, 24>;
+    using Usos = std::array<int64_t, 24>;
     using Presion = std::array<DdosHoraPresion, 24>;
     static constexpr const char* kCabecera = "argus-ddos-niveles v1";
-    static constexpr const char* kColumnas = "dst_ip,proto,hora,pps";
+    static constexpr const char* kColumnas = "dst_ip,proto,hora,pps,dia";
     static constexpr const char* kCabeceraPresion = "argus-ddos-presion v1";
     static constexpr const char* kColumnasPresion = "dst_ip,proto,hora,ventanas,suma_pps,max_pps,dias,ultimo_dia";
+    static constexpr const char* kColumnasUsos = "dst_ip,proto,hora,dia";
+    static constexpr int64_t kDiaMax = 1000000;
     static constexpr double kPpsMax = 1.0e9;
 
     struct Lectura {
@@ -86,17 +98,31 @@ public:
         if (!std::getline(f, l) || l != kColumnas) return rechaza("columnas desconocidas");
         while (std::getline(f, l)) {
             unsigned long long ip = 0, proto = 0, hora = 0;
+            long long dia = 0;
             double pps = 0.0;
             usados = 0;
-            if (std::sscanf(l.c_str(), "%llu,%llu,%llu,%lf%n", &ip, &proto, &hora, &pps, &usados) != 4 ||
+            if (std::sscanf(l.c_str(), "%llu,%llu,%llu,%lf,%lld%n", &ip, &proto, &hora, &pps, &dia, &usados) != 5 ||
                 static_cast<std::size_t>(usados) != l.size() || ip > 0xffffffffULL || proto > 255ULL || hora > 23ULL ||
-                !std::isfinite(pps) || pps <= 0.0 || pps > kPpsMax) {
+                !std::isfinite(pps) || pps <= 0.0 || pps > kPpsMax || dia < 1 || dia > kDiaMax) {
                 return rechaza("fila " + std::to_string(leidas + 1) + " mal formada");
             }
-            nuevo[(ip << 32) | proto][hora] = pps;
+            nuevo[(ip << 32) | proto][hora] = {pps, dia, 0, false};
             ++leidas;
         }
         if (leidas != filas) return rechaza("filas leidas distintas de la cabecera");
+        // El último uso sobrevive a la relectura y al reinicio. El de un nivel retirado se olvida.
+        for (auto it = usos_.begin(); it != usos_.end();) {
+            const auto a = nuevo.find(it->first);
+            if (a == nuevo.end()) {
+                it = usos_.erase(it);
+                continue;
+            }
+            for (std::size_t i = 0; i < a->second.size(); ++i) {
+                if (a->second[i].pps > 0.0) a->second[i].uso = it->second[i];
+                else it->second[i] = 0;
+            }
+            ++it;
+        }
         aceptado_ = std::move(nuevo);
         r.ok = true;
         r.victimas = aceptado_.size();
@@ -117,16 +143,36 @@ public:
         return true;
     }
 
-    // Nivel aceptado para esa hora: el mayor de ella y sus dos vecinas (una tarea se adelanta, se alarga o cambia con el
-    // horario de verano). 0 si no hay ninguno.
-    double nivel(uint64_t clave, int hora) const {
+    // ¿Cubre lo aceptado ese tráfico a esa hora? Vale el nivel de esa hora y los de sus dos vecinas (una tarea se adelanta, se
+    // alarga o cambia con el horario de verano), si no ha caducado. El que cubre queda usado hoy.
+    bool cubre(uint64_t clave, int hora, int64_t dia, double pps, double margen, int64_t caducidad_dias) {
         const auto it = aceptado_.find(clave);
-        if (it == aceptado_.end()) return 0.0;
+        if (it == aceptado_.end()) return false;
+        bool si = false;
         const auto h = static_cast<std::size_t>(hora);
-        return std::max({it->second[(h + 23) % 24], it->second[h], it->second[(h + 1) % 24]});
+        for (const std::size_t i : {(h + 23) % 24, h, (h + 1) % 24}) {
+            Aceptado& a = it->second[i];
+            if (pps >= margen * a.pps) continue;
+            if (!vigente(a, dia, caducidad_dias)) {
+                caducados_ += a.dicho ? 0U : 1U;
+                a.dicho = true;
+                continue;
+            }
+            si = true;
+            if (a.uso != dia) usos_[clave][i] = a.uso = dia;
+        }
+        return si;
     }
-    bool cubre(uint64_t clave, int hora, double pps, double margen) const {
-        return pps < margen * nivel(clave, hora);
+    // Un día por delante de hoy (reloj corregido, viaje) no alarga nada: el uso se ignora y el nivel no vale.
+    static bool vigente(const Aceptado& a, int64_t hoy, int64_t caducidad_dias) {
+        const int64_t desde = a.uso > a.dia && a.uso <= hoy + 1 ? a.uso : a.dia;
+        return desde <= hoy + 1 && hoy - desde <= caducidad_dias;
+    }
+    // Niveles caducados que habrían cubierto algo, desde la última vez que se preguntó
+    uint64_t caducados() {
+        const uint64_t n = caducados_;
+        caducados_ = 0;
+        return n;
     }
 
     void apuntar(uint64_t clave, int hora, int64_t dia, double pps, std::size_t tope) {
@@ -183,6 +229,10 @@ public:
         for (const auto& kv : presion_) {
             for (const auto& h : kv.second) filas += h.ventanas > 0 ? 1U : 0U;
         }
+        std::size_t usos = 0;
+        for (const auto& kv : usos_) {
+            for (const auto d : kv.second) usos += d > 0 ? 1U : 0U;
+        }
         {
             std::ofstream f(tmp, std::ios::trunc);
             if (!f) {
@@ -197,6 +247,12 @@ public:
                     if (h.ventanas == 0) continue;
                     f << (clave >> 32) << ',' << (clave & 0xffffffffULL) << ',' << i << ',' << h.ventanas << ',' << h.suma_pps
                       << ',' << h.max_pps << ',' << h.dias << ',' << h.ultimo_dia << '\n';
+                }
+            }
+            f << "usos=" << usos << '\n' << kColumnasUsos << '\n';
+            for (const auto& [clave, dias] : usos_) {
+                for (std::size_t i = 0; i < dias.size(); ++i) {
+                    if (dias[i] > 0) f << (clave >> 32) << ',' << (clave & 0xffffffffULL) << ',' << i << ',' << dias[i] << '\n';
                 }
             }
             f.flush();
@@ -231,7 +287,7 @@ public:
             r.motivo = "cabecera desconocida";
             return r;
         }
-        while (std::getline(f, l)) {
+        while (leidas < filas && std::getline(f, l)) {
             unsigned long long ip = 0, proto = 0, hora = 0, ventanas = 0, dias = 0;
             long long ultimo = 0;
             double suma = 0.0, maximo = 0.0;
@@ -251,7 +307,31 @@ public:
             r.motivo = "filas leidas distintas de la cabecera";
             return r;
         }
+        unsigned long long usos = 0, usos_leidos = 0;
+        std::unordered_map<uint64_t, Usos> nuevos_usos;
+        if (!std::getline(f, l) || std::sscanf(l.c_str(), "usos=%llu", &usos) != 1 || !std::getline(f, l) || l != kColumnasUsos) {
+            r.motivo = "faltan los usos";
+            return r;
+        }
+        while (std::getline(f, l)) {
+            unsigned long long ip = 0, proto = 0, hora = 0;
+            long long dia = 0;
+            int usados = 0;
+            if (std::sscanf(l.c_str(), "%llu,%llu,%llu,%lld%n", &ip, &proto, &hora, &dia, &usados) != 4 ||
+                static_cast<std::size_t>(usados) != l.size() || ip > 0xffffffffULL || proto > 255ULL || hora > 23ULL || dia < 1 ||
+                dia > kDiaMax) {
+                r.motivo = "uso " + std::to_string(usos_leidos + 1) + " mal formado";
+                return r;
+            }
+            nuevos_usos[(ip << 32) | proto][hora] = dia;
+            ++usos_leidos;
+        }
+        if (usos_leidos != usos) {
+            r.motivo = "usos leidos distintos de los anunciados";
+            return r;
+        }
         presion_ = std::move(nuevo);
+        usos_ = std::move(nuevos_usos);
         r.ok = true;
         r.victimas = presion_.size();
         return r;
@@ -268,7 +348,9 @@ private:
     };
     std::unordered_map<uint64_t, Horas> aceptado_;
     std::unordered_map<uint64_t, Presion> presion_;
+    std::unordered_map<uint64_t, Usos> usos_;  // solo de lo aceptado
     uint64_t sin_apuntar_ = 0;
+    uint64_t caducados_ = 0;
     Huella huella_{};
     bool vista_ = false;
 };

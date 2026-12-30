@@ -444,6 +444,8 @@ namespace {
     p.niveles_margen = real("ddos_victim_niveles_margen", d.niveles_margen, dd::kVictimNivelesMargenMin,
                             dd::kVictimNivelesMargenMax);  // [DDOS-NIVELES-D371]
     p.niveles_max = entero("ddos_victim_niveles_max", d.niveles_max, dd::kVictimNivelesMaxMin, dd::kVictimNivelesMaxMax);
+    p.niveles_caducidad_dias = entero("ddos_victim_niveles_caducidad_dias", d.niveles_caducidad_dias,
+                                      dd::kVictimNivelesCaducidadMin, dd::kVictimNivelesCaducidadMax);  // [DDOS-CADUCIDAD-D372]
     p.arranque_ventanas = entero("ddos_victim_arranque_ventanas", d.arranque_ventanas, dd::kVictimArranqueVentanasMin,
                                  dd::kVictimArranqueVentanasMax);  // [DDOS-ESTADO-ARRANQUE-D299]
     p.estado_volcado_ventanas = entero("ddos_victim_estado_volcado_ventanas", d.estado_volcado_ventanas,
@@ -465,6 +467,7 @@ namespace {
               << " k_in=" << p.k_in << " k_out=" << p.k_out << " warm=" << p.warm_windows
               << " floor_pps=" << p.floor_pps << " evict=" << p.evict_windows
               << " niveles_margen=" << p.niveles_margen << " niveles_max=" << p.niveles_max
+              << " niveles_caducidad_dias=" << p.niveles_caducidad_dias
               << " niveles_ruta=" << p.niveles_ruta << " presion_ruta=" << p.presion_ruta
               << " memoria_ventanas=" << p.memoria_ventanas << " memoria_max=" << p.memoria_max
               << " interval_ms=" << p.interval_ms << " arranque_ventanas=" << p.arranque_ventanas

@@ -131,7 +131,8 @@ public:
                 ratio = static_cast<float>(::argus::ddos::victim_ewma_step(st, seq, pps, ewma_params_));
                 estado = ::argus::ddos::victim_ewma_estado(st, ewma_params_);
                 if (niveles_activos_ && estado == ::argus::ddos::VictimEwmaEstado::BajoPresion) {  // [DDOS-NIVELES-D371]
-                    if (niveles_.cubre(key, hl.hora, pps, ewma_params_.niveles_margen)) {
+                    if (niveles_.cubre(key, hl.hora, hl.dia, pps, ewma_params_.niveles_margen,
+                                       static_cast<int64_t>(ewma_params_.niveles_caducidad_dias))) {
                         estado = ::argus::ddos::VictimEwmaEstado::Aceptada;
                     } else {
                         niveles_.apuntar(key, hl.hora, hl.dia, pps, static_cast<std::size_t>(ewma_params_.niveles_max));
@@ -446,6 +447,13 @@ private:
             escribir_linea(std::cerr, "[DDOS-NIVELES] AVISO mas victimas bajo presion de las que se pueden apuntar (tope " +
                                           std::to_string(ewma_params_.niveles_max) + "): " + std::to_string(perdidas) +
                                           " ventanas sin apuntar. Siguen vigiladas. Guia: "
+                                          "docs/operaciones/GUIA_OPERACIONES.md seccion DDOS-NIVELES");
+        }
+        const uint64_t caducados = niveles_.caducados();  // [DDOS-CADUCIDAD-D372]
+        if (caducados > 0) {
+            escribir_linea(std::cerr, "[DDOS-NIVELES] AVISO " + std::to_string(caducados) + " niveles aceptados han caducado (mas de " +
+                                          std::to_string(ewma_params_.niveles_caducidad_dias) +
+                                          " dias sin usarse): su trafico vuelve a contar como presion. Guia: "
                                           "docs/operaciones/GUIA_OPERACIONES.md seccion DDOS-NIVELES");
         }
         if (!niveles_.volcar_presion(ewma_params_.presion_ruta, err)) {

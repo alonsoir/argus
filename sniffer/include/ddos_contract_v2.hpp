@@ -61,6 +61,7 @@ struct VictimEwmaParams {
     double interval_ms = 1000.0;    // ventana nominal del lector (ddos_kernel_agg_interval_ms)
     double niveles_margen = 1.5;                // [DDOS-NIVELES-D371] ver ddos_niveles.hpp
     uint64_t niveles_max = 1000;                // [DDOS-NIVELES-D371] victimas apuntadas para el administrador, como mucho
+    uint64_t niveles_caducidad_dias = 35;       // [DDOS-CADUCIDAD-D372] dias sin usarse hasta que un nivel deja de valer
     std::string niveles_ruta = "/var/lib/argus/sniffer/ddos_niveles.csv";            // [DDOS-NIVELES-D371] lo escribe argus-ddos
     std::string presion_ruta = "/var/lib/argus/sniffer/ddos_presion.csv";            // [DDOS-NIVELES-D371] lo escribe el sniffer
     uint64_t arranque_ventanas = 5; // [DDOS-ESTADO-ARRANQUE-D299] plazo sin foto del agregador aceptado como arranque
@@ -80,6 +81,7 @@ inline constexpr double kVictimEwmaEvictMin = 60.0, kVictimEwmaEvictMax = 86400.
 inline constexpr double kVictimMemoriaMin = 3600.0, kVictimMemoriaMax = 31536000.0;      // [DDOS-MEMORIA-D371]
 inline constexpr double kVictimNivelesMargenMin = 1.1, kVictimNivelesMargenMax = 10.0;     // [DDOS-NIVELES-D371]
 inline constexpr double kVictimNivelesMaxMin = 10.0, kVictimNivelesMaxMax = 100000.0;     // [DDOS-NIVELES-D371]
+inline constexpr double kVictimNivelesCaducidadMin = 1.0, kVictimNivelesCaducidadMax = 365.0;  // [DDOS-CADUCIDAD-D372]
 inline constexpr double kVictimMemoriaTopeMin = 1000.0, kVictimMemoriaTopeMax = 1000000.0;  // [DDOS-MEMORIA-D371]
 inline constexpr double kVictimArranqueVentanasMin = 2.0, kVictimArranqueVentanasMax = 60.0;  // [DDOS-ESTADO-ARRANQUE-D299]
 inline constexpr double kVictimEstadoVolcadoMin = 5.0, kVictimEstadoVolcadoMax = 3600.0;   // [DDOS-ESTADO-PERSIST-D299]
@@ -104,6 +106,8 @@ inline bool victim_ewma_params_ok(const VictimEwmaParams& p) noexcept {
            victim_ewma_in_range(static_cast<double>(p.memoria_ventanas), kVictimMemoriaMin, kVictimMemoriaMax) &&
            victim_ewma_in_range(p.niveles_margen, kVictimNivelesMargenMin, kVictimNivelesMargenMax) &&
            victim_ewma_in_range(static_cast<double>(p.niveles_max), kVictimNivelesMaxMin, kVictimNivelesMaxMax) &&
+           victim_ewma_in_range(static_cast<double>(p.niveles_caducidad_dias), kVictimNivelesCaducidadMin,
+                                kVictimNivelesCaducidadMax) &&
            victim_estado_ruta_ok(p.niveles_ruta) && victim_estado_ruta_ok(p.presion_ruta) &&
            victim_ewma_in_range(static_cast<double>(p.memoria_max), kVictimMemoriaTopeMin, kVictimMemoriaTopeMax) &&
            victim_ewma_in_range(static_cast<double>(p.arranque_ventanas), kVictimArranqueVentanasMin,

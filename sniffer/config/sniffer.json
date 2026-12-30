@@ -161,6 +161,8 @@
     "ddos_victim_niveles_margen": 1.5,
     "_doc_ddos_victim_niveles_max": "entero, rango [10, 100000], defecto 1000. [DDOS-NIVELES-D371] Victimas bajo presion que se apuntan como mucho para que el administrador decida. Si se llena, aviso [DDOS-NIVELES]; todas siguen vigiladas. Si falta o esta fuera de rango: defecto con [CONFIG-DEFAULT].",
     "ddos_victim_niveles_max": 1000,
+    "_doc_ddos_victim_niveles_caducidad_dias": "entero, rango [1, 365], defecto 35. [DDOS-CADUCIDAD-D372] Dias sin usarse tras los que un nivel aceptado deja de valer, desde que se acepto o desde la ultima vez que cubrio a su victima. Caducado, vuelve a contar como presion y se avisa con [DDOS-NIVELES]. Si falta o esta fuera de rango: defecto con [CONFIG-DEFAULT].",
+    "ddos_victim_niveles_caducidad_dias": 35,
     "_doc_ddos_victim_niveles_ruta": "ruta absoluta de fichero, defecto /var/lib/argus/sniffer/ddos_niveles.csv. [DDOS-NIVELES-D371] Niveles aceptados por el administrador; el sniffer solo lo lee, y solo si nadie mas que su propietario puede escribirlo. Sin fichero no hay nada aceptado. Si falta o no es valida: defecto con [CONFIG-DEFAULT].",
     "ddos_victim_niveles_ruta": "/var/lib/argus/sniffer/ddos_niveles.csv",
     "_doc_ddos_victim_presion_ruta": "ruta absoluta de fichero, defecto /var/lib/argus/sniffer/ddos_presion.csv. [DDOS-NIVELES-D371] Lo que esta bajo presion sin aceptar, por victima y hora local; lo escribe el sniffer cada ddos_victim_estado_volcado_ventanas ventanas y al parar. Si falta o no es valida: defecto con [CONFIG-DEFAULT].",
