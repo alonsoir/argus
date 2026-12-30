@@ -122,7 +122,7 @@ if [ "$COMP" = sniffer ]; then
   # los dos de [DDOS-MEMORIA-D371] y los cuatro de [DDOS-NIVELES-D371].
   # Solo los del JSON (origen=json): la línea campo=fichero origen=-c es la ruta del -c (argus/ruta_config.hpp), no un
   # campo del JSON (EMECAS DAY362 contó 73 con ella)
-  n=$(grep "^\[CONFIG\] comp=$COMP .* origen=json " "$T/bien.log" | grep -vc " campo=etcd\."); [ "$n" = 75 ]; ver $? "C1 sus otros 75 campos del JSON, cada uno dicho ($n)"
+  n=$(grep "^\[CONFIG\] comp=$COMP .* origen=json " "$T/bien.log" | grep -vc " campo=etcd\."); [ "$n" = 76 ]; ver $? "C1 sus otros 76 campos del JSON, cada uno dicho ($n)"
 fi
 
 preparar "$P/mal.json" "${PREPARAR}d[\"config_avisos\"][\"repetir_segundos\"] = 60; $ROMPER" || { echo "❌ no se pudo preparar el JSON"; exit 1; }

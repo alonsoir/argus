@@ -718,7 +718,8 @@ int main() {
             ::chmod(tmp.c_str(), modo);
             std::filesystem::rename(tmp, ruta);
         };
-        const std::string CAB = "argus-ddos-niveles v1\nfilas=1\ndst_ip,proto,hora,pps\n";
+        const std::string CAB = "argus-ddos-niveles v1\nfilas=1\ndst_ip,proto,hora,pps,dia\n";
+        const std::string HOY = "," + std::to_string(T0 / DIA);  // aceptado el dia de T0
         std::ostringstream log;
         std::streambuf* antes_o = std::cout.rdbuf(log.rdbuf());
         std::streambuf* antes_e = std::cerr.rdbuf(log.rdbuf());
@@ -739,7 +740,7 @@ int main() {
             CHECK(h.ventanas == 20 && h.media() == 500.0 && h.max_pps == 600.0 && h.dias == 2);
             log.str("");
             // 18b aceptada a las 22: se aplica en la ventana siguiente, tambien una hora antes y otra despues
-            escribe(niveles, CAB + K_TXT + "22,400\n");
+            escribe(niveles, CAB + K_TXT + "22,400" + HOY + "\n");
             CHECK(a_las(x, T0 + 2 * DIA + 22 * 3600, 400) == E::Aceptada && dicho("niveles aceptados de 1 victimas"));
             CHECK(a_las(x, T0 + 2 * DIA + 21 * 3600, 400) == E::Aceptada);
             CHECK(a_las(x, T0 + 2 * DIA + 23 * 3600, 400) == E::Aceptada);
@@ -758,10 +759,11 @@ int main() {
             std::filesystem::remove(niveles);
             CHECK(a_las(x, T0 + 5 * DIA + 22 * 3600, 400) == E::BajoPresion);
             // 18f un fichero que no vale: no se acepta nada, ni lo de antes, y se dice una vez
-            const std::string buena = K_TXT + "22,400\n";
-            const std::string malos[] = {"otra cosa\n", "argus-ddos-niveles v1\nfilas=2\ndst_ip,proto,hora,pps\n" + buena,
-                                         CAB + K_TXT + "24,400\n", CAB + K_TXT + "22,nan\n", CAB + K_TXT + "22,-1\n",
-                                         CAB + K_TXT + "22,400 x\n", CAB + K_TXT + "22,0\n"};
+            const std::string buena = K_TXT + "22,400" + HOY + "\n";
+            const std::string malos[] = {"otra cosa\n", "argus-ddos-niveles v1\nfilas=2\ndst_ip,proto,hora,pps,dia\n" + buena,
+                                         CAB + K_TXT + "24,400" + HOY + "\n", CAB + K_TXT + "22,nan" + HOY + "\n",
+                                         CAB + K_TXT + "22,-1" + HOY + "\n", CAB + K_TXT + "22,400\n", CAB + K_TXT + "22,400,0\n",
+                                         CAB + K_TXT + "22,400" + HOY + " x\n", CAB + K_TXT + "22,0" + HOY + "\n"};
             for (const auto& malo : malos) {
                 escribe(niveles, CAB + buena);
                 CHECK(a_las(x, T0 + 6 * DIA + 22 * 3600, 400) == E::Aceptada);
@@ -792,7 +794,7 @@ int main() {
             // 18h sin activar (o sin fichero), como siempre
             Banco x;
             preparar(x, "h");
-            escribe(dir + "/h_niveles.csv", CAB + K_TXT + "22,400\n");
+            escribe(dir + "/h_niveles.csv", CAB + K_TXT + "22,400" + HOY + "\n");
             CHECK(a_las(x, T0 + 22 * 3600, 400) == E::BajoPresion && x.b.niveles().presion().empty());
         }
         {
@@ -805,10 +807,64 @@ int main() {
             CHECK(v.hacer_sitio(100) == 1275 && v.presion().size() == 90 && !v.presion().contains(9) && v.presion().contains(10));
             CHECK(v.hacer_sitio(100) == 0 && v.presion().size() == 90);
         }
+        {
+            // 18j [DDOS-CADUCIDAD-D372] 35 dias sin usarse: vale el 35, no el 36; y usarlo lo renueva
+            Banco x;
+            preparar(x, "j");
+            const std::string niveles = dir + "/j_niveles.csv", fila = K_TXT + "22,400" + HOY + "\n";
+            x.b.activar_persistencia();
+            x.b.activar_niveles();
+            escribe(niveles, CAB + fila);
+            CHECK(a_las(x, T0 + 35 * DIA + 22 * 3600, 400) == E::Aceptada);
+            CHECK(a_las(x, T0 + 70 * DIA + 23 * 3600, 400) == E::Aceptada);  // una hora despues: renueva el mismo nivel
+            // 18k el uso sobrevive a un reinicio y a que argus-ddos reescriba el fichero
+            x.b.volcar_parada();
+            Banco y;
+            preparar(y, "j");
+            y.b.activar_persistencia();
+            y.b.activar_niveles();
+            CHECK(a_las(y, T0 + 105 * DIA + 22 * 3600, 400) == E::Aceptada);
+            escribe(niveles, "argus-ddos-niveles v1\nfilas=2\ndst_ip,proto,hora,pps,dia\n" + fila + "1,6,3,50" + HOY + "\n");
+            CHECK(a_las(y, T0 + 140 * DIA + 22 * 3600, 400) == E::Aceptada);
+            log.str("");
+            // caducado: es presion, se apunta para el administrador y se dice una vez
+            CHECK(a_las(y, T0 + 176 * DIA + 22 * 3600, 400, 3) == E::BajoPresion);
+            CHECK(y.b.niveles().presion().at(K)[22].ventanas == 3);
+            y.b.volcar_parada();
+            CHECK(dicho("AVISO 1 niveles aceptados han caducado (mas de 35 dias sin usarse)"));
+            ventana(y, 400);
+            y.b.volcar_parada();
+            CHECK(!dicho("han caducado"));
+            // 18l retirado y vuelto a aceptar: cuenta la fecha nueva, no el uso de antes
+            escribe(niveles, "argus-ddos-niveles v1\nfilas=0\ndst_ip,proto,hora,pps,dia\n");
+            CHECK(a_las(y, T0 + 176 * DIA + 22 * 3600, 400) == E::BajoPresion);
+            y.b.volcar_parada();
+            std::ifstream guardado(dir + "/j_presion.csv");
+            const std::string todo{std::istreambuf_iterator<char>(guardado), {}};
+            CHECK(todo.find("\nusos=0\n") != std::string::npos);
+            escribe(niveles, CAB + K_TXT + "22,400," + std::to_string(T0 / DIA + 176) + "\n");
+            CHECK(a_las(y, T0 + 177 * DIA + 22 * 3600, 400) == E::Aceptada);
+            // 18m una fecha del futuro no vale (ni alarga nada)
+            escribe(niveles, CAB + K_TXT + "22,400," + std::to_string(T0 / DIA + 300) + "\n");
+            y.b.volcar_parada();
+            Banco z;
+            preparar(z, "m");
+            z.b.activar_niveles();
+            escribe(dir + "/m_niveles.csv", CAB + K_TXT + "22,400," + std::to_string(T0 / DIA + 300) + "\n");
+            CHECK(a_las(z, T0 + 22 * 3600, 400) == E::BajoPresion);
+            // 18n el fichero con los usos rotos se descarta entero
+            Banco w;
+            preparar(w, "n");
+            escribe(dir + "/n_presion.csv", "argus-ddos-presion v1\nfilas=0\ndst_ip,proto,hora,ventanas,suma_pps,max_pps,dias,ultimo_dia\n"
+                                            "usos=1\ndst_ip,proto,hora,dia\n1,6,24,9\n");
+            log.str("");
+            w.b.activar_niveles();
+            CHECK(dicho("se descarta (uso 1 mal formado)"));
+        }
         std::cout.rdbuf(antes_o);
         std::cerr.rdbuf(antes_e);
         std::filesystem::remove_all(dir);
-        std::printf("NIVELES: 18a-18i\n");
+        std::printf("NIVELES: 18a-18n\n");
     }
 
     if (g_fail) {

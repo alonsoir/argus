@@ -101,7 +101,8 @@ Líneas de `sniffer.log` sobre el arranque de la cabeza DDoS.
 Cuando el tráfico de una víctima crece mucho y se queda ahí (una copia de seguridad, un servicio nuevo), sigue bajo
 presión hasta que alguien decide. El sniffer lo apunta por hora local en `ddos_victim_presion_ruta`. Lo que el
 administrador acepta está en `ddos_victim_niveles_ruta`: a esa hora (y en la de antes y la de después), y mientras no pase
-de `ddos_victim_niveles_margen` veces lo aceptado, la víctima se sigue mirando pero no se actúa. Nada se acepta solo.
+de `ddos_victim_niveles_margen` veces lo aceptado, la víctima se sigue mirando pero no se actúa. Nada se acepta solo, y
+lo aceptado caduca tras `ddos_victim_niveles_caducidad_dias` días sin usarse.
 
 Líneas de `sniffer.log`:
 
@@ -109,6 +110,8 @@ Líneas de `sniffer.log`:
 - `[DDOS-NIVELES] AVISO fichero de niveles rechazado (motivo)`: no se acepta ninguno y todo sigue vigilado. Si nadie lo ha
   tocado, **guardar una copia para investigarlo**.
 - `[DDOS-NIVELES] AVISO lo apuntado para el administrador se descarta`: el fichero está dañado; se empieza de cero.
+- `[DDOS-NIVELES] AVISO N niveles aceptados han caducado`: ese tráfico no se veía desde hacía tiempo y ha vuelto. Cuenta
+  otra vez como presión: revisar quién lo envía antes de volver a aceptarlo.
 - `[DDOS-NIVELES] AVISO no se puede guardar ...`: permisos o disco lleno.
 - `[DDOS-NIVELES] AVISO mas victimas bajo presion de las que se pueden apuntar`: muchas a la vez. Mirar primero si es un
   ataque; si es una red grande, subir `ddos_victim_niveles_max`.
