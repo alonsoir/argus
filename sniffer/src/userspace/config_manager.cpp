@@ -441,6 +441,9 @@ namespace {
     p.memoria_ventanas = entero("ddos_victim_memoria_ventanas", d.memoria_ventanas, dd::kVictimMemoriaMin,
                                 dd::kVictimMemoriaMax);  // [DDOS-MEMORIA-D371]
     p.memoria_max = entero("ddos_victim_memoria_max", d.memoria_max, dd::kVictimMemoriaTopeMin, dd::kVictimMemoriaTopeMax);
+    p.niveles_margen = real("ddos_victim_niveles_margen", d.niveles_margen, dd::kVictimNivelesMargenMin,
+                            dd::kVictimNivelesMargenMax);  // [DDOS-NIVELES-D371]
+    p.niveles_max = entero("ddos_victim_niveles_max", d.niveles_max, dd::kVictimNivelesMaxMin, dd::kVictimNivelesMaxMax);
     p.arranque_ventanas = entero("ddos_victim_arranque_ventanas", d.arranque_ventanas, dd::kVictimArranqueVentanasMin,
                                  dd::kVictimArranqueVentanasMax);  // [DDOS-ESTADO-ARRANQUE-D299]
     p.estado_volcado_ventanas = entero("ddos_victim_estado_volcado_ventanas", d.estado_volcado_ventanas,
@@ -450,10 +453,19 @@ namespace {
     const auto ruta = cj::texto(k, "ddos_victim_estado_ruta");
     p.estado_ruta = reg.texto("kernel_space.ddos_victim_estado_ruta", ruta, d.estado_ruta,
                               ruta.valor && dd::victim_estado_ruta_ok(*ruta.valor), "ruta absoluta de un fichero (/dir/fichero)");
+    const auto ruta_de = [&](const char* clave, const std::string& def) {  // [DDOS-NIVELES-D371]
+        const auto t = cj::texto(k, clave);
+        return reg.texto(std::string("kernel_space.") + clave, t, def, t.valor && dd::victim_estado_ruta_ok(*t.valor),
+                         "ruta absoluta de un fichero (/dir/fichero)");
+    };
+    p.niveles_ruta = ruta_de("ddos_victim_niveles_ruta", d.niveles_ruta);
+    p.presion_ruta = ruta_de("ddos_victim_presion_ruta", d.presion_ruta);
     p.interval_ms = static_cast<double>(interval_ms);
     std::cout << "[DDOS-HYST] ewma alpha=" << p.alpha << " bajo_presion=congelada abs_pps=" << p.abs_pps
               << " k_in=" << p.k_in << " k_out=" << p.k_out << " warm=" << p.warm_windows
               << " floor_pps=" << p.floor_pps << " evict=" << p.evict_windows
+              << " niveles_margen=" << p.niveles_margen << " niveles_max=" << p.niveles_max
+              << " niveles_ruta=" << p.niveles_ruta << " presion_ruta=" << p.presion_ruta
               << " memoria_ventanas=" << p.memoria_ventanas << " memoria_max=" << p.memoria_max
               << " interval_ms=" << p.interval_ms << " arranque_ventanas=" << p.arranque_ventanas
               << " estado_ruta=" << p.estado_ruta << " volcado_ventanas=" << p.estado_volcado_ventanas

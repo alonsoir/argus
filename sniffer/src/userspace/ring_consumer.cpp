@@ -1432,7 +1432,8 @@ void RingBufferConsumer::stamp_time_context(protobuf::NetworkSecurityEvent& ev, 
 // [DDOS-ETAPA1-D298] el estado del sniffer se sella con static_cast: los valores deben coincidir con el proto.
 static_assert(static_cast<int>(::argus::ddos::VictimEwmaEstado::Frio) == protobuf::VICTIM_STATE_COLD &&
               static_cast<int>(::argus::ddos::VictimEwmaEstado::Normal) == protobuf::VICTIM_STATE_NORMAL &&
-              static_cast<int>(::argus::ddos::VictimEwmaEstado::BajoPresion) == protobuf::VICTIM_STATE_UNDER_PRESSURE,
+              static_cast<int>(::argus::ddos::VictimEwmaEstado::BajoPresion) == protobuf::VICTIM_STATE_UNDER_PRESSURE &&
+              static_cast<int>(::argus::ddos::VictimEwmaEstado::Aceptada) == protobuf::VICTIM_STATE_ACCEPTED,
               "VictimEwmaEstado desalineado con protobuf::VictimState");
 
 void RingBufferConsumer::stamp_victim_window(protobuf::NetworkSecurityEvent& ev,

@@ -667,6 +667,150 @@ int main() {
         std::printf("MEMORIA: 17a-17g\n");
     }
 
+    // 18. [DDOS-NIVELES-D371] niveles aceptados por hora: se mira igual, no se actua
+    {
+        namespace dd = ::argus::ddos;
+        using E = dd::VictimEwmaEstado;
+        const std::string dir = "/tmp/argus_d371_niveles_test";
+        std::filesystem::remove_all(dir);
+        std::filesystem::create_directories(dir);
+        ::setenv("TZ", "UTC", 1);
+        ::tzset();
+        constexpr std::time_t DIA = 86400, T0 = 1'800'000'000 / DIA * DIA;
+        const uint64_t K = ddos_victim_key(GW, 6u);
+        const std::string K_TXT = std::to_string(GW) + ",6,";
+        struct Banco {
+            DdosVictimBoard b;
+            std::time_t t = 0;
+            uint64_t i = 0;
+        };
+        const auto preparar = [&](Banco& x, const char* nombre) {
+            dd::VictimEwmaParams p;
+            p.estado_ruta = dir + "/" + nombre + "_estado.csv";
+            p.niveles_ruta = dir + "/" + nombre + "_niveles.csv";
+            p.presion_ruta = dir + "/" + nombre + "_presion.csv";
+            x.b.set_ewma_params(p);
+            x.b.fijar_reloj([&x] { return x.t; });
+        };
+        const auto ventana = [](Banco& x, uint64_t pkts) {
+            ++x.i;
+            DdosWindow w = make_window(x.i * 1'000'000'000ULL, (x.i + 1) * 1'000'000'000ULL);
+            w.victims.push_back({GW, 6u, pkts, pkts * 482});
+            x.b.publish_window(x.i, w);
+            return x.b.lookup(GW, 6u).estado;
+        };
+        // 60 ventanas de 50 pps y luego la carga pedida, a la hora pedida; el estado de la ultima
+        const auto a_las = [&](Banco& x, std::time_t cuando, uint64_t pkts, int n = 1) {
+            x.t = cuando;
+            for (int k = 0; k < 60; ++k) ventana(x, 50);
+            E e = E::Normal;
+            for (int k = 0; k < n; ++k) e = ventana(x, pkts);
+            return e;
+        };
+        // Al lado y renombrado, como argus-ddos: inodo nuevo. Reescrito en su sitio, con el mismo tamano y en el mismo tic del
+        // kernel (4 ms en la VM), la huella no cambia y el sniffer no puede verlo: asi fallaba en DAY372.
+        const auto escribe = [](const std::string& ruta, const std::string& txt, mode_t modo = 0600) {
+            const std::string tmp = ruta + ".tmp";
+            {
+                std::ofstream o(tmp, std::ios::trunc);
+                o << txt;
+            }
+            ::chmod(tmp.c_str(), modo);
+            std::filesystem::rename(tmp, ruta);
+        };
+        const std::string CAB = "argus-ddos-niveles v1\nfilas=1\ndst_ip,proto,hora,pps\n";
+        std::ostringstream log;
+        std::streambuf* antes_o = std::cout.rdbuf(log.rdbuf());
+        std::streambuf* antes_e = std::cerr.rdbuf(log.rdbuf());
+        const auto dicho = [&](const std::string& que) {
+            const bool si = log.str().find(que) != std::string::npos;
+            log.str("");
+            return si;
+        };
+        {
+            // 18a copia de 400 pps a las 22: sin aceptar es presion, y queda apuntada (dos dias, media y maximo)
+            Banco x;
+            preparar(x, "a");
+            const std::string niveles = dir + "/a_niveles.csv";
+            x.b.activar_niveles();
+            CHECK(a_las(x, T0 + 22 * 3600, 400, 10) == E::BajoPresion);
+            CHECK(a_las(x, T0 + DIA + 22 * 3600, 600, 10) == E::BajoPresion);
+            const auto& h = x.b.niveles().presion().at(K)[22];
+            CHECK(h.ventanas == 20 && h.media() == 500.0 && h.max_pps == 600.0 && h.dias == 2);
+            log.str("");
+            // 18b aceptada a las 22: se aplica en la ventana siguiente, tambien una hora antes y otra despues
+            escribe(niveles, CAB + K_TXT + "22,400\n");
+            CHECK(a_las(x, T0 + 2 * DIA + 22 * 3600, 400) == E::Aceptada && dicho("niveles aceptados de 1 victimas"));
+            CHECK(a_las(x, T0 + 2 * DIA + 21 * 3600, 400) == E::Aceptada);
+            CHECK(a_las(x, T0 + 2 * DIA + 23 * 3600, 400) == E::Aceptada);
+            // 18c a otra hora, no; y a la suya, si pasa del margen (600), tampoco
+            CHECK(a_las(x, T0 + 3 * DIA + 12 * 3600, 400) == E::BajoPresion);
+            CHECK(a_las(x, T0 + 3 * DIA, 400) == E::BajoPresion);  // medianoche
+            CHECK(a_las(x, T0 + 3 * DIA + 22 * 3600, 599) == E::Aceptada);
+            CHECK(a_las(x, T0 + 3 * DIA + 22 * 3600, 600) == E::BajoPresion);
+            // 18d lo aceptado no cambia la base ni se apunta, y la victima sigue bajo presion para el sensor
+            const auto n = x.b.niveles().presion().at(K)[22].ventanas;
+            const double base = x.b.estado_ewma(K)->ewma;
+            CHECK(a_las(x, T0 + 4 * DIA + 22 * 3600, 400, 30) == E::Aceptada);
+            CHECK(x.b.niveles().presion().at(K)[22].ventanas == n && x.b.estado_ewma(K)->bajo_presion);
+            CHECK(std::fabs(x.b.estado_ewma(K)->ewma - base) < 5.0);
+            // 18e quitar el fichero retira lo aceptado
+            std::filesystem::remove(niveles);
+            CHECK(a_las(x, T0 + 5 * DIA + 22 * 3600, 400) == E::BajoPresion);
+            // 18f un fichero que no vale: no se acepta nada, ni lo de antes, y se dice una vez
+            const std::string buena = K_TXT + "22,400\n";
+            const std::string malos[] = {"otra cosa\n", "argus-ddos-niveles v1\nfilas=2\ndst_ip,proto,hora,pps\n" + buena,
+                                         CAB + K_TXT + "24,400\n", CAB + K_TXT + "22,nan\n", CAB + K_TXT + "22,-1\n",
+                                         CAB + K_TXT + "22,400 x\n", CAB + K_TXT + "22,0\n"};
+            for (const auto& malo : malos) {
+                escribe(niveles, CAB + buena);
+                CHECK(a_las(x, T0 + 6 * DIA + 22 * 3600, 400) == E::Aceptada);
+                log.str("");
+                escribe(niveles, malo);
+                CHECK(ventana(x, 400) == E::BajoPresion && dicho("AVISO fichero de niveles rechazado"));
+                CHECK(ventana(x, 400) == E::BajoPresion && !dicho("AVISO"));
+            }
+            escribe(niveles, CAB + buena, 0620);  // lo puede escribir el grupo
+            CHECK(ventana(x, 400) == E::BajoPresion && dicho("alguien mas que su propietario"));
+            // 18g lo apuntado sobrevive a un reinicio
+            x.b.activar_persistencia();
+            x.b.volcar_parada();
+            Banco y;
+            preparar(y, "a");
+            y.b.activar_niveles();
+            const auto& g = y.b.niveles().presion().at(K)[22];
+            const auto& o = x.b.niveles().presion().at(K)[22];
+            CHECK(g.ventanas == o.ventanas && g.suma_pps == o.suma_pps && g.dias == o.dias && g.ultimo_dia == o.ultimo_dia);
+            log.str("");
+            escribe(dir + "/a_presion.csv", "roto\n");
+            Banco z;
+            preparar(z, "a");
+            z.b.activar_niveles();
+            CHECK(z.b.niveles().presion().empty() && dicho("AVISO lo apuntado"));
+        }
+        {
+            // 18h sin activar (o sin fichero), como siempre
+            Banco x;
+            preparar(x, "h");
+            escribe(dir + "/h_niveles.csv", CAB + K_TXT + "22,400\n");
+            CHECK(a_las(x, T0 + 22 * 3600, 400) == E::BajoPresion && x.b.niveles().presion().empty());
+        }
+        {
+            // 18i tope: no se apuntan mas, se dice, y salen las que menos ventanas llevan
+            DdosNiveles v;
+            for (uint32_t k = 0; k < 150; ++k) {
+                for (uint32_t m = 0; m <= k % 100; ++m) v.apuntar(k, 3, 7, 500.0, 100);
+            }
+            CHECK(v.presion().size() == 100 && !v.presion().contains(120));
+            CHECK(v.hacer_sitio(100) == 1275 && v.presion().size() == 90 && !v.presion().contains(9) && v.presion().contains(10));
+            CHECK(v.hacer_sitio(100) == 0 && v.presion().size() == 90);
+        }
+        std::cout.rdbuf(antes_o);
+        std::cerr.rdbuf(antes_e);
+        std::filesystem::remove_all(dir);
+        std::printf("NIVELES: 18a-18i\n");
+    }
+
     if (g_fail) {
         std::fprintf(stderr, "test_ddos_victim_board: %d/%d FALLOS\n", g_fail, g_checks);
         return 1;

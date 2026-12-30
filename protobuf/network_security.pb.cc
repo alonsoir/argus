@@ -2046,24 +2046,25 @@ const char descriptor_table_protodef_network_5fsecurity_2eproto[] PROTOBUF_SECTI
   "ctionBatch\022\'\n\ndetections\030\001 \003(\0132\023.protobu"
   "f.Detection\022\020\n\010batch_id\030\002 \001(\004\0223\n\017batch_t"
   "imestamp\030\003 \001(\0132\032.google.protobuf.Timesta"
-  "mp*x\n\013VictimState\022\030\n\024VICTIM_STATE_UNKNOW"
-  "N\020\000\022\025\n\021VICTIM_STATE_COLD\020\001\022\027\n\023VICTIM_STA"
-  "TE_NORMAL\020\002\022\037\n\033VICTIM_STATE_UNDER_PRESSU"
-  "RE\020\003*R\n\nClockState\022\022\n\016CLOCK_STATE_OK\020\000\022\027"
-  "\n\023CLOCK_STATE_SLEWING\020\001\022\027\n\023CLOCK_STATE_S"
-  "TEPPED\020\002*\225\001\n\rDetectionType\022\025\n\021DETECTION_"
-  "UNKNOWN\020\000\022\022\n\016DETECTION_DDOS\020\001\022\030\n\024DETECTI"
-  "ON_RANSOMWARE\020\002\022 \n\034DETECTION_SUSPICIOUS_"
-  "TRAFFIC\020\003\022\035\n\031DETECTION_INTERNAL_THREAT\020\004"
-  "*]\n\tEventKind\022\023\n\017EVENT_KIND_FLOW\020\000\022\031\n\025EV"
-  "ENT_KIND_FAST_ALERT\020\001\022 \n\034EVENT_KIND_RANS"
-  "OMWARE_WINDOW\020\002*\354\001\n\016DetectorSource\022\033\n\027DE"
-  "TECTOR_SOURCE_UNKNOWN\020\000\022\035\n\031DETECTOR_SOUR"
-  "CE_FAST_ONLY\020\001\022\033\n\027DETECTOR_SOURCE_ML_ONL"
-  "Y\020\002\022!\n\035DETECTOR_SOURCE_FAST_PRIORITY\020\003\022\037"
-  "\n\033DETECTOR_SOURCE_ML_PRIORITY\020\004\022\035\n\031DETEC"
-  "TOR_SOURCE_CONSENSUS\020\005\022\036\n\032DETECTOR_SOURC"
-  "E_DIVERGENCE\020\006b\006proto3"
+  "mp*\223\001\n\013VictimState\022\030\n\024VICTIM_STATE_UNKNO"
+  "WN\020\000\022\025\n\021VICTIM_STATE_COLD\020\001\022\027\n\023VICTIM_ST"
+  "ATE_NORMAL\020\002\022\037\n\033VICTIM_STATE_UNDER_PRESS"
+  "URE\020\003\022\031\n\025VICTIM_STATE_ACCEPTED\020\004*R\n\nCloc"
+  "kState\022\022\n\016CLOCK_STATE_OK\020\000\022\027\n\023CLOCK_STAT"
+  "E_SLEWING\020\001\022\027\n\023CLOCK_STATE_STEPPED\020\002*\225\001\n"
+  "\rDetectionType\022\025\n\021DETECTION_UNKNOWN\020\000\022\022\n"
+  "\016DETECTION_DDOS\020\001\022\030\n\024DETECTION_RANSOMWAR"
+  "E\020\002\022 \n\034DETECTION_SUSPICIOUS_TRAFFIC\020\003\022\035\n"
+  "\031DETECTION_INTERNAL_THREAT\020\004*]\n\tEventKin"
+  "d\022\023\n\017EVENT_KIND_FLOW\020\000\022\031\n\025EVENT_KIND_FAS"
+  "T_ALERT\020\001\022 \n\034EVENT_KIND_RANSOMWARE_WINDO"
+  "W\020\002*\354\001\n\016DetectorSource\022\033\n\027DETECTOR_SOURC"
+  "E_UNKNOWN\020\000\022\035\n\031DETECTOR_SOURCE_FAST_ONLY"
+  "\020\001\022\033\n\027DETECTOR_SOURCE_ML_ONLY\020\002\022!\n\035DETEC"
+  "TOR_SOURCE_FAST_PRIORITY\020\003\022\037\n\033DETECTOR_S"
+  "OURCE_ML_PRIORITY\020\004\022\035\n\031DETECTOR_SOURCE_C"
+  "ONSENSUS\020\005\022\036\n\032DETECTOR_SOURCE_DIVERGENCE"
+  "\020\006b\006proto3"
   ;
 static const ::_pbi::DescriptorTable* const descriptor_table_network_5fsecurity_2eproto_deps[2] = {
   &::descriptor_table_google_2fprotobuf_2fduration_2eproto,
@@ -2071,7 +2072,7 @@ static const ::_pbi::DescriptorTable* const descriptor_table_network_5fsecurity_
 };
 static ::_pbi::once_flag descriptor_table_network_5fsecurity_2eproto_once;
 const ::_pbi::DescriptorTable descriptor_table_network_5fsecurity_2eproto = {
-    false, false, 16942, descriptor_table_protodef_network_5fsecurity_2eproto,
+    false, false, 16970, descriptor_table_protodef_network_5fsecurity_2eproto,
     "network_security.proto",
     &descriptor_table_network_5fsecurity_2eproto_once, descriptor_table_network_5fsecurity_2eproto_deps, 2, 39,
     schemas, file_default_instances, TableStruct_network_5fsecurity_2eproto::offsets,
@@ -2323,6 +2324,7 @@ bool VictimState_IsValid(int value) {
     case 1:
     case 2:
     case 3:
+    case 4:
       return true;
     default:
       return false;

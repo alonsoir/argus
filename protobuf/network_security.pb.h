@@ -447,12 +447,13 @@ enum VictimState : int {
   VICTIM_STATE_COLD = 1,
   VICTIM_STATE_NORMAL = 2,
   VICTIM_STATE_UNDER_PRESSURE = 3,
+  VICTIM_STATE_ACCEPTED = 4,
   VictimState_INT_MIN_SENTINEL_DO_NOT_USE_ = std::numeric_limits<int32_t>::min(),
   VictimState_INT_MAX_SENTINEL_DO_NOT_USE_ = std::numeric_limits<int32_t>::max()
 };
 bool VictimState_IsValid(int value);
 constexpr VictimState VictimState_MIN = VICTIM_STATE_UNKNOWN;
-constexpr VictimState VictimState_MAX = VICTIM_STATE_UNDER_PRESSURE;
+constexpr VictimState VictimState_MAX = VICTIM_STATE_ACCEPTED;
 constexpr int VictimState_ARRAYSIZE = VictimState_MAX + 1;
 
 const ::PROTOBUF_NAMESPACE_ID::EnumDescriptor* VictimState_descriptor();

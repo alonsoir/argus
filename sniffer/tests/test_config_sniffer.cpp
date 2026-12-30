@@ -157,7 +157,7 @@ void pruebas_cargador() {
     const size_t n = una_linea_por_campo(bien.log, "sniffer.json");
     // interval_ms, 10 numeros y la ruta de la EWMA (12); timebase 5; flow_table 6; stats, heads, enabled, window y repetir 5;
     // y los 41 que se leian en directo (test_config_campos) [CONFIG-CAMPOS-D362]
-    comprueba(n == 71, "sniffer.json: 71 campos dichos con [CONFIG]", std::to_string(n));
+    comprueba(n == 75, "sniffer.json: 75 campos dichos con [CONFIG]", std::to_string(n));
     comprueba(bien.c.avisos_repetir_segundos == 3600, "sniffer.json: repetir_segundos");
 
     // sin las secciones: los mismos valores que trae el JSON, y todos dichos
@@ -165,8 +165,8 @@ void pruebas_cargador() {
         for (const char* k : {"kernel_space", "timebase", "flow_table", "monitoring", "fast_detector", "config_avisos"}) r.removeMember(k);
     });
     // defectos: los 28 de antes y los 9 de la rama 2 que viven en esas secciones (ebpf_program, ddos_kernel_agg_enabled,
-    // ddos_kernel_agg_csv_path y 6 de fast_detector) [CONFIG-CAMPOS-D362], y los dos de [DDOS-MEMORIA-D371]
-    comprueba(sin.ok && sin.c.registro.defectos() == 39 && una_linea_por_campo(sin.log, "sin secciones") == n,
+    // ddos_kernel_agg_csv_path y 6 de fast_detector) [CONFIG-CAMPOS-D362], los dos de [DDOS-MEMORIA-D371] y los cuatro de [DDOS-NIVELES-D371]
+    comprueba(sin.ok && sin.c.registro.defectos() == 43 && una_linea_por_campo(sin.log, "sin secciones") == n,
               "sin secciones: arranca y los de esas secciones son defectos", std::to_string(sin.c.registro.defectos()));
     const auto& a = bien.c;
     const auto& b = sin.c;
@@ -174,6 +174,8 @@ void pruebas_cargador() {
     comprueba(ea.alpha == eb.alpha && ea.abs_pps == eb.abs_pps && ea.k_in == eb.k_in && ea.k_out == eb.k_out &&
                   ea.warm_windows == eb.warm_windows && ea.floor_pps == eb.floor_pps && ea.evict_windows == eb.evict_windows &&
                   ea.memoria_ventanas == eb.memoria_ventanas && ea.memoria_max == eb.memoria_max &&
+                  ea.niveles_margen == eb.niveles_margen && ea.niveles_max == eb.niveles_max &&
+                  ea.niveles_ruta == eb.niveles_ruta && ea.presion_ruta == eb.presion_ruta &&
                   ea.arranque_ventanas == eb.arranque_ventanas && ea.estado_volcado_ventanas == eb.estado_volcado_ventanas &&
                   ea.estado_max_edad_ventanas == eb.estado_max_edad_ventanas && ea.estado_ruta == eb.estado_ruta &&
                   ea.interval_ms == eb.interval_ms, "EWMA: el defecto del codigo es el valor del JSON");
@@ -214,7 +216,7 @@ void pruebas_cargador() {
               "JSON roto: arranca con los defectos");
     comprueba(cuenta(mal.log, " motivo=regla ") == 4 && cuenta(mal.log, " motivo=tipo ") == 1 && cuenta(mal.log, " motivo=formato ") == 1 &&
                   cuenta(mal.log, " motivo=rango ") == 2, "JSON roto: motivos (4 regla, 1 tipo, 1 formato, 2 rango)");
-    comprueba(una_linea_por_campo(mal.log, "JSON roto") == 71, "JSON roto: los mismos 71 campos");
+    comprueba(una_linea_por_campo(mal.log, "JSON roto") == 75, "JSON roto: los mismos 75 campos");
     comprueba(cuenta(mal.log, "[CONFIG-OBSOLETO] comp=sniffer campo=kernel_space.ddos_victim_ewma_tau_s ") == 1, "JSON roto: obsoleto");
     comprueba(m.registro.resumen().rfind(
                   "[CONFIG-RESUMEN] comp=sniffer defectos=8 avisos=0 campos=kernel_space.ddos_kernel_agg_interval_ms,"

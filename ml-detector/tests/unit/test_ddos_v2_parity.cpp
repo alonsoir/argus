@@ -75,7 +75,18 @@ int main(int argc, char** argv) {
         if (!d2::evaluate(alto, k, d2::EstadoVictima::Normal).stage1) ++e;         // normal: ratio >= k
         if (d2::evaluate(bajo, k, d2::EstadoVictima::Normal).stage1) ++e;
         if (!d2::evaluate(alto, k, static_cast<d2::EstadoVictima>(7)).stage1) ++e;  // valor no previsto: regla antigua
-        std::printf("[DDOS-V2-ETAPA1] casos=7 fallos=%d\n", e);
+        // [DDOS-NIVELES-D371] aceptada: el modelo opina siempre, igual que bajo presion, pero no se actua
+        const auto pa = d2::evaluate(bajo, k, d2::EstadoVictima::Aceptada);
+        const auto pb = d2::evaluate(bajo, k, d2::EstadoVictima::BajoPresion);
+        if (!pa.stage1 || pa.p1 != pb.p1 || pa.clase != pb.clase) ++e;
+        d2::Result ataque;
+        ataque.stage1 = true;
+        ataque.clase = 1;
+        if (!d2::actua(ataque, d2::EstadoVictima::BajoPresion) || !d2::actua(ataque, d2::EstadoVictima::Normal)) ++e;
+        if (d2::actua(ataque, d2::EstadoVictima::Aceptada)) ++e;
+        ataque.clase = 0;
+        if (d2::actua(ataque, d2::EstadoVictima::BajoPresion)) ++e;
+        std::printf("[DDOS-V2-ETAPA1] casos=11 fallos=%d\n", e);
         bad += e;
     }
     std::printf("[DDOS-V2-PARITY] filas=%ld discrepancias=%ld\n", n, bad);

@@ -19,13 +19,14 @@ inline constexpr const char* kModelVersion = "day293-f3d6b261";
 
 // [DDOS-ETAPA1-D298] Estado de la victima segun la histeresis del sniffer (DDoSFeatures.victim_state). Valores
 // alineados con protobuf::VictimState (zmq_handler.cpp lo comprueba con static_assert); la cabecera no depende del proto.
-enum class EstadoVictima : int { Desconocido = 0, Frio = 1, Normal = 2, BajoPresion = 3 };
+enum class EstadoVictima : int { Desconocido = 0, Frio = 1, Normal = 2, BajoPresion = 3, Aceptada = 4 };
 
 // Etapa 1. BajoPresion: pasa siempre (la EWMA del sniffer esta congelada y el episodio sigue). Frio: nunca (ratio
-// sin base). Normal: ratio >= k. Desconocido o valor no previsto: regla antigua (ratio >= k).
+// sin base). Aceptada [DDOS-NIVELES-D371]: pasa siempre, para saber que opina el modelo; actua() no actua. Normal: ratio >= k. Desconocido o valor no previsto: regla antigua (ratio >= k).
 inline bool etapa1_pasa(EstadoVictima e, float ratio, double k) noexcept {
     switch (e) {
-        case EstadoVictima::BajoPresion: return true;
+        case EstadoVictima::BajoPresion:
+        case EstadoVictima::Aceptada: return true;
         case EstadoVictima::Frio: return false;
         default: return static_cast<double>(ratio) >= k;
     }
@@ -72,6 +73,11 @@ inline Result evaluate(const Input& in, double k,
     r.p1 = s1 / static_cast<double>(kNumTrees);
     r.clase = (r.p1 > r.p0) ? 1 : 0;
     return r;
+}
+
+// [DDOS-NIVELES-D371] ¿Hay que actuar? El modelo ve ataque y el trafico de la victima no esta entre lo que acepto el administrador.
+inline bool actua(const Result& r, EstadoVictima estado) noexcept {
+    return r.clase == 1 && estado != EstadoVictima::Aceptada;
 }
 
 }  // namespace ml_defender::ddos_v2
