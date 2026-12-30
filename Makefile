@@ -1413,8 +1413,9 @@ emecas:
 	@# debian-fecha (Debian en la fecha de all.yml), luego un reinicio para arrancar el kernel de esa fecha (reload
 	@# vuelve a montar /vagrant) y después el aprovisionamiento entero, ya sobre ese kernel. kernel-homogeneo lo comprueba
 	@$(EMECAS_PASO) vagrant-up -- vagrant up --provision-with apt-espera,debian-fecha $(EMECAS_VMS)
-	@$(EMECAS_PASO) vagrant-reload -- vagrant reload --no-provision $(EMECAS_VMS)
-	@# [RELOAD-ESTADO-D368] el reload sale con 0 aunque se caiga VBoxSVC y deje VMs apagadas (DAY356 y DAY361)
+	@# [RELOAD-VBOXSVC-D372] no con `vagrant` + `reload`: consultaba a cada VM mientras se apagaba y tumbaba VBoxSVC
+	@$(EMECAS_PASO) vagrant-reload -- bash scripts/emecas/lab_reiniciar.sh ansible/inventory/group_vars/all.yml $(EMECAS_VMS)
+	@# [RELOAD-ESTADO-D368] el veredicto, aparte: todas las VMs en running (DAY356 y DAY361)
 	@$(EMECAS_PASO) vms-en-marcha -- $(MAKE) vms-en-marcha
 	@$(EMECAS_PASO) vagrant-provision -- vagrant provision $(EMECAS_VMS)
 	@$(EMECAS_PASO) kernel-homogeneo -- $(MAKE) kernel-homogeneo
@@ -1454,6 +1455,7 @@ emecas:
 	@$(EMECAS_PASO) test-kernel-homogeneo -- $(MAKE) test-kernel-homogeneo
 	@$(EMECAS_PASO) test-montaje-vagrant -- $(MAKE) test-montaje-vagrant
 	@$(EMECAS_PASO) test-vms-en-marcha -- $(MAKE) test-vms-en-marcha
+	@$(EMECAS_PASO) test-lab-reiniciar -- $(MAKE) test-lab-reiniciar
 	@$(EMECAS_PASO) test-c7-limite -- $(MAKE) test-c7-limite
 	@$(EMECAS_PASO) test-onnxruntime-instalar -- $(MAKE) test-onnxruntime-instalar
 	@$(EMECAS_PASO) test-vault-instalar -- $(MAKE) test-vault-instalar
@@ -1572,6 +1574,12 @@ vms-en-marcha:
 
 test-vms-en-marcha:
 	@bash scripts/emecas/test_vms_en_marcha.sh
+
+# [RELOAD-VBOXSVC-D372] (Mac o Linux, sin VMs) DEBT-EMECAS-RELOAD-VBOXSVC-001: lab_reiniciar.sh, el paso vagrant-reload del
+# EMECAS, con un vagrant y un VBoxManage falsos. Alrededor de 1 min (dos casos esperan el límite).
+.PHONY: test-lab-reiniciar
+test-lab-reiniciar:
+	@bash scripts/emecas/test_lab_reiniciar.sh
 
 # [C7-LIMITE-D329] (Mac) DEBT-E2E-VAGRANT-SSH-SIN-LIMITE-001: el examinador de C7 (d322_reinicio_vault.sh) con un
 # vagrant falso: con la VM sana PASA; con la previa, systemd, el arranque o la VM entera sin contestar da ❌ con el paso
