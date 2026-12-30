@@ -26,7 +26,8 @@ una). De ahí, Wazuh (reglas 100571-100573) y argus-aviso las llevan a Discord. 
 Los orígenes salen del bronce correlation_v1 (decisión de Alonso DAY372): son eventos, no paquetes, y no se comprueba su firma.
 
 Código de salida: 0 hecho (o enseñado), 1 no se ha decidido nada, 2 mal llamado, 3 error (se dice qué).
-Coste lineal en lo apuntado y en los MB de bronce leídos (max_mb_origen).
+Coste lineal en lo apuntado y en los MB de bronce leídos (max_mb_origen, y como mucho max_s_origen segundos). mirar y revisar bajan su
+prioridad (nice 19): se usan en mitad de un ataque, y el sniffer y los detectores van antes.
 """
 import calendar
 import contextlib
@@ -49,7 +50,8 @@ CANDADO = "/run/argus-ddos.lock"
 # campo: (defecto, mínimo, máximo); los mismos valores que el JSON del repo
 RUTAS = {"sniffer_json": "/etc/ml-defender/sniffer/sniffer.json",
          "ml_detector_json": "/etc/ml-defender/ml-detector/ml_detector_config.json"}
-NUMEROS = {"min_ventanas_dia": (300, 1, 3600), "horas_origen": (1, 1, 24), "max_mb_origen": (512, 1, 4096), "ataque_pct": (10, 1, 100),
+NUMEROS = {"min_ventanas_dia": (300, 1, 3600), "horas_origen": (1, 1, 24), "max_mb_origen": (512, 1, 4096), "max_s_origen": (10, 1, 120),
+           "ataque_pct": (10, 1, 100),
            "avisar_cada_h": (24, 1, 168), "max_avisos_hora": (10, 1, 100)}
 # Como sniffer/include/ddos_niveles.hpp; test_argus_ddos.py comprueba que coinciden
 CAB_NIVELES, COL_NIVELES = "argus-ddos-niveles v1", "dst_ip,proto,hora,pps,dia"
@@ -279,26 +281,46 @@ EN_PANTALLA = 50  # en revisar, para que la pregunta no se pierda; mirar los ens
 MAX_ORIGENES = 100000  # un ataque puede inventarse los orígenes: los demás se cuentan juntos
 
 
+def segmentos(carpeta, desde, ahora):
+    """[(mtime, tamaño, ruta)] del bronce escrito desde `desde`, lo más nuevo primero. Solo pregunta por los que, según su nombre
+    (argus-AAAA-MM-DD-HHMMSS, hora local de cuando se abrieron), pueden serlo: la carpeta guarda semanas de ficheros y preguntar por
+    todos costaba más de medio minuto (medido DAY372). Dos horas de más, por la rotación (hasta 1 h) y el cambio de hora."""
+    horas = {time.strftime("argus-%Y-%m-%d-%H", time.localtime(t)) for t in range(int(desde) - 7200, int(ahora) + 3601, 1800)}
+    f = []
+    for x in os.listdir(carpeta):
+        if x[:19] in horas and x.endswith(".csv"):
+            with contextlib.suppress(OSError):
+                st = os.stat(os.path.join(carpeta, x), follow_symlinks=False)
+                if stat.S_ISREG(st.st_mode) and st.st_mtime >= desde:
+                    f.append((st.st_mtime, st.st_size, os.path.join(carpeta, x)))
+    return sorted(f, reverse=True)
+
+
 def origenes(a, ip, proto, ahora=None):
-    """({origen: Origen}, eventos de los que ya no caben). None si no hay bronce que leer."""
+    """({origen: Origen}, eventos de los que ya no caben, minutos leídos si no ha cabido todo o None). (None, 0, None) si no hay
+    bronce. Empieza por lo más nuevo y para a los max_s_origen segundos o max_mb_origen MB: quien decide está esperando."""
     if a.bronce is None:
-        return None, 0
+        return None, 0, None
+    fin = time.monotonic() + a.max_s_origen
     ahora = time.time() if ahora is None else ahora
     try:
-        with os.scandir(a.bronce) as it:
-            fs = [(e.stat().st_mtime, e.stat().st_size, e.path) for e in it
-                  if e.name.startswith("argus-") and e.name.endswith(".csv") and e.is_file(follow_symlinks=False)]
+        fs = segmentos(a.bronce, ahora - 3600 * a.horas_origen, ahora)
     except OSError:
-        return None, 0
+        return None, 0, None
     # La columna 11 es el nombre del protocolo (protocol_to_string, en el sniffer)
     destino, prot, quedan, n, otros = limpio(ip).encode(), PROTOS.get(proto, "UNKNOWN").encode(), a.max_mb_origen * 2**20, {}, 0
-    for mtime, tam, ruta in sorted(fs, reverse=True):
-        if mtime < ahora - 3600 * a.horas_origen or tam > quedan:
+    aguja, corto, leido = b"," + destino + b",", None, ahora
+    for mtime, tam, ruta in fs:
+        if tam > quedan or time.monotonic() > fin:
+            corto = max(1, round((ahora - leido) / 60))
             break
         quedan -= tam
+        leido = mtime
         try:
             with open(ruta, "rb") as f:
                 for l in f:
+                    if aguja not in l:
+                        continue
                     c = l.split(b",")
                     if len(c) != 19 or c[8] != destino or c[11] != prot:
                         continue
@@ -322,7 +344,7 @@ def origenes(a, ip, proto, ahora=None):
             fuera[str(ipaddress.ip_address(k.decode("ascii")))] = o
         except ValueError:
             continue
-    return fuera, otros
+    return fuera, otros, corto
 
 
 def servicio(o, proto):
@@ -357,7 +379,7 @@ def vecinos(ruta="/proc/net/arp"):
 def informe(a, clave, horas):
     """Todo lo que aRGus sabe para decidir, y su consejo. Nunca aconseja aceptar: eso exige saber algo que aRGus no sabe."""
     ip, proto = clave
-    quienes, otros = origenes(a, ip, proto)
+    quienes, otros, corto = origenes(a, ip, proto)
     total = sum(o.n for o in (quienes or {}).values()) + otros
     macs, lista = vecinos(), []
     for o, d in sorted((quienes or {}).items(), key=lambda x: (-x[1].n, x[0])):
@@ -373,7 +395,8 @@ def informe(a, clave, horas):
         consejo, motivo = "RECHAZAR", (f"el {fuera:.0f} % viene de fuera de tu red" if fuera else "lo envían demasiados equipos distintos")
     else:
         consejo, motivo = "COMPROBAR", "aRGus no ve señales de ataque, pero eso no prueba que sea legítimo"
-    return {"ip": limpio(ip), "proto": proto, "equipos": len(lista), "origenes": lista, "eventos_de_otros": otros, "ataque": round(ataque, 1),
+    return {"ip": limpio(ip), "proto": proto, "equipos": len(lista), "origenes": lista, "eventos_de_otros": otros, "solo_minutos": corto,
+            "ataque": round(ataque, 1),
             "fuera_de_tu_red": round(fuera, 1), "consejo": consejo, "motivo": motivo,
             "horas": [{"hora": h, "media_pps": round(d[1] / d[0], 1), "max_pps": round(d[2], 1), "dias": d[3], "ultimo_dia": fecha(d[4])}
                       for h, d in sorted(horas.items())]}
@@ -561,6 +584,7 @@ class Orden:
         return max((self._revisar_una(c) for c in claves), default=1)
 
     def _ensenar(self, clave, tope=EN_PANTALLA):
+        self.di(f"Buscando quién lo envía (unos segundos; {self.a.max_s_origen} como mucho)…")
         i = informe(self.a, clave, self.pend[clave])
         self.di()
         self.di(f"  QUÉ PASA   {i['ip']} recibe más tráfico {nombre(clave[1])} de lo normal.")
@@ -570,6 +594,8 @@ class Orden:
         self.di(f"    (horas de esta máquina: {zona()}; ahora son las {time.strftime('%H:%M')})")
         self.di()
         cuando = "la última hora" if self.a.horas_origen == 1 else f"las últimas {self.a.horas_origen} horas"
+        if i["solo_minutos"]:
+            cuando = f"los últimos {i['solo_minutos']} minutos (hay demasiado tráfico para leerlo todo)"
         if i["origenes"]:
             self.di(f"  QUIÉN LO ENVÍA   {i['equipos']} {'equipo' if i['equipos'] == 1 else 'equipos'} en {cuando}:")
         else:
@@ -714,6 +740,8 @@ def main(argv, config=CONFIG, directorio=ESTADO, candado=CANDADO, dueno=0, salid
             return o.avisar()
         if ip is None:
             return o.estado(en_json)
+        if argv[0] != "retirar":
+            os.nice(19)
         if not decide:
             return o.mirar(ip, en_json)
         with turno(candado):
