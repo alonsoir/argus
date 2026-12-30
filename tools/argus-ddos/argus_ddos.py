@@ -6,6 +6,7 @@ más tráfico de lo normal (docs/operaciones/GUIA_OPERACIONES.md, sección DDOS-
     sudo argus-ddos mirar IP [--json]   todo lo que aRGus sabe de una IP pendiente, y su consejo; no cambia nada
     sudo argus-ddos revisar IP          enseña lo mismo y pregunta: ACEPTAR o RECHAZAR
     sudo argus-ddos retirar IP          deja de aceptar lo aceptado para esa IP
+    argus-ddos avisar                   lo lanza argus-ddos-avisar.timer: avisa de lo pendiente; no cambia nada
 
 Decisiones de Alonso (DAY371-372): el administrador trabaja siempre con la IP, nunca con un número de orden, y la teclea dos
 veces; solo se decide sobre una IP con algo pendiente; se acepta la media de cada hora (el sniffer da un margen encima); al
@@ -17,12 +18,17 @@ persona y ninguna opción la da por hecha.
 Ficheros: lo apuntado lo escribe el sniffer (ddos_victim_presion_ruta) y aquí solo se lee; los niveles aceptados los escribe
 esta orden (ddos_victim_niveles_ruta), al lado y renombrando, y el sniffer los relee en la ventana siguiente. Cada decisión se
 añade antes a DECISIONES (JSON por línea, hora UTC) y sale por syslog como argus-ddos:
-    [ARGUS-DDOS] accion=aceptar|rechazar|retirar ip=… proto=… quien=… horas=… pps=… resultado=hecho|error
+    [ARGUS-DDOS] accion=aceptar|rechazar|retirar ip=… proto=… quien=… horas=… pps=… otras=0 resultado=hecho|error
+[AVISO-DDOS-D372] avisar escribe, por cada IP pendiente, la misma línea con accion=pendiente, quien=argus-ddos, pps=el máximo,
+otras=cuántas más esperan y resultado=espera. La primera vez, al momento; después, cada avisar_cada_h horas hasta que alguien
+decida, y como mucho max_avisos_hora por hora, empezando por las que más tráfico reciben (AVISOS guarda cuándo se avisó de cada
+una). De ahí, Wazuh (reglas 100571-100573) y argus-aviso las llevan a Discord. Si algo impide mirar, accion=avisar y resultado=error.
 Los orígenes salen del bronce correlation_v1 (decisión de Alonso DAY372): son eventos, no paquetes, y no se comprueba su firma.
 
 Código de salida: 0 hecho (o enseñado), 1 no se ha decidido nada, 2 mal llamado, 3 error (se dice qué).
 Coste lineal en lo apuntado y en los MB de bronce leídos (max_mb_origen).
 """
+import calendar
 import contextlib
 import datetime
 import fcntl
@@ -43,7 +49,8 @@ CANDADO = "/run/argus-ddos.lock"
 # campo: (defecto, mínimo, máximo); los mismos valores que el JSON del repo
 RUTAS = {"sniffer_json": "/etc/ml-defender/sniffer/sniffer.json",
          "ml_detector_json": "/etc/ml-defender/ml-detector/ml_detector_config.json"}
-NUMEROS = {"min_ventanas_dia": (300, 1, 3600), "horas_origen": (1, 1, 24), "max_mb_origen": (512, 1, 4096), "ataque_pct": (10, 1, 100)}
+NUMEROS = {"min_ventanas_dia": (300, 1, 3600), "horas_origen": (1, 1, 24), "max_mb_origen": (512, 1, 4096), "ataque_pct": (10, 1, 100),
+           "avisar_cada_h": (24, 1, 168), "max_avisos_hora": (10, 1, 100)}
 # Como sniffer/include/ddos_niveles.hpp; test_argus_ddos.py comprueba que coinciden
 CAB_NIVELES, COL_NIVELES = "argus-ddos-niveles v1", "dst_ip,proto,hora,pps,dia"
 CAB_PRESION = "argus-ddos-presion v1"
@@ -207,6 +214,7 @@ class Decisiones:
                         d = json.loads(l)
                         if d["resultado"] == "hecho":
                             self.ultimas[(int(ipaddress.IPv4Address(d["ip"])), int(d["proto"]))] = {
+                                "t": calendar.timegm(time.strptime(d["ts"][:19], "%Y-%m-%dT%H:%M:%S")),
                                 "accion": d["accion"], "dia": int(d["dia"]), "ventanas": {int(h): int(v) for h, v in d["ventanas"].items()}}
                     except (ValueError, KeyError, TypeError, AttributeError):
                         continue  # una línea a medias (corte de luz): las demás valen
@@ -371,6 +379,12 @@ def informe(a, clave, horas):
                       for h, d in sorted(horas.items())]}
 
 
+def evento(accion, ip, proto, quien, horas, pps, otras=0):
+    """La línea de syslog, sin el resultado: el decodificador argus-ddos de Wazuh lee estos campos en este orden."""
+    return (f"[ARGUS-DDOS] accion={accion} ip={ip} proto={proto} quien={quien} "
+            f"horas={'|'.join(map(str, sorted(horas))) or 'ninguna'} pps={pps} otras={otras} resultado=")
+
+
 def nombre(proto):
     return PROTOS.get(proto, f"protocolo {proto}")
 
@@ -470,8 +484,7 @@ class Orden:
         """Primero el registro y después el cambio: nunca hay un nivel aceptado del que no conste quién lo aceptó."""
         comun = {"accion": accion, "ip": limpio(clave[0]), "proto": clave[1], "quien": self.quien, "dia": hoy(),
                  "horas": sorted(horas), "pps": pps, "ventanas": ventanas}
-        linea = (f"[ARGUS-DDOS] accion={accion} ip={limpio(clave[0])} proto={clave[1]} quien={self.quien} "
-                 f"horas={'|'.join(map(str, sorted(horas))) or 'ninguna'} pps={round(max(pps.values()), 1) if pps else 0} resultado=")
+        linea = evento(accion, limpio(clave[0]), clave[1], self.quien, horas, round(max(pps.values()), 1) if pps else 0)
         try:
             if niveles is not None:
                 self.decisiones.anotar(**comun, resultado="empieza")
@@ -481,6 +494,44 @@ class Orden:
             self.registro(syslog.LOG_ERR, linea + "error")
             raise Fallo(f"no se ha podido guardar ({type(e).__name__}). Mira con «sudo argus-ddos estado» cómo ha quedado") from None
         self.registro(syslog.LOG_NOTICE, linea + "hecho")
+
+    def avisar(self, ahora=None):
+        """Una pasada del temporizador. Se anota después de avisar: tras un corte puede repetirse un aviso, no perderse."""
+        ahora = time.time() if ahora is None else ahora
+        ruta = os.path.join(self.dir, "avisos.json")
+        try:
+            avisos = {k: float(v) for k, v in leer_objeto(ruta).items()}
+        except (OSError, ValueError, TypeError, RecursionError):
+            avisos = {}  # sin fichero, o dañado: se avisa otra vez
+        cada = 3600 * self.a.avisar_cada_h
+        avisos = {k: t for k, t in avisos.items() if 0 <= ahora - t < cada}
+        error = None
+        try:
+            self.cargar()
+            lista = sorted(self.pend.items(), key=lambda x: (-max(d[2] for d in x[1].values()), x[0]))
+            for (ip, proto), hs in lista:
+                k, u = f"{limpio(ip)}|{proto}", self.decisiones.ultimas.get((ip, proto))
+                if k in avisos and not (u and u["t"] >= avisos[k]):  # avisado, y nadie ha decidido después
+                    continue
+                if sum(ahora - t < 3600 for t in avisos.values()) >= self.a.max_avisos_hora:
+                    break
+                self.registro(syslog.LOG_WARNING, evento("pendiente", limpio(ip), proto, "argus-ddos", hs,
+                                                         round(max(d[2] for d in hs.values()), 1), len(lista) - 1) + "espera")
+                avisos[k] = ahora
+        except Fallo as e:
+            error = e
+            if "error" not in avisos:
+                self.registro(syslog.LOG_ERR, evento("avisar", "ninguna", 0, "argus-ddos", (), 0) + "error")
+                avisos["error"] = ahora
+        os.makedirs(self.dir, mode=0o700, exist_ok=True)
+        with open(ruta + ".nuevo", "w", encoding="utf-8") as f:
+            json.dump(avisos, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(ruta + ".nuevo", ruta)
+        if error:
+            raise error
+        return 0
 
     def _claves(self, ip):
         self.cargar()
@@ -644,7 +695,7 @@ def main(argv, config=CONFIG, directorio=ESTADO, candado=CANDADO, dueno=0, salid
         except ValueError:
             print("Eso no es una IP (por ejemplo, 10.0.0.5). No se ha cambiado nada.", file=sys.stderr)
             return 2
-    elif argv not in (["estado"], ["estado", "--json"]):
+    elif argv not in (["estado"], ["estado", "--json"], ["avisar"]):
         print(USO, file=sys.stderr)
         return 2
     if os.geteuid() != dueno:
@@ -659,6 +710,8 @@ def main(argv, config=CONFIG, directorio=ESTADO, candado=CANDADO, dueno=0, salid
             if not en_json:
                 print("AVISO " + n, file=sys.stderr)
         o = Orden(a, directorio, salida, entrada, quien_llama(), registro)
+        if argv == ["avisar"]:
+            return o.avisar()
         if ip is None:
             return o.estado(en_json)
         if not decide:

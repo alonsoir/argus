@@ -170,7 +170,7 @@ class Revisar(Base):
         self.assertEqual(stat.S_IMODE(os.stat(self.niveles).st_mode), 0o600)
         self.assertEqual([(r["accion"], r["resultado"], r["ip"], r["quien"]) for r in self.registro()],
                          [("aceptar", "empieza", IP, "alonso"), ("aceptar", "hecho", IP, "alonso")])
-        self.assertEqual(self.syslog, [f"[ARGUS-DDOS] accion=aceptar ip={IP} proto=6 quien=alonso horas=22 pps=400.0 resultado=hecho"])
+        self.assertEqual(self.syslog, [f"[ARGUS-DDOS] accion=aceptar ip={IP} proto=6 quien=alonso horas=22 pps=400.0 otras=0 resultado=hecho"])
         self.assertEqual(self.pendiente(), [])
 
     def test_en_minusculas_tambien_vale(self):
@@ -341,6 +341,91 @@ class Revisar(Base):
         with ad.turno(self.d + "/candado"):
             self.assertEqual(self.orden("revisar", IP, teclea=f"ACEPTAR\n{IP}\n"), 3)
         self.assertFalse(os.path.exists(self.niveles))
+
+
+class Avisar(Base):
+    def pasa(self, h=0.0):
+        """Una pasada h horas después del principio. Devuelve lo que sale por syslog."""
+        self.syslog.clear()
+        o = ad.Orden(ad.Ajustes(self.d + "/config.json"), self.d + "/estado", registro=lambda n, t: self.syslog.append(t))
+        self.assertEqual(o.avisar(self.t0 + 3600 * h), 0)
+        return list(self.syslog)
+
+    def setUp(self):
+        super().setUp()
+        self.t0 = time.time()
+
+    def test_la_linea(self):
+        self.una()
+        self.assertEqual(self.orden("avisar", terminal=False), 0)
+        self.assertEqual(self.syslog, [f"[ARGUS-DDOS] accion=pendiente ip={IP} proto=6 quien=argus-ddos horas=22 pps=560.0 otras=0 resultado=espera"])
+        self.assertEqual(self.out, "")
+        self.assertFalse(os.path.exists(self.niveles) or os.path.exists(self.d + "/estado/decisiones.jsonl"))
+
+    def test_sin_nada_calla(self):
+        self.assertEqual(self.pasa(), [])
+
+    def test_al_momento_y_cada_24_horas_hasta_decidir(self):
+        self.una()
+        self.assertEqual([len(self.pasa(h)) for h in (0, 0.1, 12, 23.9, 24, 24.1, 47.9, 48)], [1, 0, 0, 0, 1, 0, 0, 1])
+
+    def test_decidido_calla(self):
+        self.una()
+        self.pasa()
+        self.orden("revisar", IP, teclea=f"RECHAZAR\n{IP}\n")
+        self.assertEqual(self.pasa(24.1), [])
+
+    def test_vuelve_tras_decidir_sin_esperar_24_horas(self):
+        self.una()
+        self.pasa(-0.1)
+        self.orden("revisar", IP, teclea=f"ACEPTAR\n{IP}\n")
+        self.assertEqual(self.pasa(0.1), [])
+        self.orden("retirar", IP, teclea=f"{IP}\n")
+        self.assertEqual(len(self.pasa(0.2)), 1)
+        self.assertEqual(self.pasa(0.3), [])
+
+    def test_muchas_a_la_vez(self):
+        """10 por hora, primero las que más reciben, y cada aviso dice cuántas más esperan."""
+        self.apuntar(*((N + k, 6, 22, 600, 9e4, 500.0 + k, 1, self.hoy) for k in range(25)))
+        s = self.pasa()
+        self.assertEqual([re.search(r"ip=(\S+)", l)[1] for l in s], [f"10.0.0.{5 + k}" for k in range(24, 14, -1)])
+        self.assertTrue(all(" otras=24 " in l for l in s))
+        self.assertEqual([len(self.pasa(h)) for h in (0.5, 1, 2, 3)], [0, 10, 5, 0])
+
+    def test_reloj_hacia_atras_no_calla(self):
+        self.una()
+        self.pasa(100)
+        self.assertEqual(len(self.pasa(0)), 1)
+
+    def test_registro_de_avisos_danado(self):
+        self.una()
+        self.pasa()
+        for malo in ("{", "[]", '{"a": "x"}', '{"a": null}'):
+            with open(self.d + "/estado/avisos.json", "w", encoding="utf-8") as f:
+                f.write(malo)
+            self.assertEqual(len(self.pasa(0.1)), 1, malo)
+
+    def test_si_no_puede_mirar_lo_dice_una_vez(self):
+        with open(self.presion, "w", encoding="ascii") as f:
+            f.write("otra cosa\n")
+        self.assertEqual(self.orden("avisar"), 3)
+        self.assertEqual(self.syslog, ["[ARGUS-DDOS] accion=avisar ip=ninguna proto=0 quien=argus-ddos horas=ninguna pps=0 otras=0 resultado=error"])
+        self.assertEqual(self.orden("avisar"), 3)
+        self.assertEqual(len(self.syslog), 1)
+
+    def test_las_lineas_casan_con_el_decodificador(self):
+        """La expresión sale del fichero de Wazuh; la prueba de verdad, con wazuh-logtest, es test-vigilancia-reglas."""
+        x = leer("provisioning", "wazuh", "argus", "decoders", "argus_decoders.xml")
+        b = x[x.index('<decoder name="argus-ddos-campos">'):]
+        rx, orden = re.search(r"<regex>(.*?)</regex>", b)[1], re.search(r"<order>(.*?)</order>", b)[1].split(",")
+        self.una()
+        self.orden("avisar")
+        self.orden("revisar", IP, teclea=f"ACEPTAR\n{IP}\n")
+        d = [dict(zip(orden, re.search(rx, l).groups(), strict=True)) for l in self.syslog]
+        self.assertEqual([(x["argus_accion"], x["argus_ip"], x["argus_proto"], x["argus_quien"], x["argus_horas"], x["argus_pps"],
+                           x["argus_otras"], x["argus_resultado"]) for x in d],
+                         [("pendiente", IP, "6", "argus-ddos", "22", "560.0", "0", "espera"),
+                          ("aceptar", IP, "6", "alonso", "22", "400.0", "0", "hecho")])
 
 
 class Retirar(Base):

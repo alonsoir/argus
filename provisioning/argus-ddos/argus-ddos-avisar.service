@@ -1,0 +1,27 @@
+# provisioning/argus-ddos/argus-ddos-avisar.service — [AVISO-DDOS-D372] una pasada de «argus-ddos avisar»: lo que espera una
+# decisión, a syslog como argus-ddos; el agente de Wazuh lo envía (grupo argus-defender) y argus-aviso lo lleva a Discord.
+# Lo lanza argus-ddos-avisar.timer. De root porque lo apuntado por el sniffer es 0600 de root; solo escribe en su carpeta.
+[Unit]
+Description=aRGus: avisa del tráfico que espera una decisión (argus-ddos)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/argus-ddos avisar
+SyslogIdentifier=argus-ddos-avisar
+TimeoutStartSec=60s
+StateDirectory=argus/ddos
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+SystemCallFilter=@system-service
+MemoryMax=256M
