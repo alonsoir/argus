@@ -13351,3 +13351,48 @@ Tres PR apilados con un EMECAS+++ **VERDE en 5h51m21s** sobre `77a07fedb` (88 pa
 - **Lo que hace el lab por el sniffer esconde lo que le falta en producción** (el modo promiscuo del `Vagrantfile`).
 - **Un test de «el mismo paquete» compara también su longitud.**
 - **Una medida que cambia el lab puede provocar lo que se mide después**: apuntar la hora de cada cambio.
+
+## DAY371 — el silencio no baja la base, 35 días de memoria por víctima y sin reenvío IPv6 [DDOS-SILENCIO-D370] [IPV6-REENVIO-D371] [DDOS-MEMORIA-D371]
+
+Tres PR apilados con un EMECAS+++ **VERDE en 5h48m** sobre `f49a2aebf` (89 pasos): #332 (`fix/d370-ddos-silencio`), #333
+(`fix/d371-ipv6-reenvio`) y #334 (`fix/d371-ddos-memoria`). Main es idéntico a la punta probada (`diff` vacío).
+
+### Hecho
+- **DEBT-DDOS-BASE-SILENCIO-001, abierta y CERRADA** (#332): un segundo sin tráfico contaba como 0 y bajaba la base de la víctima. Tras un
+  corte de unos segundos, un servicio estable volvía pareciendo un ataque y se quedaba bajo presión. Ahora, sin tráfico, la base no cambia.
+- **DEBT-DDOS-MEMORIA-VICTIMA-001, abierta y CERRADA** (#334): el sniffer olvidaba una víctima tras una hora sin tráfico. Ahora recuerda 35
+  días las que tienen historia (30 ventanas con tráfico) y una hora las demás, con un tope de 200 000. Campos `ddos_victim_memoria_ventanas`
+  y `ddos_victim_memoria_max`. El fichero de estado pasa al formato v2, con la columna `silencio`.
+- **DEBT-IPV6-REENVIO-001, abierta y CERRADA** (#333): ni el sniffer ni el lab activan el reenvío IPv6; fuera su excepción de Falco. Las
+  interfaces de captura del lab no aceptan anuncios de router. `test-ipv6-sin-reenvio`, en el EMECAS (45 s).
+
+### Medido
+- **Corte real en el lab** (DAY372, 180 s con `eth2` del defender desconectada en VirtualBox, `setlinkstate3 off`): con la regla anterior,
+  `.20`, `.21` y `.22` entran bajo presión al volver el enlace y no salen (892-893 ventanas); con la nueva, 0 ventanas. De las 113 936 filas
+  Raft que dejó el sniffer desde entonces, DDoS v2 da por ataque 0.
+- La mañana de DAY370, con el código anterior y otro corte, fueron 66 341 de 113 059 (58,7 %).
+- En el EMECAS, sin cortes: 1110 de 1 737 677 filas Raft (0,064 %) y del 0,1 % al 0,2 % de las ventanas de los nodos de control. Son picos
+  de unos segundos. Caso para el examen fijo de las cabezas.
+- **Memoria**: con el lab apagado 29 156 s, el sniffer restauró sus 13 víctimas.
+- **DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001**: el Raft es el 89,36 % del bronce de este EMECAS. Con la regla acordada, simulada, de 1 944 560
+  filas quedan 173 546 (8,92 %).
+
+### Notas y deudas
+- **Primera corrida, en rojo por VirtualBox**: `VBoxSVC` se cayó en `vagrant-reload` y apagó el defender. Tercera vez (14, 19 y 29-dic), con
+  la misma pila: al apagarse una VM mientras Vagrant la consulta con `showvminfo`. Encaja con el issue #1078 de VirtualBox, abierto contra la
+  7.2.24; comentado por Alonso con los datos. Actualizar no debería arreglarlo, pero conviene por seguridad (el Mac tiene la 7.2.10).
+- **DEBT-EMECAS-RELOAD-VBOXSVC-001 — NUEVA**: en el EMECAS, apagar las VMs desde dentro y esperar sin `showvminfo`; y, como red de
+  seguridad, una sola recuperación automática si `VBoxSVC` se cae (decisión de Alonso DAY371).
+- **Segunda corrida, en rojo por el veredicto del reinicio**: exigía 5 columnas en el fichero de estado y el v2 tiene 6. Ahora las busca por
+  su nombre, y su test lee el formato del código del sniffer.
+- **DEBT-SNIFFER-IP-FORWARD-001, medido**: el `Vagrantfile` busca `net.ipv4.ip_forward=1` en `/etc/sysctl.conf` y casa con la línea comentada
+  de fábrica, así que en el lab ni el reenvío IPv4 ni `rp_filter` quedan guardados para el siguiente arranque.
+- **Avisos de Dependabot** (7, uno alto): todos en `mcp` y `wcmatch`, dependencias de semgrep, que solo audita en el lab. semgrep 1.190.0
+  sigue exigiendo `mcp==1.29.0` y `wcmatch~=8.3`: no se pueden subir.
+
+### Lecciones DAY371
+- **Al cambiar un formato, el test lee el del código; no lleva su propia copia.** Se cambió la cabecera del test y no sus columnas: siguió en
+  verde y el fallo salió tres horas y media después, en `lab-e2e`.
+- **Un número bajo no prueba un arreglo si no ha pasado lo que lo provocaba**: hizo falta un corte de verdad.
+- **Al vigilar una corrida, mirar primero si el log crece**: la segunda llevaba 48 minutos parada.
+- **Antes de relanzar un EMECAS, los pasos que no llegaron a correr y dependen del cambio, sueltos.**
