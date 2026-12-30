@@ -46,7 +46,7 @@ class Base(unittest.TestCase):
         self.json("ml.json", {"correlation_writer": {"base_dir": self.bronce}})
         self.json("config.json", {"sniffer_json": d + "/sniffer.json", "ml_detector_json": d + "/ml.json", "min_ventanas_dia": 300,
                                   "horas_origen": 1, "max_mb_origen": 512})
-        self.hoy, self.syslog = ad.hoy(), []
+        self.hoy, self.syslog, self.t = ad.hoy(), [], time.time()
         os.environ["SUDO_USER"] = "alonso"
 
     def json(self, nombre, datos):
@@ -240,8 +240,9 @@ class Revisar(Base):
         self.orden("revisar", IP)
         self.assertIn("ACEPTAR    de 22:00 a 1:59, hasta", self.out)
 
-    def bronce_de(self, *grupos, nombre="argus-1.csv"):
+    def bronce_de(self, *grupos, nombre=None):
         """grupos: (veces, origen, puntuación, puerto de origen, puerto de destino, destino, protocolo)"""
+        nombre = nombre or time.strftime("argus-%Y-%m-%d-%H%M%S.csv", time.localtime(self.t))
         with open(os.path.join(self.bronce, nombre), "w", encoding="ascii") as f:
             for veces, src, punt, po, pd, dst, proto in grupos:
                 f.write((",".join(["1", "argus", "e", "n", "c", "0", "0", src, dst, str(po), str(pd), ad.PROTOS[proto], "BENIGN", "", "0", "0",
@@ -280,6 +281,53 @@ class Revisar(Base):
         finally:
             ad.MAX_ORIGENES = antes
         self.assertIn("RECHAZAR: lo envían demasiados equipos distintos", self.out)
+
+    def test_solo_pregunta_por_los_ficheros_de_esas_horas(self):
+        """DAY372: revisar tardaba más de medio minuto en el lab, con semanas de ficheros en la carpeta."""
+        self.una()
+        self.bronce_de((9, "10.0.0.9", 0.9, 5, 9, IP, 6))
+        for d in range(1, 40):
+            self.bronce_de((9, "10.0.0.7", 0.9, 5, 9, IP, 6), nombre=time.strftime("argus-%Y-%m-%d-%H%M%S.csv", time.localtime(self.t - 86400 * d)))
+        vistos, stat_ = [], os.stat
+        ad.os.stat = lambda x, **k: (vistos.append(str(x)), stat_(x, **k))[1]
+        try:
+            self.orden("mirar", IP, "--json")
+        finally:
+            ad.os.stat = stat_
+        self.assertEqual(len([x for x in vistos if x.startswith(self.bronce + "/")]), 1)
+        self.assertEqual([o["ip"] for o in json.loads(self.out)["pendiente"][0]["origenes"]], ["10.0.0.9"])
+
+    def test_nombres_del_bronce(self):
+        """El filtro por nombre depende de cómo los llama el ml-detector, y los repetidos llevan -1, -2..."""
+        c = leer("ml-detector", "src", "correlation_writer.cpp")
+        self.assertIn('std::string(CORRELATION_SOURCE_SENSOR) + "-" + get_date_string() + "-" + get_time_string();', c)
+        for x in ('std::put_time(&tm, "%Y-%m-%d")', 'std::put_time(&tm, "%H%M%S")', 'base + "-" + std::to_string(n)'):
+            self.assertIn(x, c)
+        self.assertRegex(leer("ml-detector", "include", "correlation_writer.hpp"), r'CORRELATION_SOURCE_SENSOR\s*=\s*"argus"')
+        casos = ((0, "", True), (3500, "", True), (7000, "", False), (86400, "", False), (0, "-2", True))
+        for k, (atras, sufijo, dentro) in enumerate(casos):
+            for f in os.listdir(self.bronce):
+                os.unlink(os.path.join(self.bronce, f))
+            n = os.path.join(self.bronce, time.strftime("argus-%Y-%m-%d-%H%M%S", time.localtime(self.t - atras)) + sufijo + ".csv")
+            open(n, "w").close()
+            os.utime(n, (self.t - atras, self.t - atras))
+            self.assertEqual(len(ad.segmentos(self.bronce, self.t - 3600, self.t)), dentro, casos[k])
+
+    def test_si_no_da_tiempo_lo_dice(self):
+        self.una()
+        for k in range(3):
+            n = time.strftime("argus-%Y-%m-%d-%H%M%S.csv", time.localtime(self.t - 600 * k))
+            self.bronce_de((9, f"10.0.0.{7 + k}", 0.9, 5, 9, IP, 6), nombre=n)
+            os.utime(os.path.join(self.bronce, n), (self.t - 600 * k, self.t - 600 * k))
+        t, reloj = [0.0], ad.time.monotonic
+        ad.time.monotonic = lambda: t.__setitem__(0, t[0] + 4) or t[0]  # cada consulta, 4 s: caben dos ficheros
+        try:
+            self.orden("mirar", IP)
+        finally:
+            ad.time.monotonic = reloj
+        self.assertIn("2 equipos en los últimos 10 minutos (hay demasiado tráfico para leerlo todo)", self.out)
+        self.assertIn("10.0.0.7", self.out)
+        self.assertNotIn("10.0.0.9", self.out)
 
     def test_respuestas_que_nadie_ha_pedido(self):
         self.apuntar((N, 17, 22, 600, 240000.0, 560.0, 1, self.hoy))
