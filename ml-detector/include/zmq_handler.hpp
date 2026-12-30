@@ -47,6 +47,8 @@ public:
         uint64_t detections_internal = 0;    // [SUMMARY-D285]
         uint64_t ddos_v2_presion = 0;        // [DDOS-V2-D293] eventos que pasan la etapa 1
         uint64_t ddos_v2_ataque = 0;         // [DDOS-V2-D293] eventos que la cabeza v2 marca DDoS
+        uint64_t ddos_v2_aceptada = 0;         // [DDOS-NIVELES-D371] eventos de victimas con el nivel aceptado
+        uint64_t ddos_v2_aceptada_ataque = 0;  // [DDOS-NIVELES-D371] y de ellos, los que el modelo ve como ataque
         uint64_t ddos_v2_sin_estado = 0;     // [DDOS-ETAPA1-D298] eventos sin victim_state (etapa 1 antigua)
         uint64_t deserialization_errors = 0;
         uint64_t feature_extraction_errors = 0;

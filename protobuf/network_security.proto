@@ -31,6 +31,7 @@ enum VictimState {
   VICTIM_STATE_COLD           = 1;  // clave sin historia suficiente (seen < warm_windows); el ratio no significa nada
   VICTIM_STATE_NORMAL         = 2;  // caliente, sin presion: la etapa 1 usa ratio >= k_ratio
   VICTIM_STATE_UNDER_PRESSURE = 3;  // bajo_presion (entrada por k_in en caliente o por P_abs en frio); EWMA congelada
+  VICTIM_STATE_ACCEPTED       = 4;  // [DDOS-NIVELES-D371] bajo_presion, dentro de lo aceptado por el administrador: se mira, no se actua
 }
 
 // 🛡️ Rasgos DDoS del contrato v2 (cabeza ddos_v2; calculados una vez en el sniffer)

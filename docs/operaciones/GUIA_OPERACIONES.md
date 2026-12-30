@@ -113,6 +113,11 @@ Líneas de `sniffer.log`:
 - `[DDOS-NIVELES] AVISO mas victimas bajo presion de las que se pueden apuntar`: muchas a la vez. Mirar primero si es un
   ataque; si es una red grande, subir `ddos_victim_niveles_max`.
 
+En el log del ml-detector:
+
+- `[DDOS-V2-ACEPTADA] eventos=N el_modelo_ve_ataque=M ...`: tráfico aceptado a esta hora. No se actúa. Con M mayor que 0, el
+  modelo cree que es un ataque: revisar los orígenes y, si no se reconocen, retirar lo aceptado.
+
 ## DDOS-ESTADO
 
 El sniffer guarda el estado de cada víctima de la cabeza DDoS (su tráfico de base, cuántas ventanas lleva
