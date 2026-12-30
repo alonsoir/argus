@@ -707,12 +707,16 @@ int main() {
             for (int k = 0; k < n; ++k) e = ventana(x, pkts);
             return e;
         };
+        // Al lado y renombrado, como argus-ddos: inodo nuevo. Reescrito en su sitio, con el mismo tamano y en el mismo tic del
+        // kernel (4 ms en la VM), la huella no cambia y el sniffer no puede verlo: asi fallaba en DAY372.
         const auto escribe = [](const std::string& ruta, const std::string& txt, mode_t modo = 0600) {
+            const std::string tmp = ruta + ".tmp";
             {
-                std::ofstream o(ruta, std::ios::trunc);
+                std::ofstream o(tmp, std::ios::trunc);
                 o << txt;
             }
-            ::chmod(ruta.c_str(), modo);
+            ::chmod(tmp.c_str(), modo);
+            std::filesystem::rename(tmp, ruta);
         };
         const std::string CAB = "argus-ddos-niveles v1\nfilas=1\ndst_ip,proto,hora,pps\n";
         std::ostringstream log;
