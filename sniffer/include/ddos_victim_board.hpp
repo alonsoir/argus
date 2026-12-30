@@ -16,6 +16,7 @@
 
 #include "ddos_kernel_agg.hpp"
 #include "ddos_contract_v2.hpp"  // [DDOS-H2-D286]
+#include "ddos_niveles.hpp"      // [DDOS-NIVELES-D371]
 
 #include <atomic>
 #include <chrono>
@@ -27,8 +28,10 @@
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <sstream>  // [DDOS-LINEA-ENTERA-D352]
 #include <string>
@@ -116,6 +119,8 @@ public:
         s->published_ns = now_ns;
         s->by_key.reserve(w.victims.size());
         aplicar_rebase_si_pendiente(seq);  // [DDOS-ESTADO-PERSIST-D299] huecos contados desde el rearranque
+        const HoraLocal hl = hora_local();
+        if (niveles_activos_ && niveles_.cambiado(ewma_params_.niveles_ruta)) cargar_niveles();
         for (const auto& v : w.victims) {
             const uint64_t key = ddos_victim_key(v.dst_ip, v.proto);
             float ratio = 0.0f;  // [DDOS-H2-D286] solo con ventana de duracion > 0
@@ -125,6 +130,13 @@ public:
                 auto& st = ewma_[key];
                 ratio = static_cast<float>(::argus::ddos::victim_ewma_step(st, seq, pps, ewma_params_));
                 estado = ::argus::ddos::victim_ewma_estado(st, ewma_params_);
+                if (niveles_activos_ && estado == ::argus::ddos::VictimEwmaEstado::BajoPresion) {  // [DDOS-NIVELES-D371]
+                    if (niveles_.cubre(key, hl.hora, pps, ewma_params_.niveles_margen)) {
+                        estado = ::argus::ddos::VictimEwmaEstado::Aceptada;
+                    } else {
+                        niveles_.apuntar(key, hl.hora, hl.dia, pps, static_cast<std::size_t>(ewma_params_.niveles_max));
+                    }
+                }
             }
             s->by_key[key] = DdosVictimCounts{v.d_pkts, v.d_bytes, ratio, estado};
         }
@@ -202,6 +214,22 @@ public:
     static constexpr const char* kEstadoColumnas = "dst_ip,proto,ewma,seen,bajo_presion,silencio";  // [DDOS-MEMORIA-D371]
 
     void activar_persistencia() { persistencia_activa_ = true; }
+
+    // ===== [DDOS-NIVELES-D371] niveles aceptados por el administrador (ddos_niveles.hpp) =====
+    // Como la persistencia: solo main los activa, antes de arrancar el lector; despues, solo el hilo del lector.
+    void activar_niveles() {
+        niveles_activos_ = true;
+        const auto r = niveles_.restaurar_presion(ewma_params_.presion_ruta);
+        if (r.existe && !r.ok) {
+            escribir_linea(std::cerr, "[DDOS-NIVELES] AVISO lo apuntado para el administrador se descarta (" + r.motivo +
+                                          "): " + ewma_params_.presion_ruta +
+                                          ". Guia: docs/operaciones/GUIA_OPERACIONES.md seccion DDOS-NIVELES");
+        }
+        niveles_.cambiado(ewma_params_.niveles_ruta);
+        cargar_niveles();
+    }
+    const DdosNiveles& niveles() const { return niveles_; }
+    void fijar_reloj(std::function<std::time_t()> f) { reloj_ = std::move(f); }  // para las pruebas
 
     bool volcar_estado(const std::string& ruta, uint64_t wall_ns, std::string& err) const {
         std::error_code ec;
@@ -360,6 +388,7 @@ public:
 
     void volcar_parada() {
         if (!persistencia_activa_ || published() == 0) return;  // sin foto no hay nada observado que guardar
+        volcar_niveles();
         std::string err;
         std::size_t bajo = 0;
         for (const auto& kv : ewma_) if (kv.second.bajo_presion) ++bajo;
@@ -387,6 +416,46 @@ private:
     std::atomic<uint64_t> arranque_plazo_ns_{0};      // [DDOS-ESTADO-ARRANQUE-D299]
     mutable std::atomic<uint64_t> frio_arranque_{0};  // [DDOS-ESTADO-ARRANQUE-D299] eventos sellados FRIO sin foto
     bool persistencia_activa_ = false;   // [DDOS-ESTADO-PERSIST-D299] solo main la activa; los tests no escriben
+    // [DDOS-NIVELES-D371]
+    struct HoraLocal {
+        int hora = 0;
+        int64_t dia = 0;
+    };
+    HoraLocal hora_local() const {
+        const std::time_t t = reloj_ ? reloj_() : std::time(nullptr);
+        std::tm tm{};
+        if (::localtime_r(&t, &tm) == nullptr) return {};
+        return {tm.tm_hour, (static_cast<int64_t>(t) + tm.tm_gmtoff) / 86400};
+    }
+    void cargar_niveles() {
+        const auto r = niveles_.cargar(ewma_params_.niveles_ruta);
+        if (r.ok) {
+            escribir_linea(std::cout, "[DDOS-NIVELES] niveles aceptados de " + std::to_string(r.victimas) + " victimas, de " +
+                                          ewma_params_.niveles_ruta);
+        } else if (r.existe) {
+            escribir_linea(std::cerr, "[DDOS-NIVELES] AVISO fichero de niveles rechazado (" + r.motivo + "): " +
+                                          ewma_params_.niveles_ruta + ". No se acepta ninguno: todas las victimas siguen "
+                                          "vigiladas. Guia: docs/operaciones/GUIA_OPERACIONES.md seccion DDOS-NIVELES");
+        }
+    }
+    void volcar_niveles() {
+        std::string err;
+        if (!niveles_activos_) return;
+        const uint64_t perdidas = niveles_.hacer_sitio(static_cast<std::size_t>(ewma_params_.niveles_max));
+        if (perdidas > 0) {
+            escribir_linea(std::cerr, "[DDOS-NIVELES] AVISO mas victimas bajo presion de las que se pueden apuntar (tope " +
+                                          std::to_string(ewma_params_.niveles_max) + "): " + std::to_string(perdidas) +
+                                          " ventanas sin apuntar. Siguen vigiladas. Guia: "
+                                          "docs/operaciones/GUIA_OPERACIONES.md seccion DDOS-NIVELES");
+        }
+        if (!niveles_.volcar_presion(ewma_params_.presion_ruta, err)) {
+            escribir_linea(std::cerr, "[DDOS-NIVELES] AVISO no se puede guardar lo apuntado para el administrador: " + err +
+                                          ". Guia: docs/operaciones/GUIA_OPERACIONES.md seccion DDOS-NIVELES");
+        }
+    }
+    DdosNiveles niveles_;
+    bool niveles_activos_ = false;
+    std::function<std::time_t()> reloj_;
     uint64_t ultimo_seq_ = 0;            // [DDOS-MEMORIA-D371] ultima ventana publicada
     uint64_t recortadas_ = 0;            // [DDOS-MEMORIA-D371] olvidadas por el tope desde el ultimo aviso
     bool rebase_pendiente_ = false;      // [DDOS-ESTADO-PERSIST-D299]
@@ -398,6 +467,7 @@ private:
     }
     void volcado_periodico() {  // [DDOS-ESTADO-PERSIST-D299] hilo del lector
         std::string err;
+        volcar_niveles();
         if (volcar_estado(ewma_params_.estado_ruta, wall_now_ns(), err)) {
             if (!primer_volcado_hecho_) {
                 primer_volcado_hecho_ = true;

@@ -59,6 +59,10 @@ struct VictimEwmaParams {
     uint64_t memoria_ventanas = 3024000;  // [DDOS-MEMORIA-D371] idem para una victima con historia (35 dias a 1000 ms)
     uint64_t memoria_max = 200000;        // [DDOS-MEMORIA-D371] victimas recordadas como mucho
     double interval_ms = 1000.0;    // ventana nominal del lector (ddos_kernel_agg_interval_ms)
+    double niveles_margen = 1.5;                // [DDOS-NIVELES-D371] ver ddos_niveles.hpp
+    uint64_t niveles_max = 1000;                // [DDOS-NIVELES-D371] victimas apuntadas para el administrador, como mucho
+    std::string niveles_ruta = "/var/lib/argus/sniffer/ddos_niveles.csv";            // [DDOS-NIVELES-D371] lo escribe argus-ddos
+    std::string presion_ruta = "/var/lib/argus/sniffer/ddos_presion.csv";            // [DDOS-NIVELES-D371] lo escribe el sniffer
     uint64_t arranque_ventanas = 5; // [DDOS-ESTADO-ARRANQUE-D299] plazo sin foto del agregador aceptado como arranque
     std::string estado_ruta = "/var/lib/argus/sniffer/ddos_victim_estado.csv";  // [DDOS-ESTADO-PERSIST-D299]
     uint64_t estado_volcado_ventanas = 60;      // [DDOS-ESTADO-PERSIST-D299] volcado periodico del estado
@@ -74,6 +78,8 @@ inline constexpr double kVictimEwmaWarmMin = 0.0, kVictimEwmaWarmMax = 3600.0;
 inline constexpr double kVictimEwmaFloorMin = 0.1, kVictimEwmaFloorMax = 1.0e6;
 inline constexpr double kVictimEwmaEvictMin = 60.0, kVictimEwmaEvictMax = 86400.0;
 inline constexpr double kVictimMemoriaMin = 3600.0, kVictimMemoriaMax = 31536000.0;      // [DDOS-MEMORIA-D371]
+inline constexpr double kVictimNivelesMargenMin = 1.1, kVictimNivelesMargenMax = 10.0;     // [DDOS-NIVELES-D371]
+inline constexpr double kVictimNivelesMaxMin = 10.0, kVictimNivelesMaxMax = 100000.0;     // [DDOS-NIVELES-D371]
 inline constexpr double kVictimMemoriaTopeMin = 1000.0, kVictimMemoriaTopeMax = 1000000.0;  // [DDOS-MEMORIA-D371]
 inline constexpr double kVictimArranqueVentanasMin = 2.0, kVictimArranqueVentanasMax = 60.0;  // [DDOS-ESTADO-ARRANQUE-D299]
 inline constexpr double kVictimEstadoVolcadoMin = 5.0, kVictimEstadoVolcadoMax = 3600.0;   // [DDOS-ESTADO-PERSIST-D299]
@@ -96,6 +102,9 @@ inline bool victim_ewma_params_ok(const VictimEwmaParams& p) noexcept {
            victim_ewma_in_range(p.floor_pps, kVictimEwmaFloorMin, kVictimEwmaFloorMax) &&
            victim_ewma_in_range(static_cast<double>(p.evict_windows), kVictimEwmaEvictMin, kVictimEwmaEvictMax) &&
            victim_ewma_in_range(static_cast<double>(p.memoria_ventanas), kVictimMemoriaMin, kVictimMemoriaMax) &&
+           victim_ewma_in_range(p.niveles_margen, kVictimNivelesMargenMin, kVictimNivelesMargenMax) &&
+           victim_ewma_in_range(static_cast<double>(p.niveles_max), kVictimNivelesMaxMin, kVictimNivelesMaxMax) &&
+           victim_estado_ruta_ok(p.niveles_ruta) && victim_estado_ruta_ok(p.presion_ruta) &&
            victim_ewma_in_range(static_cast<double>(p.memoria_max), kVictimMemoriaTopeMin, kVictimMemoriaTopeMax) &&
            victim_ewma_in_range(static_cast<double>(p.arranque_ventanas), kVictimArranqueVentanasMin,
                                 kVictimArranqueVentanasMax) &&  // [DDOS-ESTADO-ARRANQUE-D299]
@@ -134,7 +143,8 @@ inline bool victim_ewma_olvidada(const VictimEwmaState& s, uint64_t seq, const V
 }
 
 // [DDOS-ETAPA1-D298] Estado de la victima. Valores alineados con protobuf VictimState (0 = sin estado).
-enum class VictimEwmaEstado : uint8_t { Frio = 1, Normal = 2, BajoPresion = 3 };
+// Aceptada [DDOS-NIVELES-D371]: bajo presion, pero dentro de lo que el administrador acepto para esa hora.
+enum class VictimEwmaEstado : uint8_t { Frio = 1, Normal = 2, BajoPresion = 3, Aceptada = 4 };
 
 inline VictimEwmaEstado victim_ewma_estado(const VictimEwmaState& s, const VictimEwmaParams& p) noexcept {
     if (s.bajo_presion) return VictimEwmaEstado::BajoPresion;

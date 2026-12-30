@@ -534,6 +534,7 @@ int main(int argc, char* argv[]) {
         if (g_config.kernel_space.ddos_kernel_agg_enabled) {
             g_ddos_victim_board->activar_persistencia();
             g_ddos_victim_board->restaurar_al_arrancar();
+            g_ddos_victim_board->activar_niveles();  // [DDOS-NIVELES-D371]
         }
 
         // [DDOS-KREAD-D274:MAIN-START] Lector del agregador DDoS en-kernel (opcional, DAY274).
