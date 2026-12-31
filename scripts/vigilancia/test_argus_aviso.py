@@ -45,9 +45,16 @@ class Receptor:
 
     def __init__(self):
         yo = self
-        self.recibido, self.respuestas = [], []
+        self.recibido, self.respuestas, self.preguntas, self.vivo = [], [], [], 200
 
         class M(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                yo.preguntas.append(self.path)
+                self.send_response(yo.vivo)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
             def do_POST(self):
                 cuerpo = self.rfile.read(int(self.headers["Content-Length"]))
                 yo.recibido.append((self.path, json.loads(cuerpo)))
@@ -71,6 +78,9 @@ class Receptor:
     def envio(self, camino, texto, limite_s):
         return v.enviar(camino, texto, limite_s, self.conexion)
 
+    def comprueba(self, camino, limite_s):
+        return v.comprobar(camino, limite_s, self.conexion)
+
     def cerrar(self):
         self.s.shutdown()
         self.s.server_close()
@@ -91,7 +101,8 @@ class Base(unittest.TestCase):
         self.cfg, _ = v.leer_config(JSON_REPO)
 
     def servicio(self, camino=CAMINO):
-        s = v.Servicio(self.cfg, camino, self.estado, self.alertas, self.log.append, self.rx.envio, lambda: self.t)
+        s = v.Servicio(self.cfg, camino, self.estado, self.alertas, self.log.append, self.rx.envio, lambda: self.t,
+                       comprueba=self.rx.comprueba, fichero=os.path.join(self.dir, "webhook"), publico=os.path.join(self.dir, "destino"))
         self.addCleanup(lambda: s.lector.fh and s.lector.fh.close())
         return s
 
@@ -287,6 +298,116 @@ class Ddos(Base):
         with open(os.path.join(REPO, "provisioning", "wazuh", "argus", "decoders", "argus_decoders.xml"), encoding="utf-8") as f:
             orden = re.search(r'"argus-ddos-campos">.*?<order>(.*?)</order>', f.read(), re.S)[1]
         self.assertEqual(set(orden.split(",")), set(self.de()["data"]))
+
+
+class Destino(Base):
+    """[AVISO-DESTINO-D373] que los avisos no le lleguen a nadie se nota."""
+    def dichos(self, estado="sin_destino"):
+        return [re.search(r"motivo=(\w+)", l)[1] for l in self.log if l.startswith(f"[AVISO-DESTINO] estado={estado} ")]
+
+    def publico(self):
+        with open(os.path.join(self.dir, "destino"), encoding="ascii") as f:
+            return f.read()
+
+    def pon(self, texto="x"):
+        r = os.path.join(self.dir, "webhook")
+        with open(r + ".n", "w", encoding="ascii") as f:
+            f.write(texto)
+        os.replace(r + ".n", r)
+
+    def test_sin_webhook_al_momento_y_cada_24_horas_tambien_tras_reiniciar(self):
+        s, n = self.servicio(None), []
+        for h in (0, 1, 23.9, 24, 47, 48):
+            self.t = 1000000.0 + 3600 * h
+            (self.servicio(None) if h == 1 else s).vuelta()
+            n.append(len(self.dichos()))
+        self.assertEqual(n, [1, 1, 1, 2, 2, 3])
+        self.assertEqual(self.publico(), "ausente\n")
+        self.assertEqual(self.rx.preguntas, [])
+
+    def test_borrado_en_discord_se_nota_sin_que_haya_ninguna_alerta(self):
+        s = self.servicio(); s.vuelta()
+        self.assertEqual((self.dichos(), self.publico()), ([], "discord\n"))
+        self.rx.vivo = 404
+        self.t += 3599; s.vuelta()
+        self.assertEqual(self.dichos(), [])
+        self.t += 1; s.vuelta()
+        self.assertEqual((self.dichos(), self.publico()), (["rechazado"], "rechazado\n"))
+        self.assertEqual((self.rx.recibido, self.rx.preguntas), ([], [CAMINO, CAMINO]))
+        self.rx.vivo = 200; self.t += 3600; s.vuelta()
+        self.assertEqual((self.dichos("recuperado"), self.publico()), (["rechazado"], "discord\n"))
+
+    def test_rechazado_al_enviar(self):
+        s = self.servicio(); s.vuelta()
+        self.rx.respuestas = [(404, {})]
+        self.escribe(alerta()); s.vuelta()
+        self.assertEqual(self.dichos(), ["rechazado"])
+
+    def test_sin_red_se_dice_a_la_hora_no_antes(self):
+        s = self.servicio(); s.vuelta()
+        s.envio = lambda *_: ("reintento", 0, "TimeoutError"); s.comprueba = lambda *_: (False, "TimeoutError")
+        self.escribe(alerta())
+        for _ in range(12):
+            s.vuelta(); self.t += 299
+        self.assertEqual(self.dichos(), [])
+        self.t += 60; s.vuelta()
+        self.assertEqual(self.dichos(), ["no_llega"])
+
+    def test_si_lo_borran_sale_un_ultimo_mensaje_y_solo_uno(self):
+        self.pon(); s = self.servicio(); s.vuelta()
+        os.unlink(os.path.join(self.dir, "webhook"))
+        s.vuelta(); s.vuelta(); s.vigilar_webhook()
+        t, = self.textos()
+        for x in ("han borrado el webhook", "puede ser el último mensaje", "Si has sido tú", "sudo journalctl _COMM=sudo", "UTC"):
+            self.assertIn(x, t)
+        self.assertEqual(self.dichos("webhook_tocado"), ["borrado"])
+        self.assertEqual(self.publico(), "borrado\n")  # y el cartel de entrada, mientras no se reinicie
+        self.escribe(alerta()); s.vuelta()
+        self.assertEqual(len(self.textos()), 2)  # el servicio aún recuerda el webhook: por eso «puede ser»
+        self.assertNotIn(FICHA, "\n".join(self.log) + t)
+
+    def test_si_lo_cambian_se_entera_el_canal_de_antes(self):
+        self.pon(); s = self.servicio(); s.vuelta()
+        self.pon("otro")
+        s.vigilar_webhook()  # como al parar el servicio
+        self.assertIn("irán a otro sitio", self.textos()[0])
+        self.assertEqual([c for c, _ in self.rx.recibido], [CAMINO + "?wait=true"])
+        self.assertEqual(self.dichos("webhook_tocado"), ["cambiado"])
+
+    def test_sin_tocarlo_no_dice_nada_al_parar(self):
+        self.pon(); s = self.servicio(); s.vuelta(); s.vigilar_webhook()
+        self.servicio(None).vigilar_webhook()
+        self.assertEqual(self.textos(), [])
+
+    def test_estado_de_la_version_anterior(self):
+        self.servicio().vuelta()
+        r = os.path.join(self.estado, "estado.json")
+        with open(r, encoding="utf-8") as f:
+            e = json.load(f)
+        del e["destino"]
+        with open(r, "w", encoding="utf-8") as f:
+            json.dump(e, f)
+        self.servicio(None).vuelta()
+        self.assertEqual(self.dichos(), ["ausente"])
+        self.assertFalse(any("AVISO-ERROR" in l for l in self.log))
+
+    def test_el_cartel(self):
+        import subprocess
+        c = os.path.join(REPO, "provisioning", "vigilancia", "90-argus-aviso")
+        for escrito, texto in (("discord", None), ("ausente", "no hay webhook"), ("rechazado", "ya no existe"), ("no_llega", "más de una hora"),
+                               ("formato", "no vale"), ("borrado", "han borrado el fichero"), ("cambiado", "han cambiado el fichero"), (None, "no está en marcha")):
+            r = os.path.join(self.dir, "d")
+            if escrito is None:
+                os.unlink(r)
+            else:
+                with open(r, "w", encoding="ascii") as f:
+                    f.write(escrito + "\n")
+            p = subprocess.run(["sh", c], env={"PATH": "/usr/bin:/bin", "ARGUS_AVISO_DESTINO": r}, capture_output=True, check=True)
+            s = p.stdout.decode()
+            self.assertEqual("NO LE LLEGAN A NADIE" in s, texto is not None and escrito not in ("borrado", "cambiado"), escrito)
+            self.assertEqual("HAN TOCADO EL WEBHOOK" in s, escrito in ("borrado", "cambiado"), escrito)
+            self.assertIn(texto or "", s)
+            self.assertEqual(f"en esta máquina ({os.uname().nodename}, " in s, texto is not None)  # la orden solo existe aquí
 
 
 class Envio(Base):

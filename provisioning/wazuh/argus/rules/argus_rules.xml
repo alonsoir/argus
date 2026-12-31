@@ -174,3 +174,21 @@
     <description>aRGus DDoS: argus-ddos no ha podido hacer $(argus_accion)</description>
   </rule>
 </group>
+
+<group name="argus,aviso,">
+  <!-- [AVISO-DESTINO-D373] argus-aviso dice de sí mismo que no tiene a quién avisar, o que le han tocado el webhook -->
+  <rule id="100580" level="0">
+    <decoded_as>argus-aviso</decoded_as>
+    <description>aRGus aviso: línea sin alerta</description>
+  </rule>
+  <rule id="100581" level="12">
+    <if_sid>100580</if_sid>
+    <field name="argus_estado">^sin_destino$</field>
+    <description>aRGus aviso: los avisos urgentes no le llegan a nadie ($(argus_motivo))</description>
+  </rule>
+  <rule id="100582" level="14">
+    <if_sid>100580</if_sid>
+    <field name="argus_estado">^webhook_tocado$</field>
+    <description>aRGus aviso: han $(argus_motivo) el webhook de los avisos urgentes</description>
+  </rule>
+</group>

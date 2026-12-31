@@ -23,6 +23,12 @@ Sin webhook, cada aviso se registra con resultado=sin_destino y no se guarda en 
 
 Webhook: la credencial `discord-webhook` de systemd (/etc/argus-vigilancia/discord.webhook, 0600 root); no va a Vault
 porque uno de los avisos es que Vault falla (decisión de Alonso DAY367). Nunca se escribe en el log.
+Sin destino [AVISO-DESTINO-D373]: que los avisos no le llegan a nadie se tiene que notar. Cada hora se pregunta a Discord si el
+webhook sigue vivo (un GET, sin mandar nada). Motivos: ausente, ilegible, formato, rechazado (borrado en Discord) y no_llega (una hora
+sin poder enviar). Se dice al momento y cada sin_destino_cada_h horas: una línea que Wazuh convierte en alerta (regla 100581) y
+$RUNTIME_DIRECTORY/destino, que lee el cartel de entrada de la máquina (/etc/update-motd.d/90-argus-aviso).
+Si borran o cambian el fichero del webhook, sale un último mensaje por el que había (decisión de Alonso DAY373) y otra alerta (100582).
+
 Estado (posición, ventanas y cola): $STATE_DIRECTORY/estado.json. Avisos, para la futura admin-gui: avisos.jsonl, ahí mismo
 (al llegar a 5 MB pasa a avisos.jsonl.1).
 
@@ -31,12 +37,14 @@ Configuración: /etc/argus-vigilancia/aviso.json (provisioning/vigilancia/aviso.
   ventana_s   entero en [60, 86400]: segundos en que se agrupan repeticiones  defecto 600
   periodo_s   entero en [1, 60]: segundos entre lecturas de alerts.json       defecto 5
   limite_s    entero en [1, 60]: segundos de espera de cada envío             defecto 10
+  sin_destino_cada_h  entero en [1, 168]: horas entre dos avisos de que no hay destino  defecto 24
   textos      {"<id de regla>": {"componente", "que", "protegido", "hacer"}}  defecto: ninguno (texto genérico)
 Lo que falta o no vale toma su defecto, se dice en el log y el servicio arranca igual.
 
 Líneas (al journal como argus-aviso):
   [CONFIG|CONFIG-DEFAULT|CONFIG-AVISO] comp=argus-aviso campo=.. valor=.. origen=json|defecto [motivo=..] id=CFG_..
   [AVISO] regla=.. nivel=.. maquina=.. resultado=en_cola|agrupado|sin_destino|enviado|reintento|descartado ...
+  [AVISO-DESTINO] estado=sin_destino|webhook_tocado|recuperado motivo=..
   [AVISO-ERROR] motivo=..      [AVISO-ESTADO] destino=discord|ninguno pendientes=..   (al arrancar y cada hora)
 Coste: lineal en las alertas nuevas.
 
@@ -60,7 +68,8 @@ CONFIG_DEFECTO = "/etc/argus-vigilancia/aviso.json"
 ALERTAS = "/var/ossec/logs/alerts/alerts.json"
 COMP = "argus-aviso"
 # campo: (defecto, mínimo, máximo); los mismos valores que el JSON del repo
-CAMPOS = {"nivel_min": (12, 1, 16), "ventana_s": (600, 60, 86400), "periodo_s": (5, 1, 60), "limite_s": (10, 1, 60)}
+CAMPOS = {"nivel_min": (12, 1, 16), "ventana_s": (600, 60, 86400), "periodo_s": (5, 1, 60), "limite_s": (10, 1, 60),
+          "sin_destino_cada_h": (24, 1, 168)}
 CLAVES_TEXTO = ("componente", "que", "protegido", "hacer")
 MAX_TEXTO = 400  # 4 textos y las cabeceras caben en los 2000 caracteres de un mensaje de Discord
 GENERICO = {"componente": "sin identificar", "que": "ha saltado una regla de Wazuh sin texto propio en aRGus.",
@@ -68,6 +77,8 @@ GENERICO = {"componente": "sin identificar", "que": "ha saltado una regla de Waz
             "hacer": "Busca esta regla y esta hora en las alertas del manager de Wazuh."}
 ESPERA_MIN_S, ESPERA_MAX_S = 5, 300
 ESTADO_S = 3600
+FICHERO_WEBHOOK = "/etc/argus-vigilancia/discord.webhook"
+RECHAZOS = ("http_401", "http_403", "http_404")  # Discord contesta que ese webhook ya no existe
 MAX_REGISTRO = 5 * 1024 * 1024
 WEBHOOK = re.compile(r"https://discord\.com(/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,100})")
 IP = re.compile(r"(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)|(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])")
@@ -191,6 +202,22 @@ def enviar(camino, texto, limite_s, conexion=conectar):
         return ("descartado" if r.status == 400 else "reintento"), espera, f"http_{r.status}"
     except (OSError, http.client.HTTPException) as e:
         return "reintento", 0, type(e).__name__  # solo el tipo: el texto podría llevar la URL
+    finally:
+        if c is not None:
+            c.close()
+
+
+def comprobar(camino, limite_s, conexion=conectar):
+    """(vivo, detalle): si el webhook existe, sin mandar nada."""
+    c = None
+    try:
+        c = conexion(limite_s)
+        c.request("GET", camino, headers={"User-Agent": "DiscordBot (https://github.com/alonsoir/argus, 1)"})
+        r = c.getresponse()
+        r.read(65536)
+        return 200 <= r.status < 300, f"http_{r.status}"
+    except (OSError, http.client.HTTPException) as e:
+        return False, type(e).__name__
     finally:
         if c is not None:
             c.close()
@@ -393,12 +420,83 @@ class Lector:
 
 
 class Servicio:
-    def __init__(self, cfg, camino, directorio, alertas=ALERTAS, log=escribir, envio=enviar, reloj=time.time):
+    def __init__(self, cfg, camino, directorio, alertas=ALERTAS, log=escribir, envio=enviar, reloj=time.time,
+                 motivo="ausente", comprueba=comprobar, fichero=FICHERO_WEBHOOK, publico=None):
         self.cfg, self.camino, self.dir, self.log, self.envio, self.reloj = cfg, camino, directorio, log, envio, reloj
         self.e = self._cargar()
         self.lector = Lector(alertas, self.e["lectura"], log)
         self.guardado = None
         self.ultimo_estado = None
+        self.motivo, self.comprueba, self.fichero, self.publico = motivo, comprueba, fichero, publico
+        self.visto = self._huella() if camino else None
+        self.escrito = self.tocado = None
+        d = self.e.get("destino")
+        if not isinstance(d, dict) or set(d) != {"falla", "detalle", "motivo", "dicho"}:
+            self.e["destino"] = {"falla": None, "detalle": "", "motivo": None, "dicho": 0}
+
+    # ── sin destino [AVISO-DESTINO-D373] ───────────────────────────────────────────────────────────────────────────────
+    def _huella(self):
+        """Qué fichero de webhook hay: "" si no está; None si no se puede saber."""
+        try:
+            s = os.stat(self.fichero)
+            return f"{s.st_ino} {s.st_mtime_ns}"
+        except FileNotFoundError:
+            return ""
+        except OSError:
+            return None
+
+    def vigilar_webhook(self):
+        """También al parar: quien lo borra suele reiniciar el servicio después. Se dice una vez, por el webhook que había."""
+        ahora = self._huella() if self.visto else None
+        if ahora is None or ahora == self.visto:
+            return
+        que, self.visto = ("borrado" if ahora == "" else "cambiado"), None
+        self.tocado = que  # el servicio sigue avisando por el de antes hasta que se reinicie: el cartel lo dice
+        self.log(linea("AVISO-DESTINO", estado="webhook_tocado", motivo=que))
+        texto = (f"🚨 **aRGus: han {que} el webhook de este canal**\n"
+                 f"**Qué pasa:** alguien ha {que} el fichero que dice a dónde van los avisos urgentes. "
+                 + ("Este puede ser el último mensaje que llega: en cuanto se reinicie el servicio, este canal deja de recibir avisos."
+                    if que == "borrado" else "En cuanto se reinicie el servicio, irán a otro sitio y no a este canal.") +
+                 "\n**Si has sido tú,** no hay nada que hacer.\n**Si no,** alguien con permisos de administrador quiere que no te "
+                 "enteres de lo que venga después. En la máquina del wazuh-manager:\n```\nsudo journalctl _COMM=sudo --since -1h\n```\n"
+                 "dice quién ha entrado y qué ha ejecutado. Hora: "
+                 + time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(self.reloj())))
+        estado, _, detalle = self.envio(self.camino, texto, self.cfg["limite_s"])
+        self.log(linea("AVISO", regla="webhook_tocado", resultado=estado if estado == "enviado" else "no_enviado", detalle=detalle))
+
+    def _probado(self, bien, detalle):
+        d = self.e["destino"]
+        d["falla"], d["detalle"] = (None, "") if bien else (d["falla"] if d["falla"] is not None else self.reloj(), detalle)
+
+    def mirar_destino(self):
+        d, ahora = self.e["destino"], self.reloj()
+        if d["falla"] is not None and d["falla"] > ahora:  # el reloj ha ido hacia atrás
+            d["falla"] = ahora
+        if self.camino is None:
+            motivo = self.motivo or "ausente"
+        elif d["falla"] is None:
+            motivo = None
+        elif d["detalle"] in RECHAZOS:
+            motivo = "rechazado"
+        else:
+            motivo = "no_llega" if ahora - d["falla"] >= 3600 else None
+        if motivo and (motivo != d["motivo"] or not 0 <= ahora - d["dicho"] < 3600 * self.cfg["sin_destino_cada_h"]):
+            self.log(linea("AVISO-DESTINO", estado="sin_destino", motivo=motivo, detalle=d["detalle"] or "ninguno",
+                           msg="los avisos urgentes no le llegan a nadie: sudo argus-aviso-webhook poner"))
+            d["dicho"] = ahora
+        elif d["motivo"] and not motivo:
+            self.log(linea("AVISO-DESTINO", estado="recuperado", motivo=d["motivo"]))
+        d["motivo"] = motivo
+        publico = motivo or self.tocado or "discord"
+        if self.publico and self.escrito != publico:
+            try:
+                with open(self.publico + ".nuevo", "w", encoding="ascii") as f:
+                    f.write(publico + "\n")
+                os.chmod(self.publico + ".nuevo", 0o644)
+                os.replace(self.publico + ".nuevo", self.publico)
+                self.escrito = publico
+            except OSError as ex:
+                self.log(linea("AVISO-ERROR", motivo="destino", detalle=type(ex).__name__))
 
     def _cargar(self):
         vacio = {"lectura": {}, "ventanas": {}, "cola": {}}
@@ -501,6 +599,7 @@ class Servicio:
                 continue
             a["intentos"] += 1
             estado, pide, detalle = self.envio(self.camino, mensaje(a, self.cfg["textos"], self.cfg["ventana_s"]), self.cfg["limite_s"])
+            self._probado(estado != "reintento", detalle)  # un 400 también viene de un webhook vivo
             if estado == "reintento":
                 espera = max(pide, min(ESPERA_MIN_S * 2 ** min(a["intentos"] - 1, 10), ESPERA_MAX_S))
                 for p in self.e["cola"].values():
@@ -529,10 +628,15 @@ class Servicio:
                 self.lector.fh = None
         self.cerrar_ventanas()
         self.guardar()  # antes de enviar: un corte aquí no pierde el aviso
+        self.vigilar_webhook()
         self.mandar()
-        self.guardar()
         ahora = self.reloj()
-        if self.ultimo_estado is None or not 0 <= ahora - self.ultimo_estado < ESTADO_S:
+        toca = self.ultimo_estado is None or not 0 <= ahora - self.ultimo_estado < ESTADO_S
+        if toca and self.camino:
+            self._probado(*self.comprueba(self.camino, self.cfg["limite_s"]))
+        self.mirar_destino()
+        self.guardar()
+        if toca:
             self.ultimo_estado = ahora
             self.log(linea("AVISO-ESTADO", destino="discord" if self.camino else "ninguno", pendientes=len(self.e["cola"]),
                            posicion=self.e["lectura"].get("posicion", "ninguna")))
@@ -561,10 +665,15 @@ def main(argv):
     if motivo:
         escribir(linea("CONFIG-AVISO", comp=COMP, campo="discord-webhook", valor="ninguno", origen="ninguno", motivo=motivo,
                        id="CFG_AVISO_WEBHOOK", msg="sin webhook: los avisos solo se registran (make aviso-webhook)"))
-    s = Servicio(cfg, camino, os.environ.get("STATE_DIRECTORY", "/var/lib/argus-aviso"))
-    while True:
-        s.vuelta()
-        time.sleep(cfg["periodo_s"])
+    publico = os.environ.get("RUNTIME_DIRECTORY")
+    s = Servicio(cfg, camino, os.environ.get("STATE_DIRECTORY", "/var/lib/argus-aviso"), motivo=motivo,
+                 publico=os.path.join(publico, "destino") if publico else None)
+    try:
+        while True:
+            s.vuelta()
+            time.sleep(cfg["periodo_s"])
+    finally:
+        s.vigilar_webhook()
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@
   - argus-disco: la línea periódica de scripts/vigilancia/argus_disco.py (journald, identificador argus-disco).
   - argus-aplicar-config: el resultado de cada despliegue de configuración (scripts/despliegue/argus_aplicar_config.py).
   - argus-ddos: lo que espera una decisión y lo decidido con argus-ddos (tools/argus-ddos/argus_ddos.py) [AVISO-DDOS-D372].
+  - argus-aviso: los avisos urgentes no le llegan a nadie, o han tocado su webhook (el manager lee su propio journal) [AVISO-DESTINO-D373].
   Vault, ARGUS-SPOOF (kernel) y Falco no necesitan decoder propio: los dos primeros llegan por journald con cabecera
   syslog (program_name) y Falco escribe JSON (decoder json de serie).
 -->
@@ -45,4 +46,14 @@
   <parent>argus-ddos</parent>
   <regex>accion=(\S+) ip=(\S+) proto=(\d+) quien=(\S+) horas=(\S+) pps=(\S+) otras=(\d+) resultado=(\S+)</regex>
   <order>argus_accion,argus_ip,argus_proto,argus_quien,argus_horas,argus_pps,argus_otras,argus_resultado</order>
+</decoder>
+
+<decoder name="argus-aviso">
+  <program_name>^argus-aviso$</program_name>
+</decoder>
+
+<decoder name="argus-aviso-campos">
+  <parent>argus-aviso</parent>
+  <regex>AVISO-DESTINO\p estado=(\S+) motivo=(\S+)</regex>
+  <order>argus_estado,argus_motivo</order>
 </decoder>
