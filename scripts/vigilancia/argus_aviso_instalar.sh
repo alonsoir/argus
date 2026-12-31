@@ -5,6 +5,8 @@
 #   scripts/vigilancia/argus_aviso.py            -> /opt/argus/vigilancia/argus_aviso.py
 #   provisioning/vigilancia/aviso.json           -> /etc/argus-vigilancia/aviso.json (campos y rangos: argus_aviso.py)
 #   provisioning/vigilancia/argus-aviso.service  -> /etc/systemd/system/argus-aviso.service
+#   scripts/vigilancia/argus_aviso_webhook.sh    -> /usr/local/sbin/argus-aviso-webhook   (poner | prueba | quitar)
+#   provisioning/vigilancia/90-argus-aviso       -> /etc/update-motd.d/90-argus-aviso     (cartel si no hay a quién avisar)
 # El webhook no se toca: lo pone make aviso-webhook. Sin él, el servicio funciona y registra resultado=sin_destino.
 # Pasos: 1 pone lo que cambie (con copia de lo anterior); 2 reinicia si algo cambió o no está en marcha; 3 exige que lea su
 # JSON entero (ningún defecto ni aviso de configuración, salvo el del webhook) y que dé su [AVISO-ESTADO]. Si algo falla,
@@ -16,13 +18,16 @@ UNIDAD=argus-aviso.service
 SCRIPT=/opt/argus/vigilancia/argus_aviso.py
 CONF=/etc/argus-vigilancia/aviso.json
 UNIT=/etc/systemd/system/$UNIDAD
+ORDEN=/usr/local/sbin/argus-aviso-webhook
+CARTEL=/etc/update-motd.d/90-argus-aviso
 log() { echo "[VIGILANCIA-AVISO] $*"; }
 fallo() { echo "[VIGILANCIA-AVISO] FALLA: $*"; exit 1; }
 
 [ "$(id -u)" = 0 ] || fallo "hay que ejecutarlo como root"
 command -v python3 >/dev/null || fallo "falta python3"
 getent group wazuh >/dev/null || fallo "no existe el grupo wazuh (¿wazuh-manager instalado?)"
-for f in scripts/vigilancia/argus_aviso.py provisioning/vigilancia/aviso.json provisioning/vigilancia/argus-aviso.service; do
+for f in scripts/vigilancia/argus_aviso.py provisioning/vigilancia/aviso.json provisioning/vigilancia/argus-aviso.service \
+         scripts/vigilancia/argus_aviso_webhook.sh provisioning/vigilancia/90-argus-aviso; do
   [ -r "$RAIZ/$f" ] || fallo "no leo $RAIZ/$f"
 done
 
@@ -51,9 +56,11 @@ poner() {  # origen destino modo
 poner "$RAIZ/scripts/vigilancia/argus_aviso.py" "$SCRIPT" 0755
 poner "$RAIZ/provisioning/vigilancia/aviso.json" "$CONF" 0644
 poner "$RAIZ/provisioning/vigilancia/argus-aviso.service" "$UNIT" 0644
+poner "$RAIZ/scripts/vigilancia/argus_aviso_webhook.sh" "$ORDEN" 0755
+poner "$RAIZ/provisioning/vigilancia/90-argus-aviso" "$CARTEL" 0755
 
 if [ "$CAMBIOS" = 0 ] && systemctl is-active --quiet "$UNIDAD"; then
-  rm -rf "$BK"; log "OK: sin cambios y en marcha"; exit 0
+  rm -rf "$BK"; log "OK: sin cambios y en marcha"; sh "$CARTEL"; exit 0
 fi
 systemctl daemon-reload
 systemctl enable "$UNIDAD" >/dev/null 2>&1 || { restaurar; fallo "systemctl enable $UNIDAD: restaurado lo anterior"; }
@@ -74,3 +81,5 @@ if ! grep -q '^\[AVISO-ESTADO\]' <<< "$SALIDA" || [ -n "$MALAS" ] || ! systemctl
 fi
 rm -rf "$BK"
 log "OK: $UNIDAD en marcha ($CAMBIOS cambios); $(grep '^\[AVISO-ESTADO\]' <<< "$SALIDA" | tail -n 1)"
+sh "$CARTEL"  # [AVISO-DESTINO-D373] lo último que se lee al instalar
+exit 0

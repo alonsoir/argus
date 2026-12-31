@@ -8,6 +8,8 @@
   "periodo_s": 5,
   "_limite_s": "Entero en [1, 60]. Segundos de espera de cada envío.",
   "limite_s": 10,
+  "_sin_destino_cada_h": "Entero en [1, 168]. Horas entre dos avisos de que los avisos no le llegan a nadie. El primero sale al momento.",
+  "sin_destino_cada_h": 24,
   "_textos": "Por id de regla de Wazuh. Los cuatro campos, de 1 a 400 caracteres, sin IP ni configuración. Toda regla de aRGus de nivel 12 o más tiene el suyo (lo exige el test).",
   "textos": {
     "100513": {
@@ -75,6 +77,18 @@
       "que": "argus-ddos no ha podido mirar o guardar las decisiones sobre el tráfico que se sale de lo normal.",
       "protegido": "Sí: sin una decisión, ese tráfico se sigue vigilando. Pero puede haber avisos que no te lleguen.",
       "hacer": "En la máquina del sniffer: sudo argus-ddos estado. Dice qué fichero falla."
+    },
+    "100581": {
+      "componente": "argus-aviso",
+      "que": "Los avisos urgentes de aRGus no le están llegando a nadie: falta el webhook de Discord, ya no existe o no se puede llegar a él.",
+      "protegido": "aRGus sigue vigilando, pero si pasa algo grave no te vas a enterar por aquí.",
+      "hacer": "En la máquina del wazuh-manager: sudo argus-aviso-webhook poner."
+    },
+    "100582": {
+      "componente": "argus-aviso",
+      "que": "Alguien ha borrado o cambiado el fichero que dice a dónde van los avisos urgentes.",
+      "protegido": "aRGus sigue vigilando, pero los avisos pueden no llegar o llegar a otro sitio.",
+      "hacer": "Si no has sido tú, trátalo como una intrusión. En la máquina del wazuh-manager: sudo journalctl _COMM=sudo dice quién ha entrado."
     }
   }
 }

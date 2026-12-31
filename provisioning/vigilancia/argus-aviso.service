@@ -19,6 +19,9 @@ DynamicUser=yes
 SupplementaryGroups=wazuh
 StateDirectory=argus-aviso
 StateDirectoryMode=0700
+# [AVISO-DESTINO-D373] solo lleva «discord» o el motivo: lo lee el cartel de entrada
+RuntimeDirectory=argus-aviso
+RuntimeDirectoryMode=0755
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict

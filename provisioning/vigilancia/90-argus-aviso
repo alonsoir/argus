@@ -1,0 +1,22 @@
+#!/bin/sh
+# provisioning/vigilancia/90-argus-aviso — [AVISO-DESTINO-D373] cartel al entrar en la máquina del wazuh-manager si los avisos
+# urgentes de aRGus no le llegan a nadie. Va a /etc/update-motd.d/ (argus_aviso_instalar.sh). Con todo bien, no dice nada.
+D=${ARGUS_AVISO_DESTINO:-/run/argus-aviso/destino}
+T="LOS AVISOS URGENTES DE aRGus NO LE LLEGAN A NADIE"
+Q="Si pasa algo grave, nadie se va a enterar"
+M=$(head -c 32 "$D" 2>/dev/null)
+case "$M" in
+  discord) exit 0;;
+  ausente) M="no hay webhook de Discord";;
+  formato|ilegible) M="el fichero del webhook no vale";;
+  rechazado) M="Discord dice que el webhook ya no existe";;
+  no_llega) M="hace más de una hora que no se llega a Discord";;
+  borrado|cambiado)
+    T="HAN TOCADO EL WEBHOOK DE LOS AVISOS URGENTES DE aRGus"
+    Q="En cuanto se reinicie argus-aviso, dejarán de llegar a donde llegaban.\n  Si no has sido tú, trátalo como una intrusión: sudo journalctl _COMM=sudo --since -1d"
+    M="han $M el fichero /etc/argus-vigilancia/discord.webhook";;
+  *) M="argus-aviso no está en marcha";;
+esac
+printf '\n  \033[1;41;97m  %s  \033[0m\n' "$T"
+printf '  Motivo: %s.\n  %b.\n  Para arreglarlo,\n  en esta máquina (%s, la del wazuh-manager), no en otra:\n\n' "$M" "$Q" "$(uname -n)"
+printf '    sudo argus-aviso-webhook poner\n    sudo argus-aviso-webhook prueba\n\n'
