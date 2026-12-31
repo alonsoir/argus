@@ -23,6 +23,12 @@ isolate (isolate.json) no tiene --check-config propio: lo valida el firewall, co
 que apunta al isolate.json nuevo. Si todavía no hay firewall.json, solo se comprueba que es JSON estricto: lo validará el
 firewall.json cuando llegue, que se valida con el isolate.json que esté puesto.
 
+Con sniffer.json, además, las tarjetas que aRGus vigila (deployment) dejan de aceptar anuncios de router IPv6, ahora y tras un
+reinicio (PERSISTENTE) [CAPTURA-IPV6-D373]. Si una ya usa una ruta o una dirección aprendidas así, no se toca: se avisa al
+administrador y decide él (opción A de Alonso, DAY373; regla 100566 de Wazuh, que llega a Discord). Una línea por tarjeta, antes de
+la final; no cambia el resultado del despliegue:
+    [CAPTURA-IPV6] comp=sniffer tarjeta=… captura=puesto|ya_estaba|en_uso|sin_ipv6|error msg="…"
+
 Una línea final por salida estándar y por syslog (identificador argus-aplicar-config; reglas 100560-100565 de Wazuh):
     [APLICAR-CONFIG] comp=… resultado=… reinicio=… antes=<sha256> despues=<sha256> usuario=… id=… msg="…"
 Código de salida y resultado:
@@ -49,6 +55,9 @@ CONFIG = "/etc/argus-aplicar-config/config.json"
 ESTADO = "/var/lib/argus-aplicar-config"
 CANDADO = "/run/argus-aplicar-config.lock"
 SYSTEMCTL = "/usr/bin/systemctl"
+IP = "/usr/bin/ip"
+CONF_IPV6 = "/proc/sys/net/ipv6/conf"
+PERSISTENTE = "/etc/sysctl.d/99-z-argus-captura.conf"  # detrás de 99-sysctl.conf (/etc/sysctl.conf): manda el último
 PREFIJO = "/etc/ml-defender/"
 # campo: (mínimo, máximo), enteros y obligatorios
 NUMEROS = {"max_bytes": (1024, 16777216), "espera_validacion_s": (1, 300), "espera_arranque_s": (5, 600),
@@ -56,7 +65,8 @@ NUMEROS = {"max_bytes": (1024, 16777216), "espera_validacion_s": (1, 300), "espe
 CAMPOS = {"binario", "bibliotecas", "destino", "modo", "arranque", "unidad"}
 SALIDA = {"aplicado": 0, "sin_cambios": 0, "rechazado": 1, "error": 3, "vuelta_atras": 4, "sin_servicio": 5}
 PRIORIDAD = {"aplicado": syslog.LOG_NOTICE, "sin_cambios": syslog.LOG_INFO, "rechazado": syslog.LOG_WARNING,
-             "error": syslog.LOG_ERR, "vuelta_atras": syslog.LOG_CRIT, "sin_servicio": syslog.LOG_ALERT}
+             "error": syslog.LOG_ERR, "vuelta_atras": syslog.LOG_CRIT, "sin_servicio": syslog.LOG_ALERT,
+             "puesto": syslog.LOG_NOTICE, "ya_estaba": syslog.LOG_INFO, "sin_ipv6": syslog.LOG_INFO, "en_uso": syslog.LOG_CRIT}
 
 
 class Rechazado(Exception):
@@ -371,11 +381,106 @@ class Orden:
                 f"{self.p['unidad']} caída")
 
 
-def linea(comp, resultado, reinicio, antes, despues, usuario, msg):
+class Captura:
+    """[CAPTURA-IPV6-D373] las tarjetas de captura no aceptan anuncios de router. ejecutar() no lanza: el JSON ya está aplicado."""
+    def __init__(self, conf=CONF_IPV6, ip=IP, persistente=PERSISTENTE):
+        self.conf, self.ip, self.persistente = conf, ip, persistente
+
+    @staticmethod
+    def tarjetas(datos):
+        """Las que usa el sniffer con este JSON, ya validado por --check-config (deployment._doc_mode en sniffer.json)."""
+        d = leer_json(datos)["deployment"]
+        claves = {"host-only": ["host_interface"], "gateway-only": ["gateway_interface"],
+                  "dual": ["host_interface", "gateway_interface"]}[d["mode"]]
+        if d["mode"] == "gateway-only" and "host_interface" in d:
+            claves.append("host_interface")
+        n = [d[k]["name"] for k in claves]
+        for x in n:
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", x) or x in (".", "..", "all", "default"):
+                raise ValueError(f"nombre de tarjeta {x!r}")
+        return list(dict.fromkeys(n))
+
+    def _ip(self, *args):
+        r = subprocess.run([self.ip, "-6", "-o", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+                           env={"PATH": "/usr/sbin:/usr/bin", "LC_ALL": "C"}, check=False)
+        if r.returncode != 0:
+            raise OSError(f"ip -6 {' '.join(args)}: rc {r.returncode} {r.stderr.strip()}")
+        return bool(r.stdout.strip())
+
+    def _guardadas(self):
+        try:
+            with open(self.persistente, encoding="utf-8") as f:
+                return set(re.findall(r"^net/ipv6/conf/([^/\s]+)/accept_ra = 0$", f.read(), re.M))
+        except FileNotFoundError:
+            return set()
+
+    def _guardar(self, nombres):
+        texto = ("# Generado por argus-aplicar-config al desplegar sniffer.json; no editar a mano\n"
+                 + "".join(f"net/ipv6/conf/{n}/accept_ra = 0\n" for n in sorted(nombres)))
+        tmp = self.persistente + ".nuevo"
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
+        escribir(tmp, texto.encode(), 0o644)
+        os.replace(tmp, self.persistente)
+        sincronizar(os.path.dirname(self.persistente))
+
+    def _una(self, t):
+        """(captura, mensaje). Solo escribe en el núcleo; lo persistente, después."""
+        ruta = os.path.join(self.conf, t, "accept_ra")
+        with open(ruta, encoding="ascii") as f:
+            antes = f.read().strip()
+        usa = [que for que, hay in (("una ruta", self._ip("route", "show", "table", "all", "proto", "ra", "dev", t)),
+                                    ("una dirección", self._ip("addr", "show", "dev", t, "scope", "global", "dynamic"))) if hay]
+        if usa:
+            quien = ("sudo sysctl -w net/ipv6/conf/{0}/accept_ra=0 ; " if antes != "0" else
+                     "quítalo del programa que la configura (NetworkManager o systemd-networkd) ; ")
+            return "en_uso", (f"{t} usa {' y '.join(usa)} IPv6 que ha aprendido de la red, y aRGus no se la quita: decide tú. Si {{0}} no "
+                              f"la necesita, en esta máquina: {quien}sudo ip -6 route flush dev {{0}} proto ra ; sudo ip -6 addr flush "
+                              "dev {0} scope global dynamic ; y despliega otra vez. Si la necesita, ponle antes una dirección y una "
+                              "ruta fijas").replace("{0}", t)
+        if antes == "0":
+            return "ya_estaba", "no acepta anuncios de router"
+        with open(ruta, "w", encoding="ascii") as f:
+            f.write("0")
+        with open(ruta, encoding="ascii") as f:
+            if f.read().strip() != "0":
+                raise OSError(f"{ruta} no se queda a 0")
+        return "puesto", f"ya no acepta anuncios de router (antes, accept_ra={antes})"
+
+    def ejecutar(self, datos):
+        """[(tarjeta, captura, mensaje)]"""
+        try:
+            nombres = self.tarjetas(datos)
+        except (ValueError, KeyError, TypeError) as e:
+            return [("ninguna", "error", f"sniffer.json no dice qué tarjetas se vigilan: {type(e).__name__} {e}")]
+        if not os.path.isdir(self.conf):
+            return [(t, "sin_ipv6", "esta máquina no tiene IPv6") for t in nombres]
+        res = {}
+        for t in nombres:
+            try:
+                res[t] = self._una(t)
+            except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+                res[t] = ("error", f"no se sabe si {t} acepta anuncios de router: {e}")
+        try:
+            guardadas = self._guardadas()
+            quiere = {t for t in nombres if res[t][0] in ("puesto", "ya_estaba") or t in guardadas}
+            if quiere != guardadas:
+                self._guardar(quiere)
+        except (OSError, ValueError) as e:
+            for t in nombres:
+                if res[t][0] in ("puesto", "ya_estaba"):
+                    res[t] = ("error", f"{t} no los acepta ahora, pero los aceptaría al reiniciar: {e}")
+        return [(t, *res[t]) for t in nombres]
+
+
+def limpiar(msg):
     limpio = " ".join(msg.split()).replace('"', "'")
-    limpio = "".join(ch if ch.isprintable() else "?" for ch in limpio)
+    return "".join(ch if ch.isprintable() else "?" for ch in limpio)
+
+
+def linea(comp, resultado, reinicio, antes, despues, usuario, msg):
     return (f"[APLICAR-CONFIG] comp={comp} resultado={resultado} reinicio={reinicio} antes={antes} despues={despues} "
-            f'usuario={usuario} id=CFG_APLICAR_{resultado.upper()} msg="{limpio}"')
+            f'usuario={usuario} id=CFG_APLICAR_{resultado.upper()} msg="{limpiar(msg)}"')
 
 
 def escribir_salida(texto):
@@ -415,7 +520,7 @@ def turno(ruta, espera):
 
 
 def main(argv, entrada=None, config=CONFIG, estado=ESTADO, candado=CANDADO, systemctl=SYSTEMCTL, prefijo=PREFIJO, dueno=0,
-         salida=escribir_salida, registro=a_syslog):
+         salida=escribir_salida, registro=a_syslog, captura=None):
     if len(argv) != 1 or argv[0] not in COMPONENTES:
         print("uso: argus-aplicar-config COMPONENTE < fichero.json    COMPONENTE: " + ", ".join(COMPONENTES), file=sys.stderr)
         return 2
@@ -434,6 +539,11 @@ def main(argv, entrada=None, config=CONFIG, estado=ESTADO, candado=CANDADO, syst
         with turno(candado, c["espera_turno_s"]):
             res, rei, antes, despues, msg = Orden(comp, c, estado, systemctl, prefijo, dueno, salida).ejecutar(datos)
             t = linea(comp, res, rei, sha(antes), sha(despues), usuario_que_llama(), msg)
+            if captura and comp == "sniffer":
+                for tarjeta, que, m in captura.ejecutar(despues):
+                    tc = f'[CAPTURA-IPV6] comp=sniffer tarjeta={tarjeta} captura={que} msg="{limpiar(m)}"'
+                    registro(que, tc)
+                    salida(tc)
     except Rechazado as e:
         res, t = "rechazado", linea(comp, "rechazado", "no", "sin_tocar", "sin_tocar", usuario_que_llama(), str(e))
     except (Fallo, OSError) as e:
@@ -444,4 +554,4 @@ def main(argv, entrada=None, config=CONFIG, estado=ESTADO, candado=CANDADO, syst
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(sys.argv[1:], captura=Captura()))

@@ -149,6 +149,22 @@
     <field name="argus_resultado">^sin_servicio$</field>
     <description>aRGus URGENTE: $(argus_comp) CAÍDO tras un despliegue de configuración; no arranca ni con la anterior</description>
   </rule>
+  <!-- [CAPTURA-IPV6-D373] las tarjetas que vigila aRGus; de nivel 12 lo que tiene que decidir el administrador -->
+  <rule id="100566" level="12">
+    <if_sid>100560</if_sid>
+    <field name="argus_captura">^en_uso$</field>
+    <description>aRGus despliegue: $(argus_tarjeta) usa IPv6 aprendido de la red; hace falta una decisión</description>
+  </rule>
+  <rule id="100567" level="12">
+    <if_sid>100560</if_sid>
+    <field name="argus_captura">^error$</field>
+    <description>aRGus despliegue: no se ha podido proteger el IPv6 de $(argus_tarjeta)</description>
+  </rule>
+  <rule id="100568" level="3">
+    <if_sid>100560</if_sid>
+    <field name="argus_captura">^puesto$</field>
+    <description>aRGus despliegue: $(argus_tarjeta) ya no acepta anuncios de router IPv6</description>
+  </rule>
 </group>
 
 <group name="argus,ddos,">

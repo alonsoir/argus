@@ -32,10 +32,19 @@
   <program_name>^argus-aplicar-config$</program_name>
 </decoder>
 
+<!-- con dos hijos hace falta prematch: Wazuh se queda con el primero que no lo tenga, case o no su regex (decoder.c, 4.14.10) -->
 <decoder name="argus-aplicar-config-campos">
   <parent>argus-aplicar-config</parent>
+  <prematch>^[APLICAR-CONFIG] </prematch>
   <regex>comp=(\S+) resultado=(\S+) reinicio=(\S+) </regex>
   <order>argus_comp,argus_resultado,argus_reinicio</order>
+</decoder>
+
+<decoder name="argus-aplicar-config-captura">
+  <parent>argus-aplicar-config</parent>
+  <prematch>^[CAPTURA-IPV6] </prematch>
+  <regex>comp=(\S+) tarjeta=(\S+) captura=(\S+) </regex>
+  <order>argus_comp,argus_tarjeta,argus_captura</order>
 </decoder>
 
 <decoder name="argus-ddos">

@@ -148,4 +148,4 @@
 
     - name: "Resultado"
       debug:
-        msg: "{{ pl_aplicar.results | map(attribute='stdout_lines') | flatten | select('search', 'APLICAR-CONFIG') | list }}"
+        msg: "{{ pl_aplicar.results | map(attribute='stdout_lines') | flatten | select('search', 'APLICAR-CONFIG|CAPTURA-IPV6') | list }}"

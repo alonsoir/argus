@@ -89,6 +89,18 @@
       "que": "Alguien ha borrado o cambiado el fichero que dice a dónde van los avisos urgentes.",
       "protegido": "aRGus sigue vigilando, pero los avisos pueden no llegar o llegar a otro sitio.",
       "hacer": "Si no has sido tú, trátalo como una intrusión. En la máquina del wazuh-manager: sudo journalctl _COMM=sudo dice quién ha entrado."
+    },
+    "100566": {
+      "componente": "tarjetas de captura",
+      "que": "Una tarjeta de red que aRGus vigila usa una configuración IPv6 que le ha dado un equipo de la red, y puede ser un equipo cualquiera.",
+      "protegido": "aRGus vigila igual, pero esa tarjeta queda sin esta protección hasta que decidas.",
+      "hacer": "En esa máquina: sudo journalctl -t argus-aplicar-config | grep CAPTURA-IPV6. Dice qué tarjeta es y las órdenes exactas."
+    },
+    "100567": {
+      "componente": "tarjetas de captura",
+      "que": "No se ha podido comprobar o proteger el IPv6 de una tarjeta de red que aRGus vigila.",
+      "protegido": "aRGus vigila igual, pero esa tarjeta puede estar sin esta protección.",
+      "hacer": "En esa máquina: sudo journalctl -t argus-aplicar-config | grep CAPTURA-IPV6. Dice qué ha fallado; arréglalo y despliega otra vez."
     }
   }
 }

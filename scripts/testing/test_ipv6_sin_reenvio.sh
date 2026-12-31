@@ -22,7 +22,7 @@ dice() {  # sniffer persistente all eth1 [accept_ra_eth2] [persistente_eth2]
   printf 'sniffer=%s\r\npersistente=%s\r\n' "$1" "$2"
   printf '/proc/sys/net/ipv6/conf/%s/forwarding:%s\r\n' all "$3" eth1 "$4"
   printf '/proc/sys/net/ipv6/conf/%s/accept_ra:%s\r\n' eth1 0 eth2 "${5:-0}"
-  printf 'net.ipv6.conf.%s.accept_ra=%s\r\n' eth1 0 eth2 "${6:-0}"
+  printf 'net/ipv6/conf/%s/accept_ra = %s\r\n' eth1 0 eth2 "${6:-0}"
   printf 'fin\r\n'
 }
 comprobar() {  # nombre rc_esperado patrón

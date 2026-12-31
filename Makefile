@@ -1343,6 +1343,8 @@ test-json-desplegados:
 test-ipv6-sin-reenvio:
 	@bash scripts/testing/test_ipv6_sin_reenvio.sh
 	@bash scripts/testing/ipv6_sin_reenvio.sh ansible/inventory/group_vars/all.yml
+	@perl scripts/emecas/con_limite.pl $$(ruby scripts/emecas/lab_comun.rb limite ansible/inventory/group_vars/all.yml 2>/dev/null) \
+	  vagrant ssh defender -c "sudo bash /vagrant/scripts/despliegue/test_captura_ipv6_vm.sh" < /dev/null
 
 # [INVENTARIO-FUERA-D315] preproducción/producción: el inventario NO está en este repo (es público). Uso:
 #   make deploy-configs-prod INVENTARIO=/ruta/fuera/del/repo/hosts.yml   (forma: ansible/inventory/ejemplo-preprod/)
