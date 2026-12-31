@@ -23,6 +23,7 @@
 set -euo pipefail
 umask 077
 LC_ALL=C; export LC_ALL
+CURVA=secp521r1  # [CURVAS-D373] claves P-521 y firmas SHA-512. Una PKI anterior (P-256) no se mezcla: se crea otra
 
 falla() { echo "[PKI] FALLA: $*" >&2; exit 1; }
 log()   { echo "[PKI] $*"; }
@@ -45,7 +46,7 @@ san_de() { openssl x509 -in "$1" -noout -text | sed -n '/Subject Alternative Nam
 firmar() {  # nombre cn ou eku san
   local nom=$1 cn=$2 ou=$3 eku=$4 san=$5
   [ -e "$D/$nom.crt" ] && falla "$D/$nom.crt ya existe"
-  openssl ecparam -name prime256v1 -genkey -noout -out "$D/$nom.key"
+  openssl ecparam -name "$CURVA" -genkey -noout -out "$D/$nom.key"
   openssl req -new -key "$D/$nom.key" -subj "/O=aRGus-lab/OU=$ou/CN=$cn" -out "$D/$nom.csr"
   {
     echo "basicConstraints=critical,CA:FALSE"
@@ -56,13 +57,16 @@ firmar() {  # nombre cn ou eku san
     [ -n "$san" ] && echo "subjectAltName=$san"
   } > "$D/$nom.ext"
   openssl x509 -req -in "$D/$nom.csr" -CA "$D/ca.crt" -CAkey "$D/ca.key" \
-    -set_serial "0x$(openssl rand -hex 16)" -days "$DIAS_HOJA" -sha256 -extfile "$D/$nom.ext" -out "$D/$nom.crt" 2>/dev/null
+    -set_serial "0x$(openssl rand -hex 16)" -days "$DIAS_HOJA" -sha512 -extfile "$D/$nom.ext" -out "$D/$nom.crt" 2>/dev/null
   rm -f "$D/$nom.csr" "$D/$nom.ext"
   chmod 600 "$D/$nom.key"; chmod 644 "$D/$nom.crt"
 }
 
+curva_de() { openssl x509 -in "$1" -noout -text | sed -n 's/^ *ASN1 OID: *//p'; }
+
 comprobar() {
   local mal=0 n=0 f
+  [ "$(curva_de "$D/ca.crt")" = "$CURVA" ] || { mal=$((mal+1)); log "ca.crt es $(curva_de "$D/ca.crt"), no $CURVA: hace falta una PKI nueva (init en otro directorio)"; }
   for f in "$D"/*.crt; do
     [ "$(basename "$f")" = ca.crt ] && continue
     n=$((n+1))
@@ -71,6 +75,7 @@ comprobar() {
     [ "$p" = 600 ] || { mal=$((mal+1)); v="$v perm_clave=$p"; }
     sj=$(openssl x509 -in "$f" -noout -subject -nameopt RFC2253)
     cn=$(echo "$sj" | sed -n 's/.*CN=\([^,]*\).*/\1/p'); ou=$(echo "$sj" | sed -n 's/.*OU=\([^,]*\).*/\1/p')
+    c=$(curva_de "$f"); [ "$c" = "$CURVA" ] || { mal=$((mal+1)); v="$v curva=$c"; }
     [ -n "$cn" ] && [ -n "$ou" ] || { mal=$((mal+1)); v="$v sin_CN_u_OU"; }
     log "$(basename "$f") CN=$cn OU=$ou verify=$v huella=$(huella "$f" | cut -c1-16)"
   done
@@ -101,10 +106,10 @@ case "$MODO" in
     [ -e "$D" ] && falla "$D ya existe: no se sobrescribe una PKI"
     fuera_de_git "$D"
     mkdir -p "$D"; chmod 700 "$D"
-    openssl ecparam -name prime256v1 -genkey -noout -out "$D/ca.key"
+    openssl ecparam -name "$CURVA" -genkey -noout -out "$D/ca.key"
     printf 'basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n' > "$D/ca.ext"
     openssl req -new -key "$D/ca.key" -subj "/O=aRGus-lab/CN=aRGus lab CA" -out "$D/ca.csr"
-    openssl x509 -req -in "$D/ca.csr" -signkey "$D/ca.key" -days "$DIAS_CA" -sha256 \
+    openssl x509 -req -in "$D/ca.csr" -signkey "$D/ca.key" -days "$DIAS_CA" -sha512 \
       -set_serial "0x$(openssl rand -hex 16)" -extfile "$D/ca.ext" -out "$D/ca.crt" 2>/dev/null
     rm -f "$D/ca.csr" "$D/ca.ext"; chmod 600 "$D/ca.key"; chmod 644 "$D/ca.crt"
     log "CA creada huella=$(huella "$D/ca.crt" | cut -c1-16)"

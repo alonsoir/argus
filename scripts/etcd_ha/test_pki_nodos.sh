@@ -44,11 +44,13 @@ while IFS=$'\t' read -r k nodo ip mac; do
     eku=$(openssl x509 -in "$f" -noout -text | sed -n '/Extended Key Usage/{n;p;}')
     for e in "TLS Web Server Authentication" "TLS Web Client Authentication"; do echo "$eku" | grep -qF "$e" || { echo "  $f: EKU '$eku' sin $e"; mal=$((mal+1)); }; done
     if [ "$(uname -s)" = Darwin ]; then pm=$(stat -f %Lp "$key"); else pm=$(stat -c %a "$key"); fi
+    tx=$(openssl x509 -in "$f" -noout -text)
+    echo "$tx" | grep -q 'ASN1 OID: secp521r1' && echo "$tx" | grep -q 'Signature Algorithm: ecdsa-with-SHA512' || { echo "  $f no es P-521 con firma SHA-512"; mal=$((mal+1)); }
     [ "$pm" = 600 ] || { echo "  $key con permisos $pm"; mal=$((mal+1)); }
   done
 done < "$T/lista.txt"
 [ "$mal" -eq 0 ] || falla "T1: $mal problemas (arriba)"
-echo "[TEST-PKI-NODOS] T1 PASA: $NN nodos x 3 certificados, firmados por la CA, CN/OU, SAN con su IP y 127.0.0.1, EKU y claves 600"
+echo "[TEST-PKI-NODOS] T1 PASA: $NN nodos x 3 certificados, firmados por la CA, CN/OU, SAN con su IP y 127.0.0.1, EKU, P-521 y claves 600"
 
 # T2
 h1=$(for f in "$P"/*.crt; do openssl x509 -in "$f" -noout -fingerprint -sha256; done | sort)

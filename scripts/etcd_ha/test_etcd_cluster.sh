@@ -8,6 +8,8 @@
 #   T3 replicación: una clave escrita en control-1 se lee, con lectura serializable (la de cada miembro, sin pasar por
 #      el líder), en cada miembro; se borra al acabar.
 #   T4 TLS: un certificado que no es de la CA del laboratorio no entra (y el del etcd-server sí, como control).
+#   T6 curvas [CURVAS-D373]: etcd (todos), Vault y el etcd-server sirven con certificado P-521 y negocian con P-521 la clave
+#      de la sesión; el etcd-server, solo con P-521. (El gRPC del etcd-server hacia etcd fija P-256: DEBT-GRPC-CURVA-P256-001.)
 #   T5 (informativo) endpoint hashkv --cluster: mismo resumen en todos; si el RBAC no lo deja, se dice NO MEDIDO.
 set -u
 LC_ALL=C; export LC_ALL
@@ -68,10 +70,27 @@ V "$PRIMERO" "$E --endpoints=https://127.0.0.1:2381 del $K" > /dev/null
 echo "[TEST-ETCD-CLUSTER] T3 PASA: escrita en $PRIMERO, leída (serializable) en los $leidos miembros; borrada"
 
 # T4
-V "$PRIMERO" "cd /tmp && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=intruso -keyout argus_intruso.key -out argus_intruso.crt 2>/dev/null; $E --endpoints=https://127.0.0.1:2381 endpoint health > /tmp/argus_t4_bien.txt 2>&1; echo BIEN=\$?; sudo etcdctl --cacert=/etc/etcd/tls/ca.crt --cert=/tmp/argus_intruso.crt --key=/tmp/argus_intruso.key --command-timeout=5s --endpoints=https://127.0.0.1:2381 endpoint health > /tmp/argus_t4_mal.txt 2>&1; echo INTRUSO=\$?; rm -f /tmp/argus_intruso.*" > "$T/t4.txt"
+V "$PRIMERO" "cd /tmp && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp521r1 -nodes -days 1 -subj /CN=intruso -keyout argus_intruso.key -out argus_intruso.crt 2>/dev/null; $E --endpoints=https://127.0.0.1:2381 endpoint health > /tmp/argus_t4_bien.txt 2>&1; echo BIEN=\$?; sudo etcdctl --cacert=/etc/etcd/tls/ca.crt --cert=/tmp/argus_intruso.crt --key=/tmp/argus_intruso.key --command-timeout=5s --endpoints=https://127.0.0.1:2381 endpoint health > /tmp/argus_t4_mal.txt 2>&1; echo INTRUSO=\$?; rm -f /tmp/argus_intruso.*" > "$T/t4.txt"
 grep -q '^BIEN=0$' "$T/t4.txt" || { cat "$T/t4.txt"; falla "T4: el certificado del etcd-server no entra (el control falla)"; }
 grep -q '^INTRUSO=0$' "$T/t4.txt" && { cat "$T/t4.txt"; falla "T4: un certificado ajeno a la CA ENTRA"; }
 echo "[TEST-ETCD-CLUSTER] T4 PASA: el certificado del etcd-server entra; uno ajeno a la CA no"
+
+# T6
+OSSL="sudo openssl s_client -CAfile /etc/etcd/tls/ca.crt -verify_return_error"  # sin certificado de cliente: basta para verlo, y Falco vigila quién lee las claves
+DIRS="127.0.0.1:8200 127.0.0.1:2379 $(awk -F'\t' '$1 == "nodo" {printf "%s:2381 ", $3}' "$T/lista.txt")"
+V "$PRIMERO" "for d in $DIRS; do echo \"== \$d\"; timeout 10 $OSSL -connect \$d -groups P-521 < /dev/null 2>&1 | grep -E 'Server Temp Key|Server public key|Verify return code' | sort -u; done; echo '== fin'; timeout 10 $OSSL -connect 127.0.0.1:2379 -groups X25519 < /dev/null 2>&1 | grep -E 'Server Temp Key|alert'" > "$T/t6.txt"
+n6=0
+for d in $DIRS; do
+  b=$(awk -v d="== $d" '$0 == d {f = 1; next} /^== / {f = 0} f' "$T/t6.txt")
+  grep -q 'Verify return code: 0 ' <<< "$b" || { cat "$T/t6.txt"; falla "T6: $d no contesta o su certificado no es de la CA"; }
+  grep -q 'Server public key is 521 bit' <<< "$b" || { cat "$T/t6.txt"; falla "T6: el certificado de $d no es P-521 (¿PKI anterior a DAY373? hace falta una nueva)"; }
+  grep -q 'Server Temp Key: .*secp521r1' <<< "$b" || { cat "$T/t6.txt"; falla "T6: $d no negocia la clave de la sesión con P-521"; }
+  n6=$((n6+1))
+done
+sed '1,/^== fin$/d' "$T/t6.txt" > "$T/t6_no.txt"
+grep -q 'Server Temp Key' "$T/t6_no.txt" && { cat "$T/t6.txt"; falla "T6: el etcd-server negocia con X25519"; }
+grep -q 'alert' "$T/t6_no.txt" || { cat "$T/t6.txt"; falla "T6: SIN MEDIDA, el etcd-server no rechaza ni acepta X25519"; }
+echo "[TEST-ETCD-CLUSTER] T6 PASA: $n6 servicios con certificado y clave de sesión P-521; el etcd-server rechaza X25519"
 
 # T5 (informativo)
 V "$PRIMERO" "$E --endpoints=$EPS endpoint hashkv -w json 2>&1" > "$T/hk.txt"

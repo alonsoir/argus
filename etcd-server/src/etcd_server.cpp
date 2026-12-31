@@ -114,8 +114,13 @@ bool EtcdServer::initialize() {
                       << tls_.key_file << ", " << tls_.ca_file << "): sin TLS válido no se sirve" << std::endl;
             return false;
         }
+        // [CURVAS-D373] la clave de la sesión, solo con P-521: ni X25519 ni P-256 (NSA/NIST, 30-dic-2026)
+        if (SSL_CTX_set1_groups_list(static_cast<SSL_CTX*>(ssl->tls_context()), "P-521") != 1) {
+            std::cerr << "[ETCD-TLS-FATAL] esta OpenSSL no tiene P-521: no se sirve" << std::endl;
+            return false;
+        }
         server_ = std::move(ssl);
-        std::cout << "[ETCD-TLS] HTTPS con mTLS: CA de cliente " << tls_.ca_file << ", certificado " << tls_.cert_file
+        std::cout << "[ETCD-TLS] HTTPS con mTLS e intercambio de claves P-521: CA de cliente " << tls_.ca_file << ", certificado " << tls_.cert_file
                   << "; " << reglas_.size() << " reglas de autorización, denegar por defecto" << std::endl;
     } else {
         server_ = std::make_unique<httplib::Server>();

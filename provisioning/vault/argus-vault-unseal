@@ -39,6 +39,7 @@ def pedir(metodo, ruta, cuerpo, timeout_s):
     try:
         ctx = ssl.create_default_context(cafile=CA)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.set_ecdh_curve("secp521r1")  # [CURVAS-D373] la clave de la sesión, solo con P-521
         ctx.load_cert_chain(CRT, KEY)
         c = http.client.HTTPSConnection(HOST, PUERTO, context=ctx, timeout=timeout_s)
         c.request(metodo, ruta, body=cuerpo, headers={"Content-Type": "application/json"} if cuerpo else {})

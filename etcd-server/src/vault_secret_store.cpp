@@ -1,6 +1,7 @@
 // etcd-server/src/vault_secret_store.cpp — [ETCD-CLAVES-D314]
 #include "etcd_server/vault_secret_store.hpp"
 #include <httplib.h>
+#include <openssl/ssl.h>
 #include <algorithm>
 #include <thread>
 
@@ -58,6 +59,11 @@ VaultSecretStore::Respuesta VaultSecretStore::pedir(size_t dir, const std::strin
     Respuesta r;
     const Dir& d = dirs_[dir];
     httplib::SSLClient cli(d.host, d.puerto, cfg_.cert_file, cfg_.key_file);
+    // [CURVAS-D373] la clave de la sesión, solo con P-521: ni X25519 ni P-256 (NSA/NIST, 30-dic-2026)
+    if (cli.is_valid() && SSL_CTX_set1_groups_list(static_cast<SSL_CTX*>(cli.tls_context()), "P-521") != 1) {
+        r.error = "esta OpenSSL no tiene P-521";
+        return r;
+    }
     cli.set_ca_cert_path(cfg_.ca_file.c_str());
     cli.enable_server_certificate_verification(true);
     const auto to = std::chrono::milliseconds(cfg_.timeout_ms);

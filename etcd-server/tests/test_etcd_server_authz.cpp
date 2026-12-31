@@ -39,7 +39,7 @@ bool permite(const std::vector<Regla>& t, const std::string& m, const std::strin
 // Certificado autofirmado con el sujeto dado: lista de (campo, valor), p. ej. {{"OU","sniffer"},{"CN","sniffer"}}.
 struct X509Del { void operator()(X509* x) const { X509_free(x); } };
 std::unique_ptr<X509, X509Del> cert_con(const std::vector<std::pair<std::string, std::string>>& sujeto) {
-    EVP_PKEY* k = EVP_EC_gen("P-256");
+    EVP_PKEY* k = EVP_EC_gen("P-521");
     X509* x = X509_new();
     ASN1_INTEGER_set(X509_get_serialNumber(x), 1);
     X509_gmtime_adj(X509_getm_notBefore(x), 0);
