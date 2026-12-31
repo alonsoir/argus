@@ -1,4 +1,4 @@
-# aRGus NDR — prompt de continuidad DAY372 (sigue de DAY371)
+# aRGus NDR — prompt de continuidad DAY373 (sigue de DAY372)
 
 Responde siempre en español. Alonso es el único desarrollador de aRGus NDR (C++20, NDR para infraestructura crítica,
 arXiv:2604.04952). Principio: «medir, no votar». El repo es SOLO LECTURA para Claude: Alonso hace commits, push y PR.
@@ -15,6 +15,14 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 **También las cuentas** (DAY339: una resta hecha de cabeza salió 2 millones mal): se ejecutan, no se calculan a ojo.
 
 ## Dónde estamos
+- **DAY372** (detalle en `docs/BACKLOG.md`, sección DAY372): main en el merge del PR de docs; antes, `1b7e345cc` (merge del #342). Siete PR
+  apilados con un EMECAS+++ **VERDE en 7h05m** sobre `a98266f36` (91 pasos), con VirtualBox 7.2.24.
+  - **#336, #338, #339 y #341**: DEBT-DDOS-PRESION-SIN-SALIDA-001, abierta y **CERRADA**. El administrador acepta o rechaza con `argus-ddos`
+    el tráfico que se queda bajo presión; le avisa Discord con la IP y la orden exacta.
+  - **#337**: DEBT-EMECAS-RELOAD-VBOXSVC-001 **CERRADA**. Para apagar el lab a mano, tampoco `vagrant halt`: desde dentro y de una en una.
+  - **#340**: el R3 del reinicio cuenta solo el ataque. **#342**: `lab-e2e-aceptado`, en el EMECAS.
+  - Nuevas: DEBT-VIGILANCIA-SIN-WEBHOOK-001 y DEBT-LAB-BRONCE-ACUMULADO-001. Por medir: por qué el EMECAS fue 75 min más lento.
+  - Archivo: `archivo/parcheadores-d372`. Lab: el del EMECAS verde de `a98266f36`; tras él, `make aviso-webhook`.
 - **DAY371** (detalle en `docs/BACKLOG.md`, sección DAY371): main en el merge del PR de docs; antes, `dd63a6202` (merge del #334). Tres PR
   apilados con un EMECAS+++ **VERDE en 5h48m** sobre `f49a2aebf` (89 pasos).
   - **#332**: DEBT-DDOS-BASE-SILENCIO-001, abierta y **CERRADA**. Sin tráfico, la base de una víctima no cambia. Probado con un corte real.
@@ -390,10 +398,9 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
 
 ## Lo siguiente, en este orden (decisiones de Alonso DAY331, DAY336-DAY362)
 -1. **Lo primero, con prioridad ALTA y antes de ransomware** (decisión de Alonso DAY369):
-   a. **Lo que dice la nota privada de Alonso para DAY372** (fuera del repo; la pega él junto a este prompt). Si no la pega, pedírsela.
+   a. **Lo que dice la nota privada de Alonso para DAY373** (fuera del repo; la pega él junto a este prompt). Si no la pega, pedírsela.
    b. **DEBT-SNIFFER-RUIDO-PLANO-CONTROL-001**: resumir el Raft sin dejar de verlo; diseño acordado DAY370, falta el código (en ml-detector).
       Con el bronce de DAY371 quedaría el 8,92 % de las filas.
-   c. **DEBT-EMECAS-RELOAD-VBOXSVC-001**, en la pila siguiente: que apagar las VMs en el EMECAS no tumbe `VBoxSVC`. VirtualBox, a la 7.2.24.
 0. **Mantenimiento de `deploy-configs` (decisión de Alonso DAY362): HECHO** (DAY363 a DAY367; puntos a, b, b2, c, d y e).
    **Por colocar en el orden** (pedido por Alonso DAY364 y DAY365): DEBT-EMECAS-MAQUINA-PROPIA-001 (el PR con lo que depende de
    macOS, hecho, #309; falta la máquina), DEBT-EMECAS-ANFITRION-POR-PASO-001 (qué escribe tanto en el disco) y
@@ -499,7 +506,11 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
     primero, con el hardware del laboratorio, para aprender a hacerlo. El ADR junta ADR-041, ADR-034, ADR-006,
     BACKLOG-BENCHMARK-CAPACITY-001, el barrido de `flow_table` y los rangos provisionales de DAY360 y DAY361.
 
-## Lecciones medidas (DAY334-371)
+## Lecciones medidas (DAY334-372)
+- **Una predicción fallida se investiga aunque salga `PASA`** (DAY372, el R3 aprobaba sin haber visto el ataque).
+- **Mirar las horas de una salida en verde** (DAY372): 40 s en una línea habrían tumbado el EMECAS cinco horas después.
+- **Un test que fabrica sus datos con el mismo error que el código pasa igual** (DAY372): leer el formato del código que los escribe.
+- **Las órdenes para una VM se dan enteras, para pegarlas en el Mac** (DAY372): `vagrant ssh defender -- -t "sudo …"`.
 - **Al cambiar un formato, el test lee el del código; no lleva su propia copia** (DAY371, el fichero de estado v2 y el veredicto del reinicio).
 - **Un número bajo no prueba un arreglo si no ha pasado lo que lo provocaba** (DAY371-372): el corte se provocó con `setlinkstate3 off`.
 - **Al vigilar una corrida, mirar primero si el log crece** y si existe `emecas_actual.rc` (DAY371: 48 minutos parada sin verlo).
@@ -882,7 +893,7 @@ sha256: no lo he calculado»). Un script escrito directamente en el mensaje se g
   `provisioning/clang-tidy/PAQUETES` (`clang-tools-14`/`clang-tidy-14` 1:14.0.6-12, `clang-tidy` 1:14.0-55.7~deb12u1).
   Coste medido con J=6: checks por defecto, 825 s de reloj en los 12 componentes (318 s, el `.pb.cc` de `protobuf/`,
   que queda fuera); `bugprone-*`, 334 s. El defender tiene 6 hilos.
-- Duraciones EMECAS+++ (verdes): DAY371 #332+#333+#334 5h48m (89 pasos); DAY370 #327+#328+#329 5h51m (88 pasos); DAY369 #323+#324+#325 5h46m (87 pasos), #321+#322 5h22m (85 pasos); DAY368 #317+#318+#319 5h26m (85 pasos); DAY367 #312+#313+#314+#315 5h14m (82 pasos); DAY366 #307+#308+#309 5h00m (80 pasos); DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
+- Duraciones EMECAS+++ (verdes): DAY372 #336-#342 7h05m (91 pasos; 75 min más en los pasos comunes, sin explicar); DAY371 #332+#333+#334 5h48m (89 pasos); DAY370 #327+#328+#329 5h51m (88 pasos); DAY369 #323+#324+#325 5h46m (87 pasos), #321+#322 5h22m (85 pasos); DAY368 #317+#318+#319 5h26m (85 pasos); DAY367 #312+#313+#314+#315 5h14m (82 pasos); DAY366 #307+#308+#309 5h00m (80 pasos); DAY365 #302+#303+#304 5h29m (77 pasos); DAY364 #300 5h16m (74 pasos); DAY363 #297 5h37m, #298 5h57m (74 pasos); DAY361 #287-#290 6h03m (74 pasos); DAY360 `fix/d360-retirados-1` a `-6` 5h31m (74 pasos); DAY359 #273-#278 5h44m (74 pasos), #270+#271 5h20m (72 pasos); DAY358 #261+#262 5h06m; DAY357 #258+#259 4h57m (66 pasos); DAY356 #255 5h16m (64 pasos), #256 4h55m (65 pasos); DAY355 #251 5h03m; DAY354 #246+#247 4h40m; DAY353 #236 4h49m; DAY352 #232+#233 5h06m (con la auditoría: 27m33s); DAY351 #230 4h26m; DAY350 #227 4h26m, #228 4h30m; DAY349 #225 4h31m; DAY348 #221 4h35m, #222 4h33m, #223 4h32m; DAY346 #219 4h25m; DAY345 #215 4h29m; DAY344 #213 4h17m; DAY343 #211 4h33m; DAY342 #209 4h37m y
   4h39m; DAY341 #207 4h33m;
   DAY340 #205 4h41m; DAY339 #202+#203 4h16m; DAY338 #200 4h09m; DAY337 #196+#198 5h08m (red lenta:
   vagrant-up 44m20s, provision 56m23s); DAY336 A+B′ 4h27m; DAY335 siete lentes 4h30m; DAY334 etcd 4h52m, libbpf 4h33m;

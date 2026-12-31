@@ -13396,3 +13396,53 @@ Tres PR apilados con un EMECAS+++ **VERDE en 5h48m** sobre `f49a2aebf` (89 pasos
 - **Un número bajo no prueba un arreglo si no ha pasado lo que lo provocaba**: hizo falta un corte de verdad.
 - **Al vigilar una corrida, mirar primero si el log crece**: la segunda llevaba 48 minutos parada.
 - **Antes de relanzar un EMECAS, los pasos que no llegaron a correr y dependen del cambio, sueltos.**
+
+## DAY372 — una víctima bajo presión tiene salida: el administrador decide [DDOS-NIVELES-D371] [ARGUS-DDOS-D372] [AVISO-DDOS-D372]
+
+Siete PR apilados con un EMECAS+++ **VERDE en 7h05m** sobre `a98266f36` (91 pasos), ya con VirtualBox 7.2.24: #336
+(`fix/d371-ddos-niveles`), #337 (`fix/d372-reload`), #338 (`fix/d372-ddos-caducidad`), #339 (`fix/d372-argus-ddos`), #340
+(`fix/d372-veredicto-r3`), #341 (`fix/d372-aviso-ddos`) y #342 (`fix/d372-aceptado-e2e`). Main es idéntico a la punta probada (`diff` vacío).
+
+### Hecho
+- **DEBT-DDOS-PRESION-SIN-SALIDA-001, abierta y CERRADA** (#336, #338, #339, #341): un servicio que crece de forma legítima y se queda ahí se
+  quedaba bajo presión para siempre. Decisiones de Alonso (DAY371 y DAY372):
+  - Bajo presión, la base sigue congelada. Encima, el sniffer apunta cuánto dura y cuánto llega por víctima, protocolo y hora local, y
+    **el administrador acepta o rechaza**. Nunca se acepta sola.
+  - Lo aceptado vale a su hora, una más o una menos, y hasta 1,5 veces el nivel **medio**. Aceptada: DDoS v2 la analiza y no se actúa.
+  - Caduca a los 35 días sin usarse. Tras rechazar, vuelve a preguntar al día siguiente si sigue.
+- **`argus-ddos`** (#339), en la máquina del sniffer: `estado`, `mirar IP`, `revisar IP`, `retirar IP`. Se trabaja siempre con la IP,
+  tecleada dos veces. Enseña quién lo envía (del bronce, todas las IP), qué piensa aRGus y qué comprobar; aconseja rechazar o comprobar,
+  nunca aceptar. Es una sola lente: el grafo, Suricata y Zeek, en la admin-gui, que puede leer su `--json`.
+- **Aviso por Discord** (#341): al momento y cada 24 h hasta que alguien decida, 10 por hora como mucho, con la IP y la orden exacta. Cada
+  decisión también se avisa, con quién la tomó. Reglas de Wazuh 100570-100573. Excepción aprobada a los avisos sin IP (DAY371).
+- **DEBT-EMECAS-RELOAD-VBOXSVC-001, CERRADA** (#337): `lab_reiniciar.sh` apaga las VMs desde dentro, de una en una y sin `showvminfo`, con
+  una sola recuperación. En el EMECAS, 8 VMs apagadas en 12-20 s cada una, sin forzar ni recuperar. Fuera del EMECAS, después `make up`.
+- **DEBT-LAB-REINICIO-R3-OTROS-FLUJOS-001, abierta y CERRADA** (#340): el R3 del reinicio contaba las marcas de todos los flujos y podía
+  aprobar sin haber detectado el ataque. Ahora cuenta los episodios del ataque.
+- **`lab-e2e-aceptado`** (#342), en el EMECAS (unos 11 min): aceptar, atacar, ver que no se actúa, retirar y ver que se vuelve a actuar.
+
+### Medido
+- **Ataque aceptado en el lab**: 21 600 paquetes de ataque y 0 episodios del firewall contra la víctima, con el modelo dando por ataque unos
+  600 de cada 700 eventos. Las 109 marcas eran de orígenes protegidos (con detalle, 40 de `.12` y 8 de `.20`): DEBT-DDOS-COLATERAL-LEGITIMO-001.
+- Con esa corrida, el R3 anterior daba `PASA` (69 y 40 marcas); el nuevo, `FALLA` (0 y 0). En el EMECAS: `ordenada` 8953 y 9009; `kill9`
+  8509 y 9406.
+- **En el EMECAS**, retirado lo aceptado, el firewall vuelve a actuar a los 4 s.
+- **`revisar` tardaba de 32 a 40 s**: preguntaba la fecha de los 57 823 ficheros del bronce. Ahora mira solo los de esas horas, por su nombre,
+  10 s como mucho y con la prioridad más baja: 3 s. En el EMECAS, 11 s: agotó el tiempo y lo dijo.
+
+### Notas y deudas
+- **EMECAS más lento, sin explicar**: los pasos comunes tardaron 75 min más que en DAY371 (el E2E nuevo son unos 11), y la compilación, 1h06m
+  en vez de 37m56s. El Mac estaba solo para el EMECAS. Por medir: calor (`pmset -g therm`) o VirtualBox 7.2.24.
+- **DEBT-VIGILANCIA-SIN-WEBHOOK-001 — NUEVA**: sin webhook, los avisos se registran y no llegan a nadie. Una instalación así tiene que notarse
+  el primer día. En el lab, el EMECAS borra el webhook con la VM: después, `make aviso-webhook`.
+- **DEBT-LAB-BRONCE-ACUMULADO-001 — NUEVA**: `logs/correlation` guarda el bronce de todas las corridas (57 823 ficheros). Decidir cuánto se
+  conserva, en el lab y en producción.
+- **Bloquear orígenes desde `argus-ddos`**: en rama aparte; nunca la víctima ni un protegido.
+
+### Lecciones DAY372
+- **Una herramienta para el administrador la prueba quien no sabe usarla**: «¿cómo podría averiguarlo antes de aceptar?» cambió la pantalla
+  entera, y un `aceptar` en minúsculas quitó un tropiezo.
+- **aRGus puede decir que algo parece un ataque, no que sea legítimo**: eso lo sabe una persona.
+- **Un test que fabrica sus datos con el mismo error que el código pasa igual**: el protocolo del bronce es un nombre, no un número.
+- **Una predicción fallida se investiga aunque salga `PASA`**: así apareció el fallo del R3.
+- **Mirar las horas de una salida en verde**: 40 s en una línea habrían tumbado el EMECAS cinco horas después.
