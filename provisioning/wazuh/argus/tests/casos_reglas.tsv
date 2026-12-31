@@ -48,3 +48,7 @@ aviso_rechazado	100581	12	Dec 31 12:00:00 wazuh argus-aviso[900]: [AVISO-DESTINO
 aviso_webhook_borrado	100582	14	Dec 31 12:00:00 wazuh argus-aviso[900]: [AVISO-DESTINO] estado=webhook_tocado motivo=borrado
 aviso_recuperado_sin_alerta	100580	0	Dec 31 12:00:00 wazuh argus-aviso[900]: [AVISO-DESTINO] estado=recuperado motivo=no_llega
 aviso_otra_linea_sin_alerta	100580	0	Dec 31 12:00:00 wazuh argus-aviso[900]: [AVISO-ESTADO] destino=ninguno pendientes=0 posicion=10
+captura_en_uso	100566	12	Dec 31 12:00:00 bookworm argus-aplicar-config[900]: [CAPTURA-IPV6] comp=sniffer tarjeta=eth1 captura=en_uso msg="eth1 usa una ruta IPv6 que ha aprendido de la red, y aRGus no se la quita: decide tú"
+captura_error	100567	12	Dec 31 12:00:00 bookworm argus-aplicar-config[900]: [CAPTURA-IPV6] comp=sniffer tarjeta=eth1 captura=error msg="no se sabe si eth1 acepta anuncios de router"
+captura_puesto	100568	3	Dec 31 12:00:00 bookworm argus-aplicar-config[900]: [CAPTURA-IPV6] comp=sniffer tarjeta=eth1 captura=puesto msg="ya no acepta anuncios de router (antes, accept_ra=1)"
+captura_ya_estaba_sin_alerta	100560	0	Dec 31 12:00:00 bookworm argus-aplicar-config[900]: [CAPTURA-IPV6] comp=sniffer tarjeta=eth1 captura=ya_estaba msg="no acepta anuncios de router"

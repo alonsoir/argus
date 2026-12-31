@@ -320,6 +320,102 @@ class Arranque(Base):
         self.intacto("etcd-server", b'{"a": 1}', self.orden("etcd-server", b'{"a": 2}'), 3, "no existe")
 
 
+IP_FALSA = """#!/bin/sh
+# argv: -6 -o route|addr ... dev TARJETA ...
+while [ $# -gt 0 ]; do case "$1" in route|addr) q=$1 ;; dev) t=$2 ;; esac; shift; done
+[ ! -e "{d}/ip_falla" ] || exit 2
+if [ -e "{d}/$t.$q" ]; then echo aprendida; fi
+"""
+
+
+class CapturaIPv6(Base):
+    """[CAPTURA-IPV6-D373] con el núcleo de verdad, en test_captura_ipv6_vm.sh."""
+    def setUp(self):
+        super().setUp()
+        self.ejecutable("ip", IP_FALSA)
+        for t, v in (("eth1", "1"), ("eth2", "2"), ("eth0", "1")):
+            os.makedirs(os.path.join(self.d, "conf", t))
+            self.poner(f"conf/{t}/accept_ra", v)
+        self.per = os.path.join(self.d, "99-z.conf")
+        self.captura = ap.Captura(os.path.join(self.d, "conf"), os.path.join(self.d, "ip"), self.per)
+
+    def json(self, modo="dual", **mas):
+        d = {"mode": modo, "host_interface": {"name": "eth1"}, "gateway_interface": {"name": "eth2"}}
+        return json.dumps({"deployment": {**d, **mas}}).encode()
+
+    def desplegar_sniffer(self, datos, comp="sniffer"):
+        self.lineas, self.syslog = [], []
+        rc = ap.main([comp], io.BytesIO(datos), self.conf, os.path.join(self.d, "estado"), os.path.join(self.d, "candado"),
+                     os.path.join(self.d, "systemctl"), self.d + "/etc/", os.geteuid(), self.lineas.append,
+                     lambda r, t: self.syslog.append((r, t)), self.captura)
+        self.assertEqual(rc, 0, self.lineas)
+        self.assertIn("[APLICAR-CONFIG]", self.lineas[-1])
+        return [r for r, t in self.syslog if "[CAPTURA-IPV6]" in t]
+
+    def valores(self):
+        r = {}
+        for t in ("eth0", "eth1", "eth2"):
+            with open(os.path.join(self.d, "conf", t, "accept_ra"), encoding="ascii") as f:
+                r[t] = f.read().strip()
+        return r
+
+    def guardado(self):
+        with open(self.per, encoding="utf-8") as f:
+            return [l.strip() for l in f if not l.startswith("#")]
+
+    def test_solo_las_de_captura_y_tambien_al_reiniciar(self):
+        self.assertEqual(self.desplegar_sniffer(self.json()), ["puesto", "puesto"])
+        self.assertEqual(self.valores(), {"eth0": "1", "eth1": "0", "eth2": "0"})
+        self.assertEqual(self.guardado(), ["net/ipv6/conf/eth1/accept_ra = 0", "net/ipv6/conf/eth2/accept_ra = 0"])
+        self.assertEqual(stat.S_IMODE(os.stat(self.per).st_mode), 0o644)
+        self.assertEqual(self.desplegar_sniffer(self.json()), ["ya_estaba", "ya_estaba"])
+
+    def test_en_uso_no_se_toca_y_se_dice_que_hacer(self):
+        for que in ("route", "addr"):
+            self.poner("eth1." + que, "")
+            self.assertEqual(self.desplegar_sniffer(self.json()), ["en_uso", "puesto" if que == "route" else "ya_estaba"])
+            self.assertEqual(self.valores()["eth1"], "1")
+            self.assertEqual(self.guardado(), ["net/ipv6/conf/eth2/accept_ra = 0"])
+            t = self.syslog[0][1]
+            for x in ("tarjeta=eth1 ", "sudo sysctl -w net/ipv6/conf/eth1/accept_ra=0", "flush dev eth1 proto ra", "decide tú"):
+                self.assertIn(x, t)
+            self.assertNotIn("{", t)
+            os.unlink(os.path.join(self.d, "eth1." + que))
+        self.assertEqual(self.desplegar_sniffer(self.json()), ["puesto", "ya_estaba"])  # ya decidido
+
+    def test_en_uso_por_otro_programa(self):
+        self.poner("conf/eth1/accept_ra", "0")
+        self.poner("eth1.route", "")
+        self.assertEqual(self.desplegar_sniffer(self.json())[0], "en_uso")
+        self.assertIn("NetworkManager", self.syslog[0][1])
+
+    def test_los_modos(self):
+        for modo, sale in (("host-only", ["eth1"]), ("gateway-only", ["eth2", "eth1"]), ("dual", ["eth1", "eth2"])):
+            self.assertEqual(ap.Captura.tarjetas(self.json(modo)), sale)
+
+    def test_un_fallo_se_dice_y_no_cambia_el_despliegue(self):
+        self.assertEqual(self.desplegar_sniffer(b'{"a": 1}'), ["error"])
+        self.assertEqual(self.desplegar_sniffer(self.json(host_interface={"name": "../eth0"})), ["error"])
+        self.assertEqual(self.desplegar_sniffer(self.json(host_interface={"name": "noesta"})), ["error", "puesto"])
+        self.poner("ip_falla", "")
+        self.poner("conf/eth1/accept_ra", "1")
+        self.assertEqual(self.desplegar_sniffer(self.json()), ["error", "error"])
+        self.assertEqual(self.valores()["eth1"], "1")
+        os.unlink(os.path.join(self.d, "ip_falla"))
+        self.captura.persistente = os.path.join(self.d, "no", "esta")
+        self.assertEqual(self.desplegar_sniffer(self.json()), ["error", "error"])
+        self.assertIn("al reiniciar", self.syslog[0][1])
+
+    def test_sin_ipv6_y_otros_componentes(self):
+        self.assertEqual(self.desplegar_sniffer(self.json(), "etcd-server"), [])
+        self.captura.conf = os.path.join(self.d, "nada")
+        self.assertEqual(self.desplegar_sniffer(self.json()), ["sin_ipv6", "sin_ipv6"])
+
+    def test_el_json_del_repo(self):
+        with open(os.path.join(RAIZ, "sniffer", "config", "sniffer.json"), "rb") as f:
+            self.assertEqual(ap.Captura.tarjetas(f.read()), ["eth1", "eth2"])
+
+
 class Isolate(Base):
     def test_lo_valida_el_firewall_con_su_json_desplegado(self):
         fw = json.dumps({"irp": {"isolate_json": self.destino("isolate")}}).encode()

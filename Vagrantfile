@@ -316,12 +316,8 @@ Vagrant.configure("2") do |config|
       # 2. Configurar IP forwarding para gateway mode
       echo "🌐 Activando IP forwarding para gateway mode..."
       sysctl -w net.ipv4.ip_forward=1
-      # [IPV6-REENVIO-D371] solo IPv4: aRGus no activa el reenvío IPv6. Sin reenvío, Linux aceptaría los anuncios de
-      # router: en las interfaces de captura, no (nadie de la red le da al defender una dirección ni una ruta)
-      for IFACE in eth1 eth2; do
-        sysctl -w net.ipv6.conf.$IFACE.accept_ra=0
-        grep -q "^net.ipv6.conf.$IFACE.accept_ra=0$" /etc/sysctl.conf || echo "net.ipv6.conf.$IFACE.accept_ra=0" >> /etc/sysctl.conf
-      done
+      # [IPV6-REENVIO-D371] solo IPv4: aRGus no activa el reenvío IPv6. Que las interfaces de captura no acepten anuncios de
+      # router lo hace argus-aplicar-config al desplegar sniffer.json, igual que en producción [CAPTURA-IPV6-D373]
       if ! grep -q "net.ipv4.ip_forward=1" /etc/sysctl.conf; then
         echo "net.ipv4.ip_forward=1" >> /etc/sysctl.conf
       fi
