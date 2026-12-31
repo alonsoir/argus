@@ -111,6 +111,7 @@ def pedir(host, puerto, ca, cert, key, timeout_s, ruta):
     try:
         ctx = ssl.create_default_context(cafile=ca)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.set_ecdh_curve("secp521r1")  # [CURVAS-D373] la clave de la sesión, solo con P-521
         ctx.load_cert_chain(cert, key)
         c = http.client.HTTPSConnection(host, puerto, context=ctx, timeout=timeout_s)
         c.request("GET", ruta)

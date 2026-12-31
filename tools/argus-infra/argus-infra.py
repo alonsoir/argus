@@ -621,6 +621,7 @@ class Https:
         self.host, self.port, self.timeout = host, port, timeout
         self.ctx = ssl.create_default_context(cafile=ca_file)
         self.ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.ctx.set_ecdh_curve("secp521r1")  # [CURVAS-D373] la clave de la sesión, solo con P-521
         self.ctx.load_cert_chain(cert_file, key_file)
 
     def pedir(self, metodo, ruta, cuerpo=None, cabeceras=None):

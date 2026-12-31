@@ -49,9 +49,9 @@ struct Pki {
         const std::string D = dir.string();
         std::ostringstream c;
         c << "set -e; cd '" << D << "'\n"
-          << "ca() { openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout $1.key -out $1.crt"
+          << "ca() { openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-521 -nodes -keyout $1.key -out $1.crt"
              " -days 1 -subj \"/CN=$1\" >/dev/null 2>&1; }\n"
-          << "hoja() { openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout $1.key -out $1.csr"
+          << "hoja() { openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-521 -nodes -keyout $1.key -out $1.csr"
              " -subj \"/O=test/OU=$3/CN=$3\" >/dev/null 2>&1;"
              " printf 'extendedKeyUsage=%s\\n%s\\n' \"$4\" \"$5\" > $1.ext;"
              " openssl x509 -req -in $1.csr -CA $2.crt -CAkey $2.key -CAcreateserial -days 1 -out $1.crt"
@@ -316,6 +316,15 @@ int main() {
     {
         EtcdClient c(base(p, {a.url()}));
         COMPRUEBA("T1 mTLS: connect y register", c.connect() && c.register_component() && a.cuenta("/register") == 1);
+    }
+    // [CURVAS-D373] la clave de la sesión, solo con P-521: con un servidor que no la admite no hay conexión
+    for (const auto& [grupos, vale] : {std::pair{"X25519:P-256:P-384", false}, std::pair{"X25519:P-521", true}}) {
+        Falso d(p, "servidor.crt", "servidor.key");
+        COMPRUEBA("T1b el servidor de prueba admite solo esos grupos",
+                  SSL_CTX_set1_groups_list(static_cast<SSL_CTX*>(d.srv->tls_context()), grupos) == 1);
+        CapturaCerr cap;
+        EtcdClient c(base(p, {d.url()}));
+        COMPRUEBA((std::string("T1b servidor con ") + grupos).c_str(), c.connect() == vale && (d.cuenta("/health") > 0) == vale);
     }
     {
         CapturaCerr cap;

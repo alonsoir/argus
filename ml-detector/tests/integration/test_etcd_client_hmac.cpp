@@ -41,9 +41,9 @@ struct PkiDesechable {
         const std::string D = dir.string();
         std::ostringstream c;
         c << "set -e; cd '" << D << "'\n"
-          << "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ca.key -out ca.crt"
+          << "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-521 -nodes -keyout ca.key -out ca.crt"
              " -days 1 -subj /CN=ca >/dev/null 2>&1\n"
-          << "hoja() { openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout $1.key -out $1.csr"
+          << "hoja() { openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-521 -nodes -keyout $1.key -out $1.csr"
              " -subj \"/O=test/OU=$1/CN=$1\" >/dev/null 2>&1;"
              " printf 'extendedKeyUsage=%s\\n%s\\n' \"$2\" \"$3\" > $1.ext;"
              " openssl x509 -req -in $1.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 1 -out $1.crt"

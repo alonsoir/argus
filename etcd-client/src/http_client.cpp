@@ -3,6 +3,7 @@
 // reintento de toda respuesta no 2xx (también 403/404). Day 62: cada línea lleva componente y hora.
 #include "transporte.hpp"
 #include <httplib.h>
+#include <openssl/ssl.h>
 #include <chrono>
 #include <ctime>
 #include <iomanip>
@@ -86,6 +87,11 @@ Respuesta Transporte::peticion(const std::string& metodo, const std::string& rut
         for (int i = 0; i < intentos; ++i) {
             if (i > 0) std::this_thread::sleep_for(std::chrono::milliseconds(c_.retry_interval_ms));
             httplib::SSLClient cli(host, puerto, c_.cert_file, c_.key_file);
+            // [CURVAS-D373] la clave de la sesión, solo con P-521: ni X25519 ni P-256 (NSA/NIST, 30-dic-2026)
+            if (cli.is_valid() && SSL_CTX_set1_groups_list(static_cast<SSL_CTX*>(cli.tls_context()), "P-521") != 1) {
+                errores << " " << url << ": esta OpenSSL no tiene P-521;";
+                break;
+            }
             cli.set_ca_cert_path(c_.ca_file);
             cli.enable_server_certificate_verification(true);
             cli.enable_server_hostname_verification(true);
