@@ -334,16 +334,10 @@ install(FILES systemd/firewall-acl-agent.service
 if(BUILD_TESTS)
     enable_testing()
 
+    # [GTEST-DEBIAN-D374] solo el de Debian: si falta, error; no se baja de GitHub al compilar
     find_package(GTest)
     if(NOT GTest_FOUND)
-        message(STATUS "GTest not found, fetching from GitHub...")
-        include(FetchContent)
-        FetchContent_Declare(
-                googletest
-                GIT_REPOSITORY https://github.com/google/googletest.git
-                GIT_TAG release-1.12.1
-        )
-        FetchContent_MakeAvailable(googletest)
+        message(FATAL_ERROR "GoogleTest not found. Install: sudo apt-get install libgtest-dev libgmock-dev")
     endif()
 
     set(TEST_SOURCES

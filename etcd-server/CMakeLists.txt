@@ -254,17 +254,10 @@ target_include_directories(etcd-server
 option(BUILD_TESTS "Build test executables" ON)
 
 # ── GTest (igual que firewall-acl-agent) ─────────────────────────────────────
+# [GTEST-DEBIAN-D374] solo el de Debian: si falta, error; no se baja de GitHub al compilar
 find_package(GTest)
-if(NOT GTest_FOUND)
-    message(STATUS "GTest not found, fetching from GitHub...")
-    include(FetchContent)
-    FetchContent_Declare(
-        googletest
-        GIT_REPOSITORY https://github.com/google/googletest.git
-        GIT_TAG        v1.14.0
-    )
-    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(googletest)
+if(BUILD_TESTS AND NOT GTest_FOUND)
+    message(FATAL_ERROR "GoogleTest not found. Install: sudo apt-get install libgtest-dev libgmock-dev")
 endif()
 
 if(BUILD_TESTS)
