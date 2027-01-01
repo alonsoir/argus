@@ -11165,7 +11165,7 @@ una rama de archivo; EMECAS+++ verde desde cero.
 - **DEBT-LAB-ZEEK-CLAVE-OBS-CADUCA-001 — ABIERTA (nueva DAY343)**: comprobar el 2-dic, antes de las 12:27:55 UTC, si OBS
   ha prorrogado la clave con la misma huella; si sí, `vagrant provision zeek --provision-with install-zeek` en el lab y
   medir la caducidad nueva; si no, ninguna provisión de zeek pasa después de esa hora.
-- **DEBT-CRYPTO-POSTCUANTICA-001 — ABIERTA, prioridad BAJA (pedida por Alonso DAY342)**: inventariar dónde aRGus negocia
+- **DEBT-CRYPTO-POSTCUANTICA-001 — ABIERTA, prioridad subida en DAY373 (antes, BAJA; primer paso e inventario en la sección DAY373)**: inventariar dónde aRGus negocia
   o firma claves y planificar el paso a criptografía postcuántica (ML-KEM para el intercambio, ML-DSA para la firma)
   cuando OpenSSL, Vault y libsodium lo soporten bien. Motivo: en un hospital, el tráfico grabado hoy podría descifrarse
   con un ordenador cuántico futuro. Hoy no se cambia ningún mecanismo de cifrado.
@@ -13446,3 +13446,66 @@ Siete PR apilados con un EMECAS+++ **VERDE en 7h05m** sobre `a98266f36` (91 paso
 - **Un test que fabrica sus datos con el mismo error que el código pasa igual**: el protocolo del bronce es un nombre, no un número.
 - **Una predicción fallida se investiga aunque salga `PASA`**: así apareció el fallo del R3.
 - **Mirar las horas de una salida en verde**: 40 s en una línea habrían tumbado el EMECAS cinco horas después.
+
+## DAY373 — que los avisos no le lleguen a nadie se nota, y las curvas pequeñas se van [AVISO-DESTINO-D373] [CAPTURA-IPV6-D373] [CURVAS-D373]
+
+Tres PR apilados con un EMECAS+++ **VERDE en 5h44m** sobre `49511266f` (91 pasos): #344 (`fix/d373-aviso-destino`), #345
+(`fix/d373-captura-ipv6`) y #346 (`fix/d373-curvas-p521`). Main es idéntico a la punta probada (`diff` vacío).
+
+### Hecho
+- **DEBT-VIGILANCIA-SIN-WEBHOOK-001, CERRADA** (#344): `argus-aviso` comprueba cada hora que el webhook sigue vivo, sin mandar nada. Sin
+  destino (no hay webhook, no vale, Discord lo ha borrado o una hora sin llegar): alerta 100581, nivel 12, al momento y cada 24 h, y un
+  cartel al entrar en la máquina. Si borran o cambian el fichero (decisión de Alonso), un último mensaje por el webhook que había, con la
+  orden para ver quién ha entrado, y la alerta 100582, nivel 14.
+- **DEBT-CAPTURA-ANUNCIOS-ROUTER-001, abierta y CERRADA** (#345): al desplegar `sniffer.json`, `argus-aplicar-config` pone `accept_ra=0` en
+  las tarjetas de captura, también tras un reinicio. Opción A de Alonso: si una ya usa IPv6 aprendido así, no se toca y se avisa (100566). El
+  `Vagrantfile` ya no lo pone: el lab prueba lo mismo que producción.
+- **Certificados y claves de sesión con P-521** (#346), primer paso de DEBT-CRYPTO-POSTCUANTICA-001. Motivo: el aviso de la NSA, CISA y NIST
+  del 30-dic-2026, que pide dejar P-256, X25519 y Ed25519. La PKI emite P-521 con SHA-512; el etcd-client, el etcd-server y las
+  herramientas Python negocian la clave de la sesión solo con P-521. T6 de `test-etcd-cluster` lo comprueba en las máquinas.
+
+### Medido
+- **Por qué P-521 y no P-384** (pregunta de Alonso): firmas por segundo en OpenSSL, 3567 frente a 1122; en Go, 1751 frente a 4093. Mismo
+  plazo en NIST y más margen. P-521 no es postcuántica.
+- **Cambiar el certificado no basta**: con uno P-521, la clave de la sesión se seguía negociando con X25519.
+- Entre dos programas en Go 1.27, sin configurar nada, la clave sale híbrida (X25519 + ML-KEM). Entre los etcd del lab (Go 1.26), sin medir.
+- Un borrado del webhook llegó a Discord en unos 5 s, dos veces.
+
+### Deudas
+- **DEBT-GRPC-CURVA-P256-001 — NUEVA**: el gRPC de Debian (1.51.1) fija P-256 en su código, así que el etcd-server negocia con etcd en P-256.
+  La identidad va con P-521; el riesgo es que alguien grabe ese tráfico y lo descifre más adelante. Por ahí va el registro de componentes.
+- **DEBT-FIRMAS-ED25519-001 — NUEVA**: siguen con Ed25519 el manifiesto de protegidos (Vault transit), las firmas de plugins, la identidad del
+  etcd-server y la clave SSH de despliegue. Con DEBT-CRYPTO-POSTCUANTICA-001.
+- **DEBT-LENTE-SEÑUELOS-001 — apuntada (idea de Alonso del 6-dic; prioridad baja, al final)**: señuelos dentro del hospital. Sin contraataque ni
+  ficheros troyanos. Versión pequeña, a valorar con las cabezas `internal` y `lateral`: unas pocas direcciones que nadie usa; quien las toca
+  está husmeando. Hay que descontar los escáneres legítimos del hospital. Trapman (31-dic), mirado: solo sirve la idea.
+
+### Lecciones DAY373
+- **Un cartel con una orden dice en qué máquina va**: el primero no lo decía, y Alonso la lanzó en el defender.
+- **Wazuh se queda con el primer decodificador hijo que no lleve `prematch`**, case o no su `regex`: con dos hijos, los dos lo llevan.
+- **Un test no lee una clave privada si puede evitarlo**: con `openssl`, Falco habría dado CRITICAL en mitad del EMECAS.
+- **Un comando que mergea lo dice antes de que se pegue.**
+
+## DAY374 — apagar sin sustos y saber cuánto se frena el Mac [LAB-APAGAR-D374] [GTEST-DEBIAN-D374] [EMECAS-TERMICO-D374]
+
+Tres PR apilados con un EMECAS+++ **VERDE en 5h57m** sobre `389259000` (93 pasos): `fix/d374-halt-seguro`, `fix/d374-gtest-debian` y
+`feat/d374-freno-termico`.
+
+### Hecho
+- **`make halt` apaga las VMs desde dentro** (petición de Alonso), de una en una y sin `vagrant halt`, que puede tumbar `VBoxSVC`. El
+  apagado vive en `lab_apagar.sh` y lo usan también `lab_reiniciar.sh`, `halt-argus` y los experimentos. En el lab: 8 VMs en 178 s, sin
+  forzar ninguna. `test-lab-parar`, en el EMECAS.
+- **GoogleTest, solo el de Debian**: el etcd-server y el firewall lo bajaban de GitHub, por etiqueta y sin comprobar nada, si faltaba. Ahora
+  es un error que dice qué instalar.
+- **El resumen del EMECAS dice a qué velocidad ha ido el procesador**: una lectura por minuto de `CPU_Speed_Limit` (`pmset -g therm`), media y
+  mínima por paso, y de los pasos más lentos que la última vez, si el freno lo explica. Solo informa. `test-emecas-paso`, en el EMECAS.
+
+### Notas
+- **El EMECAS lento de DAY372, sin causa demostrada**: ese día hubo aire acondicionado en modo calor, y la lentitud se concentró en compilar y
+  auditar. Pero el Mac ya se frenaba en diciembre (medias del 61,0, 66,6 y 62,7 %). Desde hoy se mide en cada corrida.
+- **Primera corrida con la medida** (casa fría, sin calefacción; 426 lecturas, 416 por debajo de 100): media del 61,6 %, mínima del 48 %. Lo
+  más frenado, `bootstrap`: media del 56 %. Es su ritmo normal, y la referencia para las siguientes.
+- **Los 7 avisos de Dependabot**, los mismos que explica la sección DAY371: `mcp` y `wcmatch`, de semgrep.
+
+### Lecciones DAY374
+- **Antes de dar una causa por nueva, buscarla en el BACKLOG**: el freno del Mac ya estaba medido en tres corridas de diciembre.
