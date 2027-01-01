@@ -10,6 +10,11 @@
 #       resumen.md               al final, y también si un paso falla: meta, rama, commit, cambios sin commit, horas,
 #                                tabla de pasos (duración, resultado, diferencia con la última corrida buena), las líneas
 #                                de veredicto de cada paso y, si falló, las últimas líneas del paso que falló
+#       termico.tsv              [EMECAS-TERMICO-D374] (solo macOS) el freno del procesador: cada minuto de cada paso, a qué
+#                                velocidad máxima le deja ir el sistema (CPU_Speed_Limit de `pmset -g therm`: 100 = sin
+#                                freno). Solo informa: va en una columna del resumen, y los pasos más lentos que la última
+#                                vez se dicen aparte, con si el Mac se frenaba más o no. Sin dato, «-»; nunca falla un paso
+#   emecas_termico_<meta>.tsv    la velocidad media de cada paso en la última corrida buena
 # El porcentaje y la hora de fin salen de esos tiempos MEDIDOS, no de contar pasos (lab-e2e dura más de una hora y
 # emecas-frescura segundos). La primera corrida de una meta no tiene tiempos: solo pasos hechos y tiempo transcurrido.
 #   emecas_paso.py inicio META                   empieza una corrida (vacía emecas_progreso.txt)
@@ -21,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 DIR = os.environ.get("EMECAS_PROGRESO_DIR", "logs/lab")
@@ -29,6 +35,8 @@ METAS = ("emecas", "emecas++", "emecas+++")
 ANCHO = 30
 COLA = 40           # líneas finales del paso que falló, en el resumen
 MAX_VEREDICTO = 60  # líneas de veredicto por paso, en el resumen (el resto, contado)
+MUESTRA_S = 60      # [EMECAS-TERMICO-D374] segundos entre dos lecturas del freno
+PMSET = os.environ.get("EMECAS_PMSET") or ("/usr/bin/pmset" if sys.platform == "darwin" else None)
 VEREDICTO = re.compile(r"(\bPASA\b|\bFALLA\b|RESULTADO|PASSED|FAILED|❌|NO PASA)")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -45,6 +53,65 @@ def tiempos_de(meta):
     except OSError:
         pass
     return t, orden
+
+
+def velocidad():
+    """CPU_Speed_Limit (%), o None si no se sabe."""
+    if not PMSET:
+        return None
+    try:
+        r = subprocess.run([PMSET, "-g", "therm"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"CPU_Speed_Limit\s*=\s*(\d{1,3})\s*$", r.stdout, re.M)
+    return int(m.group(1)) if m else None
+
+
+def vigilar_freno(c, nombre, fin):
+    """Hasta que acabe el paso (fin): una línea por lectura en termico.tsv. Va en su hilo."""
+    while True:
+        v = velocidad()
+        if v is None:
+            return
+        try:
+            with open(os.path.join(c, "termico.tsv"), "a", encoding="utf-8") as f:
+                f.write("%d\t%s\t%d\n" % (time.time(), nombre, v))
+        except OSError:
+            return
+        if fin.wait(MUESTRA_S):
+            return
+
+
+def frenos(c):
+    """{paso: [velocidades]} de termico.tsv; {} si no hay."""
+    r = {}
+    try:
+        with open(os.path.join(c, "termico.tsv"), encoding="utf-8") as f:
+            for ln in f:
+                p = ln.rstrip("\n").split("\t")
+                if len(p) == 3 and p[2].isdigit():
+                    r.setdefault(p[1], []).append(int(p[2]))
+    except OSError:
+        pass
+    return r
+
+
+def media(v):
+    return int(round(sum(v) / len(v)))
+
+
+def frenos_de(meta):
+    """{paso: velocidad media} de la última corrida buena de meta; {} si no hay."""
+    r = {}
+    try:
+        with open(os.path.join(DIR, "emecas_termico_%s.tsv" % meta), encoding="utf-8") as f:
+            for ln in f:
+                p = ln.rstrip("\n").split("\t")
+                if len(p) == 2 and p[1].isdigit():
+                    r[p[0]] = int(p[1])
+    except OSError:
+        pass
+    return r
 
 
 def leer_progreso(extra=None):
@@ -165,6 +232,25 @@ def ejecutar(orden, ruta_log):
         return p.wait()
 
 
+def resumen_freno(freno):
+    todas = [v for vs in freno.values() for v in vs]
+    if not todas:
+        return "freno del procesador: sin medir"
+    peor = min(freno, key=lambda p: min(freno[p]))
+    return "freno del procesador (100 %% = sin freno): velocidad media %d %%, mínima %d %% en %s" % (
+        media(todas), min(todas), peor)
+
+
+def causa(v, antes):
+    """Qué dice el freno de un paso que ha ido más lento."""
+    if not v:
+        return "Freno del procesador sin medir"
+    if antes is None:
+        return "El procesador ha ido al %d %% de media; sin dato de la última vez" % media(v)
+    return "El procesador ha ido al %d %% de media y la última vez al %d %%: %s" % (
+        media(v), antes, "más frenado, puede ser el calor" if media(v) < antes else "el freno no lo explica")
+
+
 def escribir_resumen(final):
     """resumen.md de la corrida en curso. final: 'PASA' o 'FALLA'. Una pasada por el log de cada paso."""
     extra = {}
@@ -173,6 +259,7 @@ def escribir_resumen(final):
     if not meta or not c or not os.path.isdir(c):
         return None
     prev, _ = tiempos_de(meta)
+    freno, freno_ant = frenos(c), frenos_de(meta)
     ahora = int(time.time())
     fin = max([p[2] for p in pasos if p[2] is not None] or [ahora])
     L = ["# EMECAS %s — %s" % (meta, final), "",
@@ -181,8 +268,9 @@ def escribir_resumen(final):
                                             time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fin)), dur(fin - t0)),
          "- tiempos de referencia: %s" % ("última %s buena (emecas_tiempos_%s.tsv)" % (meta, meta) if prev
                                           else "ninguna %s buena anterior" % meta),
-         "", "| # | paso | duración | resultado | frente a la última buena |", "|---|---|---|---|---|"]
-    malo = None
+         "- %s" % resumen_freno(freno),
+         "", "| # | paso | duración | resultado | frente a la última buena | velocidad del procesador |", "|---|---|---|---|---|---|"]
+    malo, lentos = None, []
     for i, p in enumerate(pasos, 1):
         if p[2] is None:
             res, d = "sin terminar", "-"
@@ -196,7 +284,13 @@ def escribir_resumen(final):
         else:
             x = (p[2] - p[1]) - ant
             dif = "%s%s (antes %s)" % ("+" if x >= 0 else "-", dur(abs(x)), dur(ant))
-        L.append("| %d | %s | %s | %s | %s |" % (i, p[0], d, res, dif))
+            if x >= 60 and x * 10 >= ant:
+                lentos.append("- %s: %s. %s" % (p[0], dif, causa(freno.get(p[0]), freno_ant.get(p[0]))))
+        v = freno.get(p[0])
+        L.append("| %d | %s | %s | %s | %s | %s |" % (i, p[0], d, res, dif,
+                 "-" if not v else "media %d %%, mínima %d %%" % (media(v), min(v))))
+    if lentos:
+        L += ["", "## Pasos más lentos que la última vez (un minuto y un 10 % o más)", ""] + lentos
     L += ["", "## Veredictos de cada paso", ""]
     for i, p in enumerate(pasos, 1):
         ruta = log_de(c, i, p[0])
@@ -251,6 +345,10 @@ def main(a):
         c = carpeta()
         anotar("INICIO %s %d" % (nombre, int(time.time())))
         print(estado(), flush=True)
+        fin, hilo = threading.Event(), None
+        if PMSET and c and os.path.isdir(c):
+            hilo = threading.Thread(target=vigilar_freno, args=(c, nombre, fin), daemon=True)
+            hilo.start()
         try:
             if c and os.path.isdir(c):
                 rc = ejecutar(orden, log_de(c, len(pasos) + 1, nombre))
@@ -259,6 +357,9 @@ def main(a):
         except OSError as e:
             print("[EMECAS-PROGRESO] no se pudo lanzar %s: %s" % (" ".join(orden), e), flush=True)
             rc = 127
+        fin.set()
+        if hilo:
+            hilo.join(6)
         anotar("FIN %s %d %d" % (nombre, int(time.time()), rc))
         _, _, pasos = leer_progreso()
         print("[EMECAS-PROGRESO] %s %s en %s" % ("✅" if rc == 0 else "❌", nombre,
@@ -283,6 +384,12 @@ def main(a):
                 f.write("%s\t%d\n" % (p[0], p[2] - p[1]))
         r = escribir_resumen("PASA")   # antes de guardar los tiempos: compara con la corrida buena ANTERIOR
         os.replace(ruta + ".tmp", ruta)
+        fr = frenos(carpeta() or "")
+        if fr:
+            rt = os.path.join(DIR, "emecas_termico_%s.tsv" % meta)
+            with open(rt + ".tmp", "w", encoding="utf-8") as f:
+                f.writelines("%s\t%d\n" % (p, media(v)) for p, v in fr.items())
+            os.replace(rt + ".tmp", rt)
         print("[EMECAS-PROGRESO] %s terminada en %s: tiempos guardados en %s (darán el porcentaje la próxima vez)" %
               (meta, dur(int(time.time()) - t0), ruta), flush=True)
         if r:
