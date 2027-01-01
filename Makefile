@@ -1496,6 +1496,7 @@ emecas:
 	@$(EMECAS_PASO) test-vault-acto1 -- $(MAKE) test-vault-acto1
 	@$(EMECAS_PASO) test-vault-acto3 -- $(MAKE) test-vault-acto3
 	@$(EMECAS_PASO) test-emecas-run -- $(MAKE) test-emecas-run
+	@$(EMECAS_PASO) test-emecas-paso -- $(MAKE) test-emecas-paso
 	@$(EMECAS_PASO) test-argus-network-isolate-perfil -- $(MAKE) test-argus-network-isolate-perfil
 	@$(EMECAS_PASO) test-firewall-ruta-config -- $(MAKE) test-firewall-ruta-config
 	@$(EMECAS_PASO) test-ruta-config -- $(MAKE) test-ruta-config

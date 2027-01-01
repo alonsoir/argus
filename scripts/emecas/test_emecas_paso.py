@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.dont_write_bytecode = True
@@ -16,7 +17,7 @@ H = os.path.join(AQUI, "emecas_paso.py")
 class EmecasPaso(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
-        self.env = dict(os.environ, EMECAS_PROGRESO_DIR=self.d)
+        self.env = dict(os.environ, EMECAS_PROGRESO_DIR=self.d, EMECAS_PMSET="/no/existe")
 
     def h(self, *a):
         r = subprocess.run([sys.executable, H] + list(a), env=self.env, capture_output=True, text=True, cwd=self.d)
@@ -146,6 +147,87 @@ class EmecasPaso(unittest.TestCase):
         self.assertIn("linea 60", r)
         self.assertNotIn("linea 20\n", r)                         # solo las últimas 40 líneas
         self.assertIn("FALLA P2 episodio", r)
+
+    def pmset(self, texto, rc=0):
+        """Un pmset falso que contesta texto."""
+        r = os.path.join(self.d, "pmset")
+        with open(r, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n[ \"$*\" = '-g therm' ] || exit 9\ncat <<'X'\n%s\nX\nexit %d\n" % (texto, rc))
+        os.chmod(r, 0o755)
+        self.env["EMECAS_PMSET"] = r
+
+    def resumen(self):
+        with open(os.path.join(self.corrida(), "resumen.md"), encoding="utf-8") as f:
+            return f.read()
+
+    # lo que contestó el Mac de Alonso el 1-ene-2027
+    MAC = ("Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\n"
+           "2027-01-01 08:39:22 +0100 CPU Power notify\n\tCPU_Scheduler_Limit \t= 100\n\tCPU_Available_CPUs \t= 16\n"
+           "\tCPU_Speed_Limit \t= %d")
+
+    def test_freno_del_procesador_en_el_resumen_y_guardado(self):
+        self.pmset(self.MAC % 90)
+        self.h("inicio", "emecas")
+        self.assertEqual(self.h("paso", "emecas", "compilar", "--", "sh", "-c", "exit 0")[0], 0)
+        self.h("fin", "emecas", "emecas")
+        r = self.resumen()
+        self.assertIn("velocidad media 90 %, mínima 90 % en compilar", r)
+        self.assertIn("| media 90 %, mínima 90 % |", r)
+        with open(os.path.join(self.d, "emecas_termico_emecas.tsv"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "compilar\t90\n")
+
+    def test_sin_dato_del_freno_no_falla_nada(self):
+        for texto, rc in (("Note: No thermal warning level has been recorded", 0), ("", 1)):
+            self.setUp()
+            self.pmset(texto, rc)
+            self.h("inicio", "emecas")
+            self.assertEqual(self.h("paso", "emecas", "x", "--", "sh", "-c", "exit 3")[0], 3)
+            self.assertIn("freno del procesador: sin medir", self.resumen())
+            self.assertFalse(os.path.exists(os.path.join(self.corrida(), "termico.tsv")))
+
+    def test_un_pmset_colgado_no_retrasa_el_paso(self):
+        r = os.path.join(self.d, "pmset")
+        with open(r, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\nexec sleep 30\n")
+        os.chmod(r, 0o755)
+        self.env["EMECAS_PMSET"] = r
+        self.h("inicio", "emecas")
+        t = time.time()
+        self.assertEqual(self.h("paso", "emecas", "x", "--", "true")[0], 0)
+        self.assertLess(time.time() - t, 8)
+
+    def test_lecturas_cada_muestra_hasta_que_acaba_el_paso(self):
+        self.pmset(self.MAC % 72)
+        os.environ["EMECAS_PMSET"] = self.env["EMECAS_PMSET"]
+        self.addCleanup(os.environ.pop, "EMECAS_PMSET", None)
+        m = self.modulo()
+        m.MUESTRA_S = 0.2
+        m.main(["inicio", "emecas"])
+        m.main(["paso", "emecas", "largo", "--", "sleep", "1"])
+        v = m.frenos(self.corrida())["largo"]
+        self.assertTrue(3 <= len(v) <= 6, v)
+        self.assertEqual(set(v), {72})
+
+    def test_un_paso_mas_lento_dice_si_lo_explica_el_freno(self):
+        m = self.modulo()
+        m.main(["inicio", "emecas"])
+        c = self.corrida()
+        with open(os.path.join(self.d, "emecas_progreso.txt"), "a", encoding="utf-8") as f:
+            f.write("INICIO a 0\nFIN a 400 0\nINICIO b 400\nFIN b 800 0\nINICIO c 800\nFIN c 905 0\nINICIO d 905\nFIN d 1305 0\nINICIO e 1305\nFIN e 2375 0\n")
+        with open(os.path.join(self.d, "emecas_tiempos_emecas.tsv"), "w", encoding="utf-8") as f:
+            f.write("a\t200\nb\t200\nc\t100\nd\t200\ne\t1000\n")
+        with open(os.path.join(self.d, "emecas_termico_emecas.tsv"), "w", encoding="utf-8") as f:
+            f.write("a\t95\nb\t60\nc\t95\n")
+        with open(os.path.join(c, "termico.tsv"), "w", encoding="utf-8") as f:
+            f.write("1\ta\t80\n2\ta\t50\n3\tb\t60\n4\tc\t50\n5\td\t70\nrota\n")
+        m.escribir_resumen("PASA")
+        r = self.resumen()
+        self.assertIn("- a: +3m20s (antes 3m20s). El procesador ha ido al 65 % de media y la última vez al 95 %: más frenado", r)
+        self.assertIn("- b: +3m20s (antes 3m20s). El procesador ha ido al 60 % de media y la última vez al 60 %: el freno no lo explica", r)
+        self.assertNotIn("- c:", r)  # un 5 % y 5 s
+        self.assertNotIn("- e:", r)  # más de un minuto, pero un 7 %
+        self.assertIn("- d: +3m20s (antes 3m20s). El procesador ha ido al 70 % de media; sin dato", r)
+        self.assertIn("mínima 50 % en a", r)
 
     def test_uso(self):
         self.assertEqual(self.h("paso", "emecas", "x", "true")[0], 2)
