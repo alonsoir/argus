@@ -26,16 +26,7 @@ VBOXMANAGE=${LAB_REINICIAR_VBOXMANAGE:-VBoxManage}
 MAQUINAS=${LAB_REINICIAR_MAQUINAS:-.vagrant/machines}
 LIM=$(ruby "$D/lab_comun.rb" limite "$Y") || { echo "❌ lab-reiniciar: no se puede leer el límite de $Y"; exit 1; }
 log() { echo "[LAB-REINICIAR] $*"; }
-con_limite() { perl "$D/con_limite.pl" "$LIM" "$@" < /dev/null; }
-
-# en_marcha VM -> 0 en marcha; 1 apagada; 2 no se sabe (VBoxManage no contesta o la VM no tiene id)
-en_marcha() {
-  local id lista
-  id=$(cat "$MAQUINAS/$1/virtualbox/id" 2>/dev/null)
-  [ -n "$id" ] || return 2
-  lista=$(con_limite "$VBOXMANAGE" list runningvms 2>/dev/null) || return 2
-  case "$lista" in *"{$id}"*) return 0 ;; *) return 1 ;; esac
-}
+. "$D/lab_apagar.sh"  # con_limite, en_marcha y apagar_vm [LAB-APAGAR-D374]
 
 # las que no están en marcha seguro, en FALTAN
 buscar_faltan() {
@@ -45,17 +36,7 @@ buscar_faltan() {
 }
 
 log "límite por llamada ${LIM} s; $# VMs: $*"
-for vm in "$@"; do
-  en_marcha "$vm"; e=$?
-  if [ "$e" = 1 ]; then log "$vm: ya estaba apagada"; continue; fi
-  t0=$SECONDS
-  con_limite "$VAGRANT" ssh "$vm" -c "sudo systemd-run --quiet --on-active=3 systemctl poweroff" > /dev/null 2>&1; rc=$?
-  [ "$rc" = 0 ] || log "⚠️  AVISO $vm: no se le ha podido pedir el apagado (rc=$rc)"
-  while en_marcha "$vm"; e=$?; [ "$e" != 1 ] && [ "$rc" = 0 ] && [ $((SECONDS - t0)) -lt "$LIM" ]; do sleep 1; done
-  if [ "$e" = 1 ]; then log "$vm: apagada en $((SECONDS - t0)) s"; continue; fi
-  log "⚠️  AVISO $vm: sigue en marcha a los $((SECONDS - t0)) s: vagrant halt --force"
-  con_limite "$VAGRANT" halt --force "$vm" || log "⚠️  AVISO $vm: vagrant halt --force rc=$?"
-done
+for vm in "$@"; do apagar_vm "$vm"; done
 
 log "vagrant up --no-provision"
 "$VAGRANT" up --no-provision "$@" < /dev/null || log "⚠️  AVISO vagrant up rc=$?"

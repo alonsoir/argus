@@ -356,20 +356,22 @@ up:
 	@vagrant up defender client suricata zeek wazuh $(CONTROL_NODOS)
 
 halt-argus:
-	@vagrant halt defender client $(CONTROL_NODOS)
+	@bash scripts/emecas/lab_parar.sh client defender $(CONTROL_NODOS_INVERSO)
 
 halt-suricata:
-	@cd experiments/suricata-comparative && vagrant halt
+	@cd experiments/suricata-comparative && bash $(CURDIR)/scripts/emecas/lab_parar.sh client suricata
 
 # [LAB-PARAR-D331] parada ordenada para cerrar el día (decisión de Alonso DAY331): scripts/emecas/lab_parar.sh para
 # el pipeline si el defender está en marcha y apaga de una en una client, sensores, defender y, al final, el plano de
-# control (al revés de CONTROL_NODOS: etcd y Vault, los últimos); cada llamada con el límite
-# argus_lab_llamada_vm_limite_s de all.yml y --force de reserva; falla diciendo qué VM no quedó parada.
+# control (al revés de CONTROL_NODOS: etcd y Vault, los últimos); cada VM, desde dentro: `vagrant halt` tumba VBoxSVC
+# [LAB-APAGAR-D374]; cada llamada con el límite argus_lab_llamada_vm_limite_s de all.yml y --force de reserva; falla
+# diciendo qué VM no quedó parada.
 CONTROL_NODOS_INVERSO = $(shell echo '$(CONTROL_NODOS)' | awk '{ for (i = NF; i > 0; i--) printf "%s%s", $$i, (i > 1 ? " " : "") }')
 
 halt:
 	@bash scripts/emecas/lab_parar.sh client suricata zeek wazuh defender $(CONTROL_NODOS_INVERSO)
 
+.PHONY: halt test-lab-parar
 test-lab-parar:  # [LAB-PARAR-D331] (anfitrión, sin tocar el lab) tests de scripts/emecas/lab_parar.sh
 	@bash scripts/emecas/test_lab_parar.sh
 
@@ -1459,6 +1461,7 @@ emecas:
 	@$(EMECAS_PASO) test-montaje-vagrant -- $(MAKE) test-montaje-vagrant
 	@$(EMECAS_PASO) test-vms-en-marcha -- $(MAKE) test-vms-en-marcha
 	@$(EMECAS_PASO) test-lab-reiniciar -- $(MAKE) test-lab-reiniciar
+	@$(EMECAS_PASO) test-lab-parar -- $(MAKE) test-lab-parar
 	@$(EMECAS_PASO) test-c7-limite -- $(MAKE) test-c7-limite
 	@$(EMECAS_PASO) test-onnxruntime-instalar -- $(MAKE) test-onnxruntime-instalar
 	@$(EMECAS_PASO) test-vault-instalar -- $(MAKE) test-vault-instalar
@@ -2714,7 +2717,7 @@ experiment-suricata-up:
 
 experiment-suricata-down:
 	@echo "🛑 Parando VMs del experimento Suricata..."
-	@cd $(SURICATA_DIR) && vagrant halt
+	@cd $(SURICATA_DIR) && bash $(CURDIR)/scripts/emecas/lab_parar.sh client suricata
 	@echo "✅ VMs paradas"
 
 experiment-suricata-status:
@@ -3235,7 +3238,7 @@ hardened-up:
 
 hardened-halt:
 	@echo "=== Parando hardened-x86 VM ==="
-	@cd $(HARDENED_X86_DIR) && vagrant halt
+	@cd $(HARDENED_X86_DIR) && bash $(CURDIR)/scripts/emecas/lab_parar.sh default
 
 hardened-destroy:
 	@echo "=== Destruyendo hardened-x86 VM ==="
@@ -3549,7 +3552,7 @@ up-zeek:
 	@cd $(ZEEK_DIR) && vagrant up zeek
 
 halt-zeek:
-	@cd $(ZEEK_DIR) && vagrant halt
+	@cd $(ZEEK_DIR) && bash $(CURDIR)/scripts/emecas/lab_parar.sh client zeek
 
 experiment-zeek-up:
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -3562,7 +3565,7 @@ experiment-zeek-up:
 
 experiment-zeek-down:
 	@echo "🛑 Parando VMs del experimento Zeek..."
-	@cd $(ZEEK_DIR) && vagrant halt
+	@cd $(ZEEK_DIR) && bash $(CURDIR)/scripts/emecas/lab_parar.sh client zeek
 	@echo "✅ VMs paradas"
 
 experiment-zeek-status:
