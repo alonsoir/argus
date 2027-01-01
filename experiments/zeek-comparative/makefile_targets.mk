@@ -25,7 +25,7 @@ up-zeek:
 	@cd $(ZEEK_DIR) && vagrant up zeek
 
 halt-zeek:
-	@cd $(ZEEK_DIR) && vagrant halt
+	@cd $(ZEEK_DIR) && bash $(CURDIR)/scripts/emecas/lab_parar.sh client zeek
 
 experiment-zeek-up:
 	@echo "╔════════════════════════════════════════════════════════════╗"
@@ -38,7 +38,7 @@ experiment-zeek-up:
 
 experiment-zeek-down:
 	@echo "🛑 Parando VMs del experimento Zeek..."
-	@cd $(ZEEK_DIR) && vagrant halt
+	@cd $(ZEEK_DIR) && bash $(CURDIR)/scripts/emecas/lab_parar.sh client zeek
 	@echo "✅ VMs paradas"
 
 experiment-zeek-status:
